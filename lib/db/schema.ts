@@ -1,0 +1,482 @@
+import { sql } from "drizzle-orm";
+import {
+  bigserial,
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const ts = (name: string) => timestamp(name, { withTimezone: true });
+const created = () => ts("created_at").notNull().defaultNow();
+const updated = () =>
+  ts("updated_at")
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+// ─── Better Auth core tables (property names are Better Auth's field names) ───
+
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  /** admin | member | viewer (additional field, never client-writable). */
+  role: text("role").notNull().default("member"),
+  /** Accent colour used for this person in charts and avatars. */
+  color: text("color").notNull().default("#0f766e"),
+  /** Soft removal: a disabled user cannot sign in; their receipts stay. */
+  disabled: boolean("disabled").notNull().default(false),
+  createdAt: created(),
+  updatedAt: updated(),
+});
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: ts("expires_at").notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: created(),
+    updatedAt: updated(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("session_user_idx").on(t.userId)],
+);
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: ts("access_token_expires_at"),
+    refreshTokenExpiresAt: ts("refresh_token_expires_at"),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("account_user_idx").on(t.userId)],
+);
+
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: ts("expires_at").notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+export const passkey = pgTable(
+  "passkey",
+  {
+    id: text("id").primaryKey(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    credentialID: text("credential_id").notNull(),
+    counter: integer("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: text("transports"),
+    createdAt: ts("created_at"),
+    aaguid: text("aaguid"),
+  },
+  (t) => [index("passkey_user_idx").on(t.userId), index("passkey_credential_idx").on(t.credentialID)],
+);
+
+// ─── Household ───────────────────────────────────────────────────────────────
+
+export const invites = pgTable("invites", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull(),
+  role: text("role").notNull().default("member"),
+  /** sha256 of the token in the invite link; the token itself is never stored. */
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: ts("expires_at").notNull(),
+  createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+  acceptedAt: ts("accepted_at"),
+  acceptedUserId: text("accepted_user_id").references(() => user.id, { onDelete: "set null" }),
+  revokedAt: ts("revoked_at"),
+  createdAt: created(),
+});
+
+/** Extra addresses a person forwards e-receipts from (their own email is implicit). */
+export const userAliases = pgTable("user_aliases", {
+  email: text("email").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  createdAt: created(),
+});
+
+export const categories = pgTable(
+  "categories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull().unique(),
+    icon: text("icon").notNull().default("tag"),
+    color: text("color").notNull().default("#64748b"),
+    parentId: uuid("parent_id"),
+    /** Default tax treatment for things filed here (see lib/taxes.ts). */
+    taxType: text("tax_type"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    archived: boolean("archived").notNull().default(false),
+    createdAt: created(),
+  },
+  (t) => [index("categories_parent_idx").on(t.parentId)],
+);
+
+export const merchants = pgTable("merchants", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  /** Lowercased, punctuation/store-number-stripped key used for matching. */
+  key: text("key").notNull().unique(),
+  defaultCategoryId: uuid("default_category_id").references(() => categories.id, { onDelete: "set null" }),
+  createdAt: created(),
+});
+
+// ─── Receipts ────────────────────────────────────────────────────────────────
+
+export const receipts = pgTable(
+  "receipts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** processing | needs_review | filed | failed */
+    status: text("status").notNull().default("processing"),
+    /** camera | upload | share | email | manual */
+    source: text("source").notNull().default("upload"),
+    uploadedById: text("uploaded_by_id").references(() => user.id, { onDelete: "set null" }),
+    /** Whose purchase this is (defaults to the uploader). */
+    ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
+    /** household | private */
+    visibility: text("visibility").notNull().default("household"),
+
+    merchantId: uuid("merchant_id").references(() => merchants.id, { onDelete: "set null" }),
+    merchantName: text("merchant_name"),
+    merchantAddress: text("merchant_address"),
+    purchaseDate: date("purchase_date"),
+    purchaseTime: text("purchase_time"),
+    subtotalCents: integer("subtotal_cents"),
+    taxCents: integer("tax_cents"),
+    tipCents: integer("tip_cents"),
+    discountCents: integer("discount_cents"),
+    totalCents: integer("total_cents"),
+    currency: text("currency").notNull().default("USD"),
+    /** card | cash | gift_card | mobile | check | other */
+    paymentMethod: text("payment_method"),
+    cardBrand: text("card_brand"),
+    cardLast4: text("card_last4"),
+    categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
+    taxType: text("tax_type"),
+    notes: text("notes"),
+    returnBy: date("return_by"),
+    returnPolicy: text("return_policy"),
+
+    /** claude | ocr | manual */
+    extractionSource: text("extraction_source"),
+    aiProvider: text("ai_provider"),
+    aiModel: text("ai_model"),
+    aiConfidence: real("ai_confidence"),
+    aiAttempts: integer("ai_attempts").notNull().default(0),
+    extractedAt: ts("extracted_at"),
+    reviewReasons: text("review_reasons").array().notNull().default(sql`'{}'::text[]`),
+    rawExtraction: jsonb("raw_extraction"),
+    ocrText: text("ocr_text"),
+    lastError: text("last_error"),
+
+    /** 64-bit dHash of page 1 as 16 hex chars, for near-duplicate detection. */
+    phash: text("phash"),
+    sha256: text("sha256"),
+    duplicateOfId: uuid("duplicate_of_id"),
+    emailMessageId: text("email_message_id"),
+
+    /** Merchant + items + notes, maintained by the app, indexed for full-text search. */
+    searchText: text("search_text").notNull().default(""),
+
+    reviewedById: text("reviewed_by_id").references(() => user.id, { onDelete: "set null" }),
+    reviewedAt: ts("reviewed_at"),
+    deletedAt: ts("deleted_at"),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    index("receipts_status_idx").on(t.status),
+    index("receipts_date_idx").on(t.purchaseDate),
+    index("receipts_owner_idx").on(t.ownerId),
+    index("receipts_category_idx").on(t.categoryId),
+    index("receipts_merchant_idx").on(t.merchantId),
+    index("receipts_sha_idx").on(t.sha256),
+    uniqueIndex("receipts_email_msg_idx").on(t.emailMessageId),
+    index("receipts_search_idx").using("gin", sql`to_tsvector('english', ${t.searchText})`),
+  ],
+);
+
+export const receiptFiles = pgTable(
+  "receipt_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    receiptId: uuid("receipt_id")
+      .notNull()
+      .references(() => receipts.id, { onDelete: "cascade" }),
+    /** page | pdf | email */
+    kind: text("kind").notNull(),
+    pageNo: integer("page_no").notNull().default(1),
+    /** Paths relative to UPLOAD_DIR. Never taken from the client. */
+    originalKey: text("original_key").notNull(),
+    displayKey: text("display_key"),
+    thumbKey: text("thumb_key"),
+    mime: text("mime").notNull(),
+    bytes: integer("bytes").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    sha256: text("sha256").notNull(),
+    createdAt: created(),
+  },
+  (t) => [index("receipt_files_receipt_idx").on(t.receiptId)],
+);
+
+export const lineItems = pgTable(
+  "line_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    receiptId: uuid("receipt_id")
+      .notNull()
+      .references(() => receipts.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    description: text("description").notNull(),
+    /** A readable product name Claude expands from receipt shorthand. */
+    normalizedName: text("normalized_name"),
+    quantity: real("quantity").notNull().default(1),
+    unitPriceCents: integer("unit_price_cents"),
+    totalCents: integer("total_cents").notNull(),
+    categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
+    taxType: text("tax_type"),
+    isWarrantyCandidate: boolean("is_warranty_candidate").notNull().default(false),
+  },
+  (t) => [index("line_items_receipt_idx").on(t.receiptId), index("line_items_category_idx").on(t.categoryId)],
+);
+
+export const warranties = pgTable(
+  "warranties",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    receiptId: uuid("receipt_id")
+      .notNull()
+      .references(() => receipts.id, { onDelete: "cascade" }),
+    lineItemId: uuid("line_item_id").references(() => lineItems.id, { onDelete: "set null" }),
+    itemName: text("item_name").notNull(),
+    purchaseDate: date("purchase_date"),
+    returnBy: date("return_by"),
+    warrantyUntil: date("warranty_until"),
+    notes: text("notes"),
+    /** active | dismissed */
+    status: text("status").notNull().default("active"),
+    /** Reminder stages already sent, e.g. "return:7", "warranty:30". */
+    remindersSent: text("reminders_sent").array().notNull().default(sql`'{}'::text[]`),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("warranties_receipt_idx").on(t.receiptId)],
+);
+
+export const categoryRules = pgTable(
+  "category_rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** merchant | item */
+    matchType: text("match_type").notNull(),
+    /** Lowercased merchant key, or a lowercased keyword contained in an item description. */
+    pattern: text("pattern").notNull(),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => categories.id, { onDelete: "cascade" }),
+    taxType: text("tax_type"),
+    hits: integer("hits").notNull().default(0),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: created(),
+  },
+  (t) => [unique("category_rules_match_unique").on(t.matchType, t.pattern)],
+);
+
+export const receiptEvents = pgTable(
+  "receipt_events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    receiptId: uuid("receipt_id")
+      .notNull()
+      .references(() => receipts.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    type: text("type").notNull(),
+    data: jsonb("data"),
+    createdAt: created(),
+  },
+  (t) => [index("receipt_events_receipt_idx").on(t.receiptId)],
+);
+
+// ─── Money ───────────────────────────────────────────────────────────────────
+
+export const budgets = pgTable(
+  "budgets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** null = the overall household budget. */
+    categoryId: uuid("category_id").references(() => categories.id, { onDelete: "cascade" }),
+    amountCents: integer("amount_cents").notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [unique("budgets_category_unique").on(t.categoryId).nullsNotDistinct()],
+);
+
+export const budgetAlerts = pgTable(
+  "budget_alerts",
+  {
+    budgetId: uuid("budget_id")
+      .notNull()
+      .references(() => budgets.id, { onDelete: "cascade" }),
+    month: text("month").notNull(),
+    threshold: integer("threshold").notNull(),
+    sentAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.budgetId, t.month, t.threshold] })],
+);
+
+export const recurringSeries = pgTable("recurring_series", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  merchantId: uuid("merchant_id")
+    .notNull()
+    .unique()
+    .references(() => merchants.id, { onDelete: "cascade" }),
+  merchantName: text("merchant_name").notNull(),
+  /** weekly | monthly | quarterly | yearly */
+  cadence: text("cadence").notNull(),
+  avgAmountCents: integer("avg_amount_cents").notNull(),
+  lastAmountCents: integer("last_amount_cents").notNull(),
+  lastDate: date("last_date").notNull(),
+  nextExpected: date("next_expected"),
+  occurrences: integer("occurrences").notNull(),
+  /** Amounts within a few percent of each other: looks like a subscription. */
+  isSubscription: boolean("is_subscription").notNull().default(false),
+  categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
+  dismissed: boolean("dismissed").notNull().default(false),
+  updatedAt: updated(),
+});
+
+export const insights = pgTable("insights", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** YYYY-MM */
+  month: text("month").notNull().unique(),
+  markdown: text("markdown").notNull(),
+  stats: jsonb("stats").notNull(),
+  model: text("model"),
+  createdAt: created(),
+});
+
+// ─── Notifications ───────────────────────────────────────────────────────────
+
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userAgent: text("user_agent"),
+    failures: integer("failures").notNull().default(0),
+    lastSuccessAt: ts("last_success_at"),
+    createdAt: created(),
+  },
+  (t) => [index("push_subscriptions_user_idx").on(t.userId)],
+);
+
+export const notificationPrefs = pgTable("notification_prefs", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  reviewNeeded: boolean("review_needed").notNull().default(true),
+  receiptFiled: boolean("receipt_filed").notNull().default(false),
+  returnReminders: boolean("return_reminders").notNull().default(true),
+  warrantyReminders: boolean("warranty_reminders").notNull().default(true),
+  budgetAlerts: boolean("budget_alerts").notNull().default(true),
+  monthlyReport: boolean("monthly_report").notNull().default(true),
+  /** Admin-only: AI outages, backup failures. */
+  systemAlerts: boolean("system_alerts").notNull().default(true),
+  updatedAt: updated(),
+});
+
+// ─── Infrastructure ──────────────────────────────────────────────────────────
+
+export const jobs = pgTable(
+  "jobs",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    type: text("type").notNull(),
+    payload: jsonb("payload").notNull().default({}),
+    /** pending | running | done | failed */
+    status: text("status").notNull().default("pending"),
+    runAt: ts("run_at").notNull().defaultNow(),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(5),
+    lastError: text("last_error"),
+    /** At most one pending/running job per key (e.g. "extract:<receiptId>"). */
+    dedupeKey: text("dedupe_key"),
+    lockedAt: ts("locked_at"),
+    lockedBy: text("locked_by"),
+    finishedAt: ts("finished_at"),
+    createdAt: created(),
+  },
+  (t) => [
+    index("jobs_ready_idx").on(t.status, t.runAt),
+    uniqueIndex("jobs_dedupe_idx")
+      .on(t.dedupeKey)
+      .where(sql`${t.status} in ('pending', 'running') and ${t.dedupeKey} is not null`),
+  ],
+);
+
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedAt: updated(),
+});
+
+export type User = typeof user.$inferSelect;
+export type Receipt = typeof receipts.$inferSelect;
+export type ReceiptFile = typeof receiptFiles.$inferSelect;
+export type LineItem = typeof lineItems.$inferSelect;
+export type Category = typeof categories.$inferSelect;
+export type Warranty = typeof warranties.$inferSelect;
+export type Job = typeof jobs.$inferSelect;
