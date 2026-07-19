@@ -1,0 +1,171 @@
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
+import { nextCookies } from "better-auth/next-js";
+import { passkey } from "@better-auth/passkey";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/lib/db";
+import { env } from "@/lib/env";
+import { INVITE_COOKIE, findLiveInviteByToken, normalizeEmail, readCookie } from "@/lib/invites";
+import { pickUserColor } from "@/lib/people";
+
+/**
+ * Invite-only authentication.
+ *
+ * Sign-up is technically enabled (Better Auth needs it to create users from the
+ * invite page and from a first Google sign-in), but EVERY user creation passes
+ * through `databaseHooks.user.create.before`, which refuses it unless the
+ * request carries the `rt_invite` cookie for a live invite addressed to that
+ * exact email. The cookie is set by /invite/[token] after it validates the token,
+ * so knowing someone's email is not enough: you need the link.
+ */
+
+function buildAuth() {
+  const appUrl = env.appUrl;
+  const google = env.google;
+  const host = new URL(appUrl).hostname;
+
+  return betterAuth({
+    appName: "Receipts",
+    baseURL: appUrl,
+    secret: env.authSecret,
+    trustedOrigins: [appUrl],
+    database: drizzleAdapter(db, {
+      provider: "pg",
+      schema: {
+        user: schema.user,
+        session: schema.session,
+        account: schema.account,
+        verification: schema.verification,
+        passkey: schema.passkey,
+      },
+    }),
+    telemetry: { enabled: false },
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 10,
+      maxPasswordLength: 256,
+      autoSignIn: true,
+    },
+    socialProviders: google
+      ? {
+          google: {
+            clientId: google.clientId,
+            clientSecret: google.clientSecret,
+            // An unknown Google account is never auto-registered; the invite
+            // page passes requestSignUp, and the hook below still checks it.
+            disableImplicitSignUp: true,
+            prompt: "select_account",
+          },
+        }
+      : undefined,
+    account: {
+      accountLinking: {
+        enabled: true,
+        // Google verifies email ownership, so a Google sign-in may attach to the
+        // existing password account with the same address.
+        trustedProviders: ["google"],
+      },
+    },
+    user: {
+      additionalFields: {
+        role: { type: "string", required: false, input: false, defaultValue: "member" },
+        color: { type: "string", required: false, input: false, defaultValue: "#0f766e" },
+        disabled: { type: "boolean", required: false, input: false, defaultValue: false },
+      },
+    },
+    session: {
+      // Family phones: stay signed in for two months, refreshed daily while used.
+      expiresIn: 60 * 60 * 24 * 60,
+      updateAge: 60 * 60 * 24,
+      cookieCache: { enabled: true, maxAge: 5 * 60 },
+    },
+    rateLimit: {
+      enabled: env.isProduction,
+      window: 60,
+      max: 120,
+      customRules: {
+        "/sign-in/email": { window: 300, max: 10 },
+        "/sign-up/email": { window: 3600, max: 10 },
+        "/passkey/*": { window: 60, max: 30 },
+      },
+    },
+    advanced: {
+      // Cloudflare overwrites CF-Connecting-IP; Traefik sets X-Real-Ip. The app is
+      // reachable only through Traefik (traefik_net), so clients can't spoof these
+      // from the internet.
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip", "x-real-ip"] },
+      useSecureCookies: appUrl.startsWith("https://"),
+      cookiePrefix: "rt",
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user, ctx) => {
+            const email = normalizeEmail(user.email);
+            const token = readCookie(ctx?.headers?.get("cookie"), INVITE_COOKIE);
+            const invite = token ? await findLiveInviteByToken(token) : null;
+            if (!invite) {
+              throw new APIError("FORBIDDEN", {
+                message: "This app is invite-only. Ask a household admin for an invite link.",
+              });
+            }
+            if (invite.email !== email) {
+              throw new APIError("FORBIDDEN", {
+                message: `This invite is for ${invite.email}. Sign up with that address.`,
+              });
+            }
+            return {
+              data: { ...user, email, role: invite.role, color: await pickUserColor(), disabled: false },
+            };
+          },
+          after: async (user, ctx) => {
+            const token = readCookie(ctx?.headers?.get("cookie"), INVITE_COOKIE);
+            const invite = token ? await findLiveInviteByToken(token) : null;
+            if (invite) {
+              await db
+                .update(schema.invites)
+                .set({ acceptedAt: new Date(), acceptedUserId: user.id })
+                .where(eq(schema.invites.id, invite.id));
+            }
+            await db.insert(schema.notificationPrefs).values({ userId: user.id }).onConflictDoNothing();
+          },
+        },
+      },
+      session: {
+        create: {
+          before: async (session) => {
+            const [u] = await db
+              .select({ disabled: schema.user.disabled })
+              .from(schema.user)
+              .where(eq(schema.user.id, session.userId))
+              .limit(1);
+            if (!u || u.disabled) {
+              throw new APIError("FORBIDDEN", { message: "This account has been disabled." });
+            }
+          },
+        },
+      },
+    },
+    plugins: [
+      passkey({
+        rpID: host,
+        rpName: "Receipts",
+        origin: appUrl,
+        authenticatorSelection: { residentKey: "preferred", userVerification: "preferred" },
+      }),
+      // Must be last: lets server actions set auth cookies.
+      nextCookies(),
+    ],
+  });
+}
+
+export type Auth = ReturnType<typeof buildAuth>;
+
+const globalForAuth = globalThis as unknown as { __receiptAuth?: Auth };
+
+/** Built on first use so `next build` doesn't need runtime secrets. */
+export function getAuth(): Auth {
+  globalForAuth.__receiptAuth ??= buildAuth();
+  return globalForAuth.__receiptAuth;
+}
