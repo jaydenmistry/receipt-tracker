@@ -1,0 +1,30 @@
+import type { NextConfig } from "next";
+import { STATIC_SECURITY_HEADERS } from "./lib/security-headers";
+
+const nextConfig: NextConfig = {
+  output: "standalone",
+  poweredByHeader: false,
+  reactStrictMode: true,
+  // Native or subprocess-spawning packages stay out of the bundle.
+  serverExternalPackages: [
+    "sharp",
+    "pg",
+    "@anthropic-ai/claude-agent-sdk",
+    "web-push",
+    "imapflow",
+    "mailparser",
+    "heic-convert",
+    "unpdf",
+  ],
+  images: { unoptimized: true },
+  experimental: {
+    // Multi-page receipts arrive as one multipart request through proxy.ts.
+    proxyClientMaxBodySize: "80mb",
+    serverActions: { bodySizeLimit: "2mb" },
+  },
+  async headers() {
+    return [{ source: "/:path*", headers: STATIC_SECURITY_HEADERS }];
+  },
+};
+
+export default nextConfig;
