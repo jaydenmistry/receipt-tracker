@@ -1,0 +1,153 @@
+"use client";
+
+import {
+  BarChart3,
+  Camera,
+  ClipboardCheck,
+  Home,
+  type LucideIcon,
+  Menu,
+  PiggyBank,
+  Receipt,
+  Settings,
+  ShieldCheck,
+  Landmark,
+  Download,
+} from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { initials } from "@/lib/format";
+
+export interface ShellUser {
+  name: string;
+  role: "admin" | "member" | "viewer";
+  color: string;
+}
+
+interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  badge?: number;
+}
+
+function isActive(pathname: string, href: string): boolean {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export function AppShell({ user, reviewCount, children }: { user: ShellUser; reviewCount: number; children: React.ReactNode }) {
+  const pathname = usePathname();
+  const canEdit = user.role !== "viewer";
+
+  const primary: NavItem[] = [
+    { href: "/", label: "Home", icon: Home },
+    { href: "/receipts", label: "Receipts", icon: Receipt },
+    { href: "/review", label: "Review", icon: ClipboardCheck, badge: reviewCount },
+    { href: "/budgets", label: "Budgets", icon: PiggyBank },
+    { href: "/insights", label: "Insights", icon: BarChart3 },
+    { href: "/warranties", label: "Warranties", icon: ShieldCheck },
+    { href: "/taxes", label: "Taxes", icon: Landmark },
+    { href: "/exports", label: "Exports", icon: Download },
+    { href: "/settings", label: "Settings", icon: Settings },
+  ];
+
+  // Phone tab bar: four destinations around a central Scan button.
+  const tabs: NavItem[] = [
+    { href: "/", label: "Home", icon: Home },
+    { href: "/receipts", label: "Receipts", icon: Receipt },
+    { href: "/budgets", label: "Budgets", icon: PiggyBank },
+    { href: "/more", label: "More", icon: Menu, badge: reviewCount },
+  ];
+
+  return (
+    <div className="min-h-dvh lg:flex">
+      {/* Desktop sidebar */}
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface px-3 py-5 lg:flex">
+        <Link href="/" className="mb-6 flex items-center gap-2.5 px-3">
+          <img src="/icons/icon-192.png" alt="" width={32} height={32} className="rounded-lg" />
+          <span className="text-lg font-semibold tracking-tight">Receipts</span>
+        </Link>
+        {canEdit && (
+          <Link href="/scan" className="btn-primary mx-1 mb-5">
+            <Camera className="size-5" />
+            Add receipt
+          </Link>
+        )}
+        <nav className="flex-1 space-y-0.5">
+          {primary.map((item) => {
+            const active = isActive(pathname, item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex min-h-10 items-center gap-3 rounded-xl px-3 text-[15px] transition-colors ${
+                  active ? "bg-accent-soft font-medium text-accent" : "text-ink-2 hover:bg-surface-2 hover:text-ink"
+                }`}
+              >
+                <item.icon className="size-[18px]" />
+                <span className="flex-1">{item.label}</span>
+                {item.badge ? <span className="chip bg-warn-soft text-warn tnum">{item.badge}</span> : null}
+              </Link>
+            );
+          })}
+        </nav>
+        <Link href="/settings" className="mt-4 flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-surface-2">
+          <span
+            className="flex size-8 items-center justify-center rounded-full text-xs font-semibold text-white"
+            style={{ background: user.color }}
+          >
+            {initials(user.name)}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">{user.name}</span>
+            <span className="block text-xs capitalize text-ink-3">{user.role}</span>
+          </span>
+        </Link>
+      </aside>
+
+      <div className="min-w-0 flex-1 pb-28 lg:pb-10">{children}</div>
+
+      {/* Phone tab bar */}
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/90 backdrop-blur-xl lg:hidden">
+        <div className="mx-auto grid h-16 max-w-md grid-cols-5 items-center">
+          {tabs.slice(0, 2).map((t) => (
+            <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} />
+          ))}
+          <div className="flex justify-center">
+            {canEdit ? (
+              <Link
+                href="/scan"
+                aria-label="Scan a receipt"
+                className="-mt-7 flex size-14 items-center justify-center rounded-full bg-accent text-accent-ink shadow-lg shadow-accent/30 ring-4 ring-bg active:scale-95"
+              >
+                <Camera className="size-6" />
+              </Link>
+            ) : (
+              <TabLink item={{ href: "/insights", label: "Insights", icon: BarChart3 }} active={isActive(pathname, "/insights")} />
+            )}
+          </div>
+          {tabs.slice(2).map((t) => (
+            <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} />
+          ))}
+        </div>
+      </nav>
+    </div>
+  );
+}
+
+function TabLink({ item, active }: { item: NavItem; active: boolean }) {
+  return (
+    <Link
+      href={item.href}
+      className={`relative flex h-full flex-col items-center justify-center gap-0.5 text-[11px] ${active ? "text-accent" : "text-ink-3"}`}
+    >
+      <item.icon className="size-[22px]" strokeWidth={active ? 2.25 : 1.75} />
+      {item.label}
+      {item.badge ? (
+        <span className="absolute top-2 left-1/2 ml-2 min-w-4 rounded-full bg-warn px-1 text-center text-[10px] leading-4 font-semibold text-white tnum">
+          {item.badge}
+        </span>
+      ) : null}
+    </Link>
+  );
+}
