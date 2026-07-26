@@ -1,0 +1,62 @@
+import { z } from "zod";
+
+/**
+ * What Claude returns for one receipt. Amounts are in DOLLARS as printed (the
+ * app converts to integer cents). Kept deliberately flat and forgiving:
+ * anything the receipt doesn't show is null rather than guessed.
+ */
+
+const money = z.number().nullable();
+
+export const LineItemSchema = z.object({
+  description: z.string().describe("The line exactly as printed, e.g. 'GV 2% MLK GAL'"),
+  name: z.string().nullable().describe("Plain-English product name, e.g. 'Great Value 2% milk, 1 gallon'"),
+  quantity: z.number().nullable(),
+  unit_price: money,
+  total: z.number().describe("Line total in dollars; negative for discounts/coupons on their own line"),
+  category: z.string().nullable().describe("Category slug from the provided list"),
+  tax_type: z.enum(["medical", "charitable", "business", "home_office", "education", "childcare"]).nullable(),
+  warranty_months: z
+    .number()
+    .nullable()
+    .describe("For durable goods (electronics, appliances, tools): typical manufacturer warranty in months, else null"),
+});
+
+export const ExtractionSchema = z.object({
+  is_receipt: z.boolean().describe("false if the image is not a receipt, invoice or order confirmation"),
+  merchant_name: z.string().nullable().describe("Store/brand name as a shopper would say it, e.g. 'Walmart', not 'WAL-MART #1234'"),
+  merchant_address: z.string().nullable(),
+  purchase_date: z.string().nullable().describe("YYYY-MM-DD"),
+  purchase_time: z.string().nullable().describe("HH:MM, 24-hour"),
+  currency: z.string().describe("ISO 4217 code, usually USD"),
+  subtotal: money,
+  tax: money,
+  tip: money,
+  discount: money.describe("Total savings/discounts as a POSITIVE number, if shown"),
+  total: money.describe("The amount actually charged"),
+  payment_method: z.enum(["card", "cash", "gift_card", "mobile", "check", "other"]).nullable(),
+  card_brand: z.string().nullable(),
+  card_last4: z.string().nullable().describe("Last 4 digits of the card, digits only"),
+  category: z.string().nullable().describe("Best category slug for the whole receipt"),
+  tax_type: z.enum(["medical", "charitable", "business", "home_office", "education", "childcare"]).nullable(),
+  line_items: z.array(LineItemSchema),
+  return_days: z.number().nullable().describe("Return window in days if the receipt states one"),
+  return_by: z.string().nullable().describe("YYYY-MM-DD return deadline if printed or computable"),
+  return_policy: z.string().nullable().describe("Short quote of the return policy, if printed"),
+  confidence: z.number().describe("0 to 1: how sure you are the header fields are right"),
+  issues: z.array(z.string()).describe("Problems, e.g. 'blurry', 'total cut off', 'handwritten amounts'"),
+});
+
+export type Extraction = z.infer<typeof ExtractionSchema>;
+export type ExtractedLineItem = z.infer<typeof LineItemSchema>;
+
+/** JSON Schema for the Agent SDK (validated as draft-07). */
+export function extractionJsonSchema(): Record<string, unknown> {
+  return z.toJSONSchema(ExtractionSchema, { target: "draft-7" }) as Record<string, unknown>;
+}
+
+export const InsightsSchema = z.object({
+  headline: z.string().describe("One sentence summary of the month"),
+  markdown: z.string().describe("The report body in Markdown, 150-350 words"),
+});
+export type InsightsOutput = z.infer<typeof InsightsSchema>;
