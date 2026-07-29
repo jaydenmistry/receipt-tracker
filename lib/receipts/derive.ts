@@ -1,0 +1,181 @@
+import type { Extraction } from "@/lib/ai/schema";
+import { isTaxType } from "@/lib/taxes";
+
+/**
+ * Turn Claude's extraction into database-ready values and decide whether the
+ * receipt can be filed automatically or needs a human look. Pure: no I/O.
+ */
+
+export type ReviewReason =
+  | "not_a_receipt"
+  | "missing_total"
+  | "missing_date"
+  | "future_date"
+  | "old_date"
+  | "totals_mismatch"
+  | "items_mismatch"
+  | "low_confidence"
+  | "unknown_category"
+  | "possible_duplicate"
+  | "ocr_only"
+  | "ai_failed"
+  | "foreign_currency";
+
+export interface DerivedItem {
+  position: number;
+  description: string;
+  normalizedName: string | null;
+  quantity: number;
+  unitPriceCents: number | null;
+  totalCents: number;
+  categoryId: string | null;
+  taxType: string | null;
+  warrantyMonths: number | null;
+}
+
+export interface Derived {
+  merchantName: string | null;
+  merchantAddress: string | null;
+  purchaseDate: string | null;
+  purchaseTime: string | null;
+  subtotalCents: number | null;
+  taxCents: number | null;
+  tipCents: number | null;
+  discountCents: number | null;
+  totalCents: number | null;
+  currency: string;
+  paymentMethod: string | null;
+  cardBrand: string | null;
+  cardLast4: string | null;
+  categoryId: string | null;
+  taxType: string | null;
+  returnBy: string | null;
+  returnPolicy: string | null;
+  confidence: number;
+  issues: string[];
+  items: DerivedItem[];
+  reasons: ReviewReason[];
+}
+
+export function toCents(n: number | null | undefined): number | null {
+  if (n === null || n === undefined || !Number.isFinite(n)) return null;
+  return Math.round(n * 100);
+}
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function validDate(s: string | null | undefined): string | null {
+  if (!s) return null;
+  const m = ISO_DATE.exec(s.trim());
+  if (!m) return null;
+  const [, y, mo, d] = m;
+  const dt = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d)));
+  if (dt.getUTCFullYear() !== Number(y) || dt.getUTCMonth() !== Number(mo) - 1 || dt.getUTCDate() !== Number(d)) return null;
+  return `${y}-${mo}-${d}`;
+}
+
+export function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+export function addMonths(iso: string, months: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
+  return d.toISOString().slice(0, 10);
+}
+
+const near = (a: number, b: number, tol = 2) => Math.abs(a - b) <= tol;
+
+export function deriveExtraction(
+  x: Extraction,
+  ctx: { categoryIdBySlug: Map<string, string>; today: string; confidenceThreshold?: number },
+): Derived {
+  const reasons = new Set<ReviewReason>();
+  const cat = (slug: string | null | undefined) => (slug ? (ctx.categoryIdBySlug.get(slug) ?? null) : null);
+  const tax = (t: string | null | undefined) => (isTaxType(t) ? t : null);
+
+  const purchaseDate = validDate(x.purchase_date);
+  const time = x.purchase_time && /^\d{1,2}:\d{2}$/.test(x.purchase_time) ? x.purchase_time.padStart(5, "0") : null;
+
+  const items: DerivedItem[] = x.line_items
+    .filter((li) => li.description?.trim())
+    .map((li, i) => ({
+      position: i,
+      description: li.description.trim().slice(0, 300),
+      normalizedName: li.name?.trim() || null,
+      quantity: li.quantity && li.quantity > 0 ? li.quantity : 1,
+      unitPriceCents: toCents(li.unit_price),
+      totalCents: toCents(li.total) ?? 0,
+      categoryId: cat(li.category),
+      taxType: tax(li.tax_type),
+      warrantyMonths: li.warranty_months && li.warranty_months > 0 && li.warranty_months <= 120 ? Math.round(li.warranty_months) : null,
+    }));
+
+  const d: Derived = {
+    merchantName: x.merchant_name?.trim() || null,
+    merchantAddress: x.merchant_address?.trim() || null,
+    purchaseDate,
+    purchaseTime: time,
+    subtotalCents: toCents(x.subtotal),
+    taxCents: toCents(x.tax),
+    tipCents: toCents(x.tip),
+    discountCents: x.discount !== null && x.discount !== undefined ? Math.abs(toCents(x.discount) ?? 0) : null,
+    totalCents: toCents(x.total),
+    currency: (x.currency || "USD").toUpperCase().slice(0, 3),
+    paymentMethod: x.payment_method ?? null,
+    cardBrand: x.card_brand?.trim() || null,
+    cardLast4: x.card_last4 && /^\d{4}$/.test(x.card_last4.trim()) ? x.card_last4.trim() : null,
+    categoryId: cat(x.category),
+    taxType: tax(x.tax_type),
+    returnBy: validDate(x.return_by) ?? (purchaseDate && x.return_days && x.return_days > 0 && x.return_days <= 730 ? addDays(purchaseDate, Math.round(x.return_days)) : null),
+    returnPolicy: x.return_policy?.trim().slice(0, 500) || null,
+    confidence: Math.max(0, Math.min(1, Number.isFinite(x.confidence) ? x.confidence : 0)),
+    issues: (x.issues ?? []).map((s) => s.slice(0, 500)).slice(0, 10),
+    items,
+    reasons: [],
+  };
+
+  if (!x.is_receipt) reasons.add("not_a_receipt");
+  if (d.totalCents === null) reasons.add("missing_total");
+  if (!d.purchaseDate) reasons.add("missing_date");
+  else if (d.purchaseDate > addDays(ctx.today, 1)) reasons.add("future_date");
+  else if (d.purchaseDate < addDays(ctx.today, -3 * 365)) reasons.add("old_date");
+  if (d.currency !== "USD") reasons.add("foreign_currency");
+  // "unknown_category" is decided by the caller AFTER household rules run.
+  if (d.confidence < (ctx.confidenceThreshold ?? 0.75)) reasons.add("low_confidence");
+
+  // Header arithmetic. Receipts disagree on whether "subtotal" is before or
+  // after discounts, so accept either reading.
+  if (d.subtotalCents !== null && d.totalCents !== null) {
+    const base = d.subtotalCents + (d.taxCents ?? 0) + (d.tipCents ?? 0);
+    const ok = near(base, d.totalCents) || (d.discountCents !== null && near(base - d.discountCents, d.totalCents));
+    if (!ok) reasons.add("totals_mismatch");
+  }
+
+  // Line items should add up to the subtotal (or total minus tax/tip).
+  if (items.length > 0) {
+    const sum = items.reduce((s, i) => s + i.totalCents, 0);
+    const targets = [
+      d.subtotalCents,
+      d.subtotalCents !== null && d.discountCents !== null ? d.subtotalCents - d.discountCents : null,
+      d.totalCents !== null ? d.totalCents - (d.taxCents ?? 0) - (d.tipCents ?? 0) : null,
+      d.totalCents !== null && d.discountCents !== null ? d.totalCents - (d.taxCents ?? 0) - (d.tipCents ?? 0) + d.discountCents : null,
+    ].filter((t): t is number => t !== null);
+    if (targets.length && !targets.some((t) => Math.abs(sum - t) <= Math.max(100, Math.round(Math.abs(t) * 0.02)))) {
+      reasons.add("items_mismatch");
+    }
+  }
+
+  d.reasons = [...reasons];
+  return d;
+}
+
+export function statusFor(reasons: readonly string[]): "filed" | "needs_review" {
+  return reasons.length === 0 ? "filed" : "needs_review";
+}
