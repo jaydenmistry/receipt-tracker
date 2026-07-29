@@ -1,0 +1,37 @@
+import "server-only";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/lib/db";
+
+/** Small key/value store for app state the worker and the UI share. */
+export interface SettingsShape {
+  /** Claude hit a plan usage limit; AI work resumes after this ISO time. */
+  aiLimitedUntil: string | null;
+  /** Last AI failure the admin should know about (auth, config). */
+  aiLastError: { at: string; kind: string; message: string } | null;
+  /** Last successful Claude call. */
+  aiLastSuccessAt: string | null;
+  /** Worker heartbeat. */
+  workerSeenAt: string | null;
+  /** Receipts at or above this confidence (and passing checks) file themselves. */
+  confidenceThreshold: number;
+}
+
+const DEFAULTS: SettingsShape = {
+  aiLimitedUntil: null,
+  aiLastError: null,
+  aiLastSuccessAt: null,
+  workerSeenAt: null,
+  confidenceThreshold: 0.75,
+};
+
+export async function getSetting<K extends keyof SettingsShape>(key: K): Promise<SettingsShape[K]> {
+  const row = await db.query.settings.findFirst({ where: eq(schema.settings.key, key) });
+  return row ? (row.value as SettingsShape[K]) : DEFAULTS[key];
+}
+
+export async function setSetting<K extends keyof SettingsShape>(key: K, value: SettingsShape[K]): Promise<void> {
+  await db
+    .insert(schema.settings)
+    .values({ key, value: value as unknown })
+    .onConflictDoUpdate({ target: schema.settings.key, set: { value: value as unknown, updatedAt: new Date() } });
+}
