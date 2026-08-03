@@ -10,7 +10,7 @@ export const REVIEW_REASON_LABELS: Record<string, string> = {
   low_confidence: "Claude wasn't sure about this one",
   unknown_category: "No category picked",
   possible_duplicate: "Might be a duplicate",
-  ocr_only: "Read with local OCR only; Claude will re-read it",
+  ocr_only: "Read with local OCR only; check the numbers",
   ai_failed: "Claude couldn't read it",
   foreign_currency: "Not in US dollars",
 };
