@@ -23,7 +23,18 @@ export const ENV_HARDENING = {
   DISABLE_AUTOUPDATER: "1",
 } as const;
 
+/**
+ * Development only: CLAUDE_USE_LOCAL_LOGIN=1 lets `npm run worker` use the
+ * developer's own `claude` login instead of a setup-token. Never in production.
+ */
+export function useLocalLogin(source: Readonly<Record<string, string | undefined>>): boolean {
+  return source.CLAUDE_USE_LOCAL_LOGIN === "1" && source.NODE_ENV !== "production";
+}
+
 export function buildSubprocessEnv(source: Readonly<Record<string, string | undefined>>, configDir: string): Record<string, string> {
+  if (useLocalLogin(source)) {
+    return { PATH: source.PATH ?? "/usr/local/bin:/usr/bin:/bin", HOME: source.HOME ?? configDir, ...ENV_HARDENING };
+  }
   const token = (source.CLAUDE_CODE_OAUTH_TOKEN ?? "").trim();
   if (!token) throw new AiError("NotConfigured", "CLAUDE_CODE_OAUTH_TOKEN is not set. Run `claude setup-token` and add it to the server's .env.");
   return {
