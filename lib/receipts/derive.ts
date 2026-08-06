@@ -141,7 +141,11 @@ export function deriveExtraction(
     reasons: [],
   };
 
-  if (!x.is_receipt) reasons.add("not_a_receipt");
+  if (!x.is_receipt) {
+    // Nothing else is worth saying about a photo of the cat.
+    d.reasons = ["not_a_receipt"];
+    return d;
+  }
   if (d.totalCents === null) reasons.add("missing_total");
   if (!d.purchaseDate) reasons.add("missing_date");
   else if (d.purchaseDate > addDays(ctx.today, 1)) reasons.add("future_date");

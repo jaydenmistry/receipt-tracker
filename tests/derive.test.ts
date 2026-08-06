@@ -59,7 +59,7 @@ describe("deriveExtraction", () => {
   });
   it("flags low confidence and non-receipts", () => {
     expect(deriveExtraction({ ...base, confidence: 0.4 }, ctx).reasons).toContain("low_confidence");
-    expect(deriveExtraction({ ...base, is_receipt: false }, ctx).reasons).toContain("not_a_receipt");
+    expect(deriveExtraction({ ...base, is_receipt: false, total: null, purchase_date: null }, ctx).reasons).toEqual(["not_a_receipt"]);
   });
   it("rejects junk card digits", () => {
     expect(deriveExtraction({ ...base, card_last4: "44X7" }, ctx).cardLast4).toBeNull();

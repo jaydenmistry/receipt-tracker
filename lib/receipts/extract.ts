@@ -170,7 +170,7 @@ async function markFailed(receipt: Receipt, error: string) {
 
 type Cats = Awaited<ReturnType<typeof loadCategories>>;
 
-async function upsertMerchant(name: string): Promise<{ id: string; key: string }> {
+export async function upsertMerchant(name: string): Promise<{ id: string; key: string }> {
   const key = merchantKey(name);
   await db.insert(schema.merchants).values({ name, key }).onConflictDoNothing();
   const row = await db.query.merchants.findFirst({ where: eq(schema.merchants.key, key) });
@@ -241,7 +241,7 @@ async function saveExtraction(
     for (const i of d.items) if (i.categoryId) totals.set(i.categoryId, (totals.get(i.categoryId) ?? 0) + Math.abs(i.totalCents));
     categoryId = [...totals.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   }
-  if (!categoryId) reasons.add("unknown_category");
+  if (!categoryId && x.is_receipt) reasons.add("unknown_category");
   // Categories carry a default tax treatment (e.g. Medical → medical).
   if (!taxType && categoryId) taxType = cats.byId.get(categoryId)?.taxType ?? null;
   for (const i of d.items) {
