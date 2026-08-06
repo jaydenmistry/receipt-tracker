@@ -12,7 +12,8 @@ export function buildPageCsp(nonce: string, opts: { dev: boolean }): string {
   const directives: string[] = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${opts.dev ? " 'unsafe-eval'" : ""}`,
-    `style-src 'self' 'nonce-${nonce}'`,
+    // Dev only: Next's dev overlay injects <style> tags without the nonce.
+    opts.dev ? "style-src 'self' 'unsafe-inline'" : `style-src 'self' 'nonce-${nonce}'`,
     // Inline style ATTRIBUTES only (chart widths, progress bars). Elements still need the nonce.
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' blob: data:",
