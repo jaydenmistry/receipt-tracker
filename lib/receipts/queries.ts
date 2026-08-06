@@ -1,0 +1,163 @@
+import "server-only";
+import { aliasedTable, and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
+import { db, schema } from "@/lib/db";
+import { visibleTo } from "@/lib/receipts/access";
+
+const r = schema.receipts;
+const c = schema.categories;
+
+export interface ReceiptFilters {
+  q?: string;
+  category?: string; // category id (includes its children)
+  person?: string; // owner id
+  status?: string;
+  from?: string;
+  to?: string;
+  tax?: string;
+}
+
+export interface ReceiptRow {
+  id: string;
+  status: string;
+  visibility: string;
+  merchantName: string | null;
+  purchaseDate: string | null;
+  totalCents: number | null;
+  reviewReasons: string[];
+  createdAt: Date;
+  categoryName: string | null;
+  categoryIcon: string | null;
+  categoryColor: string | null;
+  ownerName: string | null;
+  ownerColor: string | null;
+  thumbId: string | null;
+}
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const UUID = /^[0-9a-f-]{36}$/i;
+
+function filterSql(userId: string, f: ReceiptFilters): SQL {
+  const parts: SQL[] = [visibleTo(userId)];
+  if (f.q?.trim()) {
+    const q = f.q.trim().slice(0, 200);
+    parts.push(
+      or(
+        sql`to_tsvector('english', ${r.searchText}) @@ websearch_to_tsquery('english', ${q})`,
+        sql`${r.merchantName} ilike ${`%${q.replace(/[%_\\]/g, "\\$&")}%`}`,
+      )!,
+    );
+  }
+  if (f.category && UUID.test(f.category)) {
+    parts.push(or(eq(r.categoryId, f.category), inArray(r.categoryId, db.select({ id: c.id }).from(c).where(eq(c.parentId, f.category))))!);
+  }
+  if (f.person && f.person.length < 100) parts.push(eq(r.ownerId, f.person));
+  if (f.status && ["processing", "needs_review", "filed", "failed"].includes(f.status)) parts.push(eq(r.status, f.status));
+  if (f.from && ISO.test(f.from)) parts.push(gte(r.purchaseDate, f.from));
+  if (f.to && ISO.test(f.to)) parts.push(lte(r.purchaseDate, f.to));
+  if (f.tax === "any") parts.push(sql`(${r.taxType} is not null or exists (select 1 from line_items li where li.receipt_id = ${r.id} and li.tax_type is not null))`);
+  return and(...parts)!;
+}
+
+export async function listReceipts(userId: string, f: ReceiptFilters, page = 1, pageSize = 50) {
+  const where = filterSql(userId, f);
+  const owner = aliasedTable(schema.user, "owner");
+  const rows: ReceiptRow[] = await db
+    .select({
+      id: r.id,
+      status: r.status,
+      visibility: r.visibility,
+      merchantName: r.merchantName,
+      purchaseDate: r.purchaseDate,
+      totalCents: r.totalCents,
+      reviewReasons: r.reviewReasons,
+      createdAt: r.createdAt,
+      categoryName: c.name,
+      categoryIcon: c.icon,
+      categoryColor: c.color,
+      ownerName: owner.name,
+      ownerColor: owner.color,
+      thumbId: sql<string | null>`(select f.id from receipt_files f where f.receipt_id = ${r.id} and f.kind = 'page' order by f.page_no limit 1)`,
+    })
+    .from(r)
+    .leftJoin(c, eq(c.id, r.categoryId))
+    .leftJoin(owner, eq(owner.id, r.ownerId))
+    .where(where)
+    .orderBy(sql`${r.purchaseDate} desc nulls first`, desc(r.createdAt))
+    .limit(pageSize + 1)
+    .offset((page - 1) * pageSize);
+
+  const [totals] = await db
+    .select({ count: sql<number>`count(*)::int`, sumCents: sql<number>`coalesce(sum(${r.totalCents}), 0)::bigint` })
+    .from(r)
+    .where(where);
+
+  return {
+    rows: rows.slice(0, pageSize),
+    hasMore: rows.length > pageSize,
+    count: totals?.count ?? 0,
+    sumCents: Number(totals?.sumCents ?? 0),
+  };
+}
+
+export async function householdPeople() {
+  return db
+    .select({ id: schema.user.id, name: schema.user.name, color: schema.user.color, role: schema.user.role })
+    .from(schema.user)
+    .where(eq(schema.user.disabled, false))
+    .orderBy(asc(schema.user.createdAt));
+}
+
+export interface CategoryOption {
+  id: string;
+  name: string;
+  slug: string;
+  icon: string;
+  color: string;
+  taxType: string | null;
+  parentId: string | null;
+  depth: 0 | 1;
+}
+
+/** Parents followed by their children, in sort order. */
+export async function categoryOptions(): Promise<CategoryOption[]> {
+  const rows = await db.select().from(c).where(eq(c.archived, false)).orderBy(asc(c.sortOrder), asc(c.name));
+  const parents = rows.filter((x) => !x.parentId);
+  const out: CategoryOption[] = [];
+  for (const p of parents) {
+    out.push({ id: p.id, name: p.name, slug: p.slug, icon: p.icon, color: p.color, taxType: p.taxType, parentId: null, depth: 0 });
+    for (const ch of rows.filter((x) => x.parentId === p.id)) {
+      out.push({ id: ch.id, name: ch.name, slug: ch.slug, icon: ch.icon, color: ch.color, taxType: ch.taxType, parentId: p.id, depth: 1 });
+    }
+  }
+  return out;
+}
+
+export async function getReceiptDetail(userId: string, id: string) {
+  if (!UUID.test(id)) return null;
+  const receipt = await db.query.receipts.findFirst({ where: and(eq(r.id, id), visibleTo(userId)) });
+  if (!receipt) return null;
+  const [files, items, events, warranties] = await Promise.all([
+    db.select().from(schema.receiptFiles).where(eq(schema.receiptFiles.receiptId, id)).orderBy(asc(schema.receiptFiles.pageNo)),
+    db.select().from(schema.lineItems).where(eq(schema.lineItems.receiptId, id)).orderBy(asc(schema.lineItems.position)),
+    db
+      .select({ id: schema.receiptEvents.id, type: schema.receiptEvents.type, data: schema.receiptEvents.data, createdAt: schema.receiptEvents.createdAt, userName: schema.user.name })
+      .from(schema.receiptEvents)
+      .leftJoin(schema.user, eq(schema.user.id, schema.receiptEvents.userId))
+      .where(eq(schema.receiptEvents.receiptId, id))
+      .orderBy(desc(schema.receiptEvents.createdAt))
+      .limit(30),
+    db.select().from(schema.warranties).where(eq(schema.warranties.receiptId, id)),
+  ]);
+  const duplicateOf = receipt.duplicateOfId
+    ? await db.query.receipts.findFirst({ where: and(eq(r.id, receipt.duplicateOfId), visibleTo(userId)) })
+    : null;
+  return { receipt, files, items, events, warranties, duplicateOf: duplicateOf ?? null };
+}
+
+export async function reviewCount(userId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(r)
+    .where(and(visibleTo(userId), eq(r.status, "needs_review")));
+  return row?.n ?? 0;
+}
