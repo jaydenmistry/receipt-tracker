@@ -1,6 +1,6 @@
 import { env } from "@/lib/env";
 import { createApiClient } from "./api";
-import { createSubscriptionClient, useLocalLogin } from "./subscription";
+import { createSubscriptionClient, localLoginEnabled } from "./subscription";
 import { AiError, type AiClient } from "./types";
 
 export * from "./types";
@@ -44,5 +44,5 @@ export function getAiClient(): AiClient | null {
 export function aiConfigured(): boolean {
   if (env.aiProvider === "off") return false;
   if (env.aiProvider === "api") return Boolean(env.anthropicApiKey);
-  return Boolean(env.claudeOauthToken) || useLocalLogin(process.env);
+  return Boolean(env.claudeOauthToken) || localLoginEnabled(process.env);
 }

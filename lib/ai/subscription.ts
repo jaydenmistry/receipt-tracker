@@ -27,12 +27,12 @@ export const ENV_HARDENING = {
  * Development only: CLAUDE_USE_LOCAL_LOGIN=1 lets `npm run worker` use the
  * developer's own `claude` login instead of a setup-token. Never in production.
  */
-export function useLocalLogin(source: Readonly<Record<string, string | undefined>>): boolean {
+export function localLoginEnabled(source: Readonly<Record<string, string | undefined>>): boolean {
   return source.CLAUDE_USE_LOCAL_LOGIN === "1" && source.NODE_ENV !== "production";
 }
 
 export function buildSubprocessEnv(source: Readonly<Record<string, string | undefined>>, configDir: string): Record<string, string> {
-  if (useLocalLogin(source)) {
+  if (localLoginEnabled(source)) {
     return { PATH: source.PATH ?? "/usr/local/bin:/usr/bin:/bin", HOME: source.HOME ?? configDir, ...ENV_HARDENING };
   }
   const token = (source.CLAUDE_CODE_OAUTH_TOKEN ?? "").trim();
