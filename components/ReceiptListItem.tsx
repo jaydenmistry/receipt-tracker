@@ -1,0 +1,39 @@
+import Link from "next/link";
+import { Avatar, PrivateBadge, StatusBadge } from "@/components/Badges";
+import { CategoryIcon } from "@/components/CategoryIcon";
+import { formatDate, money } from "@/lib/format";
+import type { ReceiptRow } from "@/lib/receipts/queries";
+
+export function ReceiptListItem({ r }: { r: ReceiptRow }) {
+  return (
+    <Link href={`/receipts/${r.id}`} className="flex items-center gap-3 px-3 py-2.5 hover:bg-surface-2 sm:px-4">
+      {r.thumbId ? (
+        <img src={`/api/files/${r.thumbId}/thumb`} alt="" loading="lazy" className="size-12 shrink-0 rounded-lg border border-line bg-surface-2 object-cover object-top" />
+      ) : (
+        <span className="size-12 shrink-0 rounded-lg bg-surface-2" />
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="truncate text-[15px] font-medium">{r.merchantName ?? (r.status === "processing" ? "Reading…" : "Unknown store")}</span>
+          {r.visibility === "private" && <PrivateBadge />}
+        </div>
+        <div className="mt-0.5 flex items-center gap-2 text-[13px] text-ink-2">
+          {r.categoryName && (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <CategoryIcon icon={r.categoryIcon} color={r.categoryColor} size="sm" />
+              <span className="truncate">{r.categoryName}</span>
+            </span>
+          )}
+          <span className="shrink-0">{formatDate(r.purchaseDate)}</span>
+        </div>
+      </div>
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <span className="tnum text-[15px] font-semibold">{money(r.totalCents)}</span>
+        <div className="flex items-center gap-1.5">
+          <StatusBadge status={r.status} />
+          {r.ownerName && <Avatar name={r.ownerName} color={r.ownerColor ?? "#64748b"} size={20} />}
+        </div>
+      </div>
+    </Link>
+  );
+}
