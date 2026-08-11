@@ -1,0 +1,254 @@
+"use server";
+
+import { eq, sql } from "drizzle-orm";
+import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { db, schema } from "@/lib/db";
+import { parseMoney } from "@/lib/format";
+import { enqueue } from "@/lib/jobs";
+import { merchantKey, tidyMerchantName } from "@/lib/merchants";
+import { canEdit } from "@/lib/receipts/access";
+import { buildSearchText, upsertMerchant } from "@/lib/receipts/extract";
+import { assertUser, AuthError } from "@/lib/session";
+import { TAX_TYPES } from "@/lib/taxes";
+
+export type ActionResult = { ok: true } | { ok: false; error: string };
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const uuid = z.string().uuid();
+const taxType = z.enum(Object.keys(TAX_TYPES) as [string, ...string[]]).nullable();
+const money = z.string().max(20);
+
+const ItemInput = z.object({
+  description: z.string().trim().min(1).max(300),
+  normalizedName: z.string().trim().max(300).nullable(),
+  quantity: z.number().positive().max(100_000),
+  total: money,
+  categoryId: uuid.nullable(),
+  taxType,
+});
+
+const SaveInput = z.object({
+  id: uuid,
+  merchantName: z.string().trim().max(200),
+  purchaseDate: z.string().regex(ISO).or(z.literal("")),
+  subtotal: money,
+  tax: money,
+  tip: money,
+  discount: money,
+  total: money,
+  paymentMethod: z.enum(["card", "cash", "gift_card", "mobile", "check", "other", ""]),
+  cardLast4: z.string().regex(/^(\d{4})?$/),
+  categoryId: uuid.nullable(),
+  taxType,
+  ownerId: z.string().max(100).nullable(),
+  visibility: z.enum(["household", "private"]),
+  notes: z.string().max(2000),
+  returnBy: z.string().regex(ISO).or(z.literal("")),
+  items: z.array(ItemInput).max(300),
+  markReviewed: z.boolean(),
+  learnRule: z.boolean(),
+});
+export type SaveReceiptInput = z.infer<typeof SaveInput>;
+
+async function editable(id: string) {
+  const user = await assertUser("member");
+  const receipt = await db.query.receipts.findFirst({ where: eq(schema.receipts.id, id) });
+  if (!receipt || !canEdit(receipt, user)) throw new AuthError(403, "You can't edit this receipt.");
+  return { user, receipt };
+}
+
+function fail(err: unknown): ActionResult {
+  if (err instanceof AuthError) return { ok: false, error: err.message };
+  console.error(err);
+  return { ok: false, error: "Couldn't save. Try again." };
+}
+
+export async function saveReceipt(raw: SaveReceiptInput): Promise<ActionResult> {
+  try {
+    const parsed = SaveInput.safeParse(raw);
+    if (!parsed.success) return { ok: false, error: `Check the ${parsed.error.issues[0]?.path.join(".") || "form"} field.` };
+    const input = parsed.data;
+    const { user, receipt } = await editable(input.id);
+
+    const cents: Record<string, number | null> = {};
+    for (const k of ["subtotal", "tax", "tip", "discount", "total"] as const) {
+      const v = input[k].trim();
+      cents[k] = v === "" ? null : parseMoney(v);
+      if (v !== "" && cents[k] === null) return { ok: false, error: `${k[0]!.toUpperCase()}${k.slice(1)} isn't a valid amount.` };
+    }
+    const items: (z.infer<typeof ItemInput> & { totalCents: number; position: number })[] = [];
+    for (const [i, it] of input.items.entries()) {
+      const t = parseMoney(it.total);
+      if (t === null) return { ok: false, error: `Line ${i + 1} needs an amount.` };
+      items.push({ ...it, totalCents: t, position: i });
+    }
+    if (input.markReviewed && (cents.total === null || !input.purchaseDate)) {
+      return { ok: false, error: "Add the total and the date before filing." };
+    }
+
+    let ownerId = receipt.ownerId;
+    if (input.ownerId && input.ownerId !== receipt.ownerId) {
+      const owner = await db.query.user.findFirst({ where: eq(schema.user.id, input.ownerId) });
+      if (!owner || owner.disabled) return { ok: false, error: "Unknown person." };
+      ownerId = owner.id;
+    }
+
+    const name = input.merchantName ? tidyMerchantName(input.merchantName) : null;
+    const merchant = name ? await upsertMerchant(name) : null;
+    const category = input.categoryId ? await db.query.categories.findFirst({ where: eq(schema.categories.id, input.categoryId) }) : null;
+    if (input.categoryId && !category) return { ok: false, error: "Unknown category." };
+
+    const changed: string[] = [];
+    const compare: [string, unknown, unknown][] = [
+      ["merchant", receipt.merchantName, name],
+      ["date", receipt.purchaseDate, input.purchaseDate || null],
+      ["total", receipt.totalCents, cents.total],
+      ["category", receipt.categoryId, input.categoryId],
+      ["owner", receipt.ownerId, ownerId],
+      ["visibility", receipt.visibility, input.visibility],
+    ];
+    for (const [field, a, b] of compare) if (a !== b) changed.push(field);
+
+    const now = new Date();
+    const filing = input.markReviewed && receipt.status !== "filed";
+    await db.transaction(async (tx) => {
+      await tx.delete(schema.lineItems).where(eq(schema.lineItems.receiptId, receipt.id));
+      if (items.length) {
+        await tx.insert(schema.lineItems).values(
+          items.map((it) => ({
+            receiptId: receipt.id,
+            position: it.position,
+            description: it.description,
+            normalizedName: it.normalizedName || null,
+            quantity: it.quantity,
+            totalCents: it.totalCents,
+            categoryId: it.categoryId ?? input.categoryId,
+            taxType: it.taxType,
+          })),
+        );
+      }
+      await tx
+        .update(schema.receipts)
+        .set({
+          merchantName: name,
+          merchantId: merchant?.id ?? null,
+          purchaseDate: input.purchaseDate || null,
+          subtotalCents: cents.subtotal,
+          taxCents: cents.tax,
+          tipCents: cents.tip,
+          discountCents: cents.discount,
+          totalCents: cents.total,
+          paymentMethod: input.paymentMethod || null,
+          cardLast4: input.cardLast4 || null,
+          categoryId: input.categoryId,
+          taxType: input.taxType,
+          ownerId,
+          visibility: input.visibility,
+          notes: input.notes.trim() || null,
+          returnBy: input.returnBy || null,
+          // A person has now checked this: the worker will never overwrite it.
+          reviewedById: user.id,
+          reviewedAt: now,
+          ...(input.markReviewed ? { status: "filed", reviewReasons: [] } : {}),
+          searchText: buildSearchText([
+            name,
+            receipt.merchantAddress,
+            category?.name,
+            input.notes,
+            input.cardLast4,
+            ...items.flatMap((i) => [i.description, i.normalizedName]),
+          ]),
+          updatedAt: now,
+        })
+        .where(eq(schema.receipts.id, receipt.id));
+
+      if (input.learnRule && merchant && input.categoryId) {
+        await tx
+          .insert(schema.categoryRules)
+          .values({ matchType: "merchant", pattern: merchantKey(name!), categoryId: input.categoryId, taxType: input.taxType, createdById: user.id })
+          .onConflictDoUpdate({
+            target: [schema.categoryRules.matchType, schema.categoryRules.pattern],
+            set: { categoryId: input.categoryId, taxType: input.taxType },
+          });
+      }
+      await tx.insert(schema.receiptEvents).values({
+        receiptId: receipt.id,
+        userId: user.id,
+        type: filing ? "reviewed" : "edited",
+        data: { changed, rule: input.learnRule && merchant ? name : undefined },
+      });
+    });
+
+    if ((filing || changed.includes("total") || changed.includes("date")) && input.purchaseDate) {
+      const month = input.purchaseDate.slice(0, 7);
+      await enqueue("budget-check", { month }, { dedupeKey: `budget-check:${month}`, runAt: new Date(Date.now() + 60_000) });
+    }
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Quick "looks right" from the review queue. */
+export async function approveReceipt(id: string): Promise<ActionResult> {
+  try {
+    const { user, receipt } = await editable(id);
+    if (receipt.totalCents === null || !receipt.purchaseDate) return { ok: false, error: "Open it and add the total and date first." };
+    await db
+      .update(schema.receipts)
+      .set({ status: "filed", reviewReasons: [], reviewedById: user.id, reviewedAt: new Date(), updatedAt: new Date() })
+      .where(eq(schema.receipts.id, id));
+    await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "reviewed", data: { quick: true } });
+    const month = receipt.purchaseDate.slice(0, 7);
+    await enqueue("budget-check", { month }, { dedupeKey: `budget-check:${month}`, runAt: new Date(Date.now() + 60_000) });
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function notDuplicate(id: string): Promise<ActionResult> {
+  try {
+    const { user } = await editable(id);
+    await db
+      .update(schema.receipts)
+      .set({ duplicateOfId: null, reviewReasons: sql`array_remove(${schema.receipts.reviewReasons}, 'possible_duplicate')`, updatedAt: new Date() })
+      .where(eq(schema.receipts.id, id));
+    await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "not_duplicate" });
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function rereadReceipt(id: string): Promise<ActionResult> {
+  try {
+    const { user } = await editable(id);
+    await db
+      .update(schema.receipts)
+      .set({ status: "processing", reviewReasons: [], lastError: null, reviewedAt: null, reviewedById: null, updatedAt: new Date() })
+      .where(eq(schema.receipts.id, id));
+    await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "reread" });
+    await enqueue("extract", { receiptId: id, force: true }, { dedupeKey: `extract:${id}`, maxAttempts: 4 });
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function deleteReceipt(id: string): Promise<ActionResult> {
+  try {
+    const { user } = await editable(id);
+    await db.update(schema.receipts).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(schema.receipts.id, id));
+    await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "deleted" });
+  } catch (err) {
+    return fail(err);
+  }
+  redirect("/receipts?deleted=1");
+}
