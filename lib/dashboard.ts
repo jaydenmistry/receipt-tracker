@@ -1,0 +1,109 @@
+import "server-only";
+import { and, asc, eq, gte, lte } from "drizzle-orm";
+import { db, schema } from "@/lib/db";
+import { addDays } from "@/lib/receipts/derive";
+import { todayIso } from "@/lib/receipts/extract";
+import { visibleTo } from "@/lib/receipts/access";
+import { loadAllocations, loadCategoryTree, monthEnd, monthsBetween, shiftMonth, spentInCategory, sumBy } from "@/lib/spending";
+import { monthlyCost, type Cadence } from "@/lib/spending/recurring";
+
+export interface CategorySpend {
+  id: string | null;
+  name: string;
+  icon: string;
+  color: string;
+  cents: number;
+  budgetCents: number | null;
+}
+
+export async function dashboardData(userId: string, month: string, ownerId: string | null) {
+  const today = todayIso();
+  const isCurrent = month === today.slice(0, 7);
+  const first = shiftMonth(month, -5);
+  const prev = shiftMonth(month, -1);
+
+  const [allocs, tree, budgets] = await Promise.all([
+    loadAllocations({ viewerId: userId }, `${first}-01`, monthEnd(month), ownerId),
+    loadCategoryTree(),
+    db.select().from(schema.budgets),
+  ]);
+
+  const inMonth = allocs.filter((a) => a.date.startsWith(month));
+  const spent = inMonth.reduce((s, a) => s + a.cents, 0);
+  // Like for like: this month so far vs last month up to the same day.
+  const cutoff = isCurrent ? today.slice(8, 10) : "31";
+  const prevSpent = allocs.filter((a) => a.date.startsWith(prev) && a.date.slice(8, 10) <= cutoff).reduce((s, a) => s + a.cents, 0);
+
+  const trend = monthsBetween(first, month).map((m) => ({ month: m, cents: allocs.filter((a) => a.date.startsWith(m)).reduce((s, a) => s + a.cents, 0) }));
+
+  const budgetByCat = new Map(budgets.map((b) => [b.categoryId, b.amountCents]));
+  const byTop = sumBy(inMonth, (a) => tree.top(a.categoryId));
+  const categories: CategorySpend[] = [...byTop.entries()]
+    .filter(([, cents]) => cents !== 0)
+    .map(([id, cents]) => {
+      const c = id ? tree.byId.get(id) : null;
+      return { id, name: c?.name ?? "Uncategorized", icon: c?.icon ?? "tag", color: c?.color ?? "#64748b", cents, budgetCents: budgetByCat.get(id) ?? null };
+    })
+    .sort((a, b) => b.cents - a.cents);
+  // Budgeted categories with nothing spent yet still belong on the list.
+  for (const b of budgets) {
+    if (b.categoryId && !byTop.has(b.categoryId)) {
+      const c = tree.byId.get(b.categoryId);
+      if (c) categories.push({ id: c.id, name: c.name, icon: c.icon, color: c.color, cents: spentInCategory(inMonth, c.id, tree.top), budgetCents: b.amountCents });
+    }
+  }
+
+  const byPerson = sumBy(inMonth, (a) => a.ownerId);
+  const overallBudget = budgetByCat.get(null) ?? null;
+  const receiptCount = new Set(inMonth.map((a) => a.receiptId)).size;
+
+  return { month, isCurrent, spent, prev, prevSpent, trend, categories, byPerson, overallBudget, receiptCount, today };
+}
+
+export async function upcoming(userId: string) {
+  const today = todayIso();
+  const w = schema.warranties;
+  const r = schema.receipts;
+  const rows = await db
+    .select({
+      id: w.id,
+      receiptId: w.receiptId,
+      itemName: w.itemName,
+      returnBy: w.returnBy,
+      warrantyUntil: w.warrantyUntil,
+      merchant: r.merchantName,
+    })
+    .from(w)
+    .innerJoin(r, eq(r.id, w.receiptId))
+    .where(and(eq(w.status, "active"), visibleTo(userId)));
+
+  const items: { key: string; receiptId: string; title: string; detail: string; date: string; kind: "return" | "warranty" | "charge" }[] = [];
+  for (const x of rows) {
+    if (x.returnBy && x.returnBy >= today && x.returnBy <= addDays(today, 14)) {
+      items.push({ key: `r-${x.id}`, receiptId: x.receiptId, title: x.itemName, detail: `Return to ${x.merchant ?? "store"}`, date: x.returnBy, kind: "return" });
+    }
+    if (x.warrantyUntil && x.warrantyUntil >= today && x.warrantyUntil <= addDays(today, 60)) {
+      items.push({ key: `w-${x.id}`, receiptId: x.receiptId, title: x.itemName, detail: "Warranty ends", date: x.warrantyUntil, kind: "warranty" });
+    }
+  }
+
+  const series = await db
+    .select()
+    .from(schema.recurringSeries)
+    .where(and(eq(schema.recurringSeries.dismissed, false), gte(schema.recurringSeries.nextExpected, today), lte(schema.recurringSeries.nextExpected, addDays(today, 10))))
+    .orderBy(asc(schema.recurringSeries.nextExpected));
+  return {
+    items: items.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6),
+    charges: series.map((s) => ({ id: s.id, name: s.merchantName, date: s.nextExpected!, cents: s.avgAmountCents, subscription: s.isSubscription })),
+  };
+}
+
+export async function subscriptionsMonthly(): Promise<{ cents: number; count: number }> {
+  const series = await db.select().from(schema.recurringSeries).where(and(eq(schema.recurringSeries.dismissed, false), eq(schema.recurringSeries.isSubscription, true)));
+  return { cents: series.reduce((s, x) => s + monthlyCost({ cadence: x.cadence as Cadence, avgAmountCents: x.avgAmountCents }), 0), count: series.length };
+}
+
+export async function hasAnyReceipts(userId: string): Promise<boolean> {
+  const rows = await db.select({ id: schema.receipts.id }).from(schema.receipts).where(visibleTo(userId)).limit(1);
+  return rows.length > 0;
+}
