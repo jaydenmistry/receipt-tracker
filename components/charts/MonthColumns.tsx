@@ -1,0 +1,138 @@
+"use client";
+
+import { Table2 } from "lucide-react";
+import { useId, useState } from "react";
+import { formatMonth, money } from "@/lib/format";
+
+/**
+ * Spending per month as columns. One series, so emphasis rather than color:
+ * the highlighted month in the accent, the rest in a quiet gray. Value printed
+ * on the highlighted column only; every column has a hover/focus tooltip, and
+ * a table view carries all the numbers.
+ */
+
+export interface MonthPoint {
+  month: string; // YYYY-MM
+  cents: number;
+}
+
+function niceStep(max: number): number {
+  const raw = max / 3;
+  const pow = 10 ** Math.floor(Math.log10(Math.max(raw, 1)));
+  const n = raw / pow;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * pow;
+}
+
+function compactDollars(cents: number): string {
+  const d = cents / 100;
+  if (Math.abs(d) >= 10_000) return `$${Math.round(d / 1000)}K`;
+  if (Math.abs(d) >= 1000) return `$${(d / 1000).toFixed(d % 1000 === 0 ? 0 : 1)}K`;
+  return `$${Math.round(d)}`;
+}
+
+const shortMonth = (m: string) => new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" }).format(new Date(`${m}-01T00:00:00Z`));
+
+export function MonthColumns({ data, highlight, title }: { data: MonthPoint[]; highlight: string; title: string }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const [table, setTable] = useState(false);
+  const id = useId();
+  const max = Math.max(0, ...data.map((d) => d.cents));
+  const step = niceStep(max || 10_000);
+  const top = Math.max(step, Math.ceil(max / step) * step);
+  const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
+  const pct = (c: number) => (Math.max(0, c) / top) * 100;
+
+  return (
+    <figure className="card p-4" aria-labelledby={`${id}-t`}>
+      <figcaption className="mb-3 flex items-center justify-between">
+        <span id={`${id}-t`} className="font-semibold">
+          {title}
+        </span>
+        <button type="button" className="btn-ghost min-h-8 px-2 text-xs" aria-pressed={table} onClick={() => setTable((t) => !t)}>
+          <Table2 size={14} /> {table ? "Chart" : "Table"}
+        </button>
+      </figcaption>
+
+      {table ? (
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-ink-2">
+              <th className="py-1 font-medium">Month</th>
+              <th className="py-1 text-right font-medium">Spent</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((d) => (
+              <tr key={d.month} className="border-t border-line">
+                <td className="py-1.5">{formatMonth(d.month)}</td>
+                <td className="tnum py-1.5 text-right">{money(d.cents)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <div className="flex gap-2">
+          {/* y axis */}
+          <div className="relative h-40 w-10 shrink-0 text-[11px] text-ink-3">
+            {ticks.map((t) => (
+              <span key={t} className="tnum absolute right-0 translate-y-1/2" style={{ bottom: `${pct(t)}%` }}>
+                {compactDollars(t)}
+              </span>
+            ))}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="relative h-40" onPointerLeave={() => setHover(null)}>
+              {ticks.map((t) => (
+                <div key={t} className="absolute inset-x-0 border-t border-line" style={{ bottom: `${pct(t)}%` }} aria-hidden />
+              ))}
+              <div className="absolute inset-0 flex items-end">
+                {data.map((d, i) => {
+                  const hl = d.month === highlight;
+                  const h = pct(d.cents);
+                  return (
+                    <button
+                      key={d.month}
+                      type="button"
+                      className="relative flex h-full flex-1 cursor-default items-end justify-center outline-none"
+                      aria-label={`${formatMonth(d.month)}: ${money(d.cents)}`}
+                      onPointerEnter={() => setHover(i)}
+                      onFocus={() => setHover(i)}
+                      onBlur={() => setHover(null)}
+                    >
+                      <span
+                        className={`block w-[60%] max-w-6 rounded-t-[4px] transition-[filter] ${hl ? "bg-accent" : "bg-viz-muted"} ${hover === i ? "brightness-110" : ""}`}
+                        style={{ height: `${h}%`, minHeight: d.cents > 0 ? 2 : 0 }}
+                      />
+                      {hl && hover !== i && d.cents > 0 && (
+                        <span className="tnum absolute text-xs font-semibold whitespace-nowrap text-ink" style={{ bottom: `calc(${h}% + 4px)` }}>
+                          {money(d.cents, { whole: true })}
+                        </span>
+                      )}
+                      {hover === i && (
+                        <span
+                          role="tooltip"
+                          className="card pointer-events-none absolute z-10 px-2.5 py-1.5 text-left whitespace-nowrap"
+                          style={{ bottom: `calc(${Math.min(h, 70)}% + 6px)` }}
+                        >
+                          <span className="tnum block text-sm font-semibold text-ink">{money(d.cents)}</span>
+                          <span className="block text-xs text-ink-2">{formatMonth(d.month)}</span>
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="mt-1.5 flex text-center text-[11px] text-ink-3">
+              {data.map((d) => (
+                <span key={d.month} className={`flex-1 ${d.month === highlight ? "font-semibold text-ink-2" : ""}`}>
+                  {shortMonth(d.month)}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </figure>
+  );
+}
