@@ -1,6 +1,8 @@
 import type { Job } from "@/lib/db/schema";
 import type { JobType } from "@/lib/jobs";
+import { runBudgetCheck } from "@/lib/budgets";
 import { runExtraction, type ExtractOutcome } from "@/lib/receipts/extract";
+import { runRecurringDetection, runReminders } from "@/lib/scheduled";
 
 export type Outcome = ExtractOutcome;
 export type Handler = (job: Job) => Promise<Outcome>;
@@ -17,9 +19,21 @@ export const handlers: Record<JobType, Handler> = {
     const p = job.payload as Record<string, unknown>;
     return runExtraction(str(p.receiptId), { force: p.force === true, attempts: job.attempts, maxAttempts: job.maxAttempts });
   },
+  "budget-check": async (job) => {
+    const month = str((job.payload as Record<string, unknown>).month);
+    if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("bad month");
+    await runBudgetCheck(month);
+    return { kind: "done" };
+  },
+  recurring: async () => {
+    await runRecurringDetection();
+    return { kind: "done" };
+  },
+  reminders: async () => {
+    await runReminders();
+    return { kind: "done" };
+  },
   // Filled in by later phases; until then these complete quietly.
   notify: done,
-  "budget-check": done,
-  recurring: done,
   insights: done,
 };

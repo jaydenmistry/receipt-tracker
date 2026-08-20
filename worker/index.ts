@@ -5,7 +5,7 @@ import { assertNoAmbientCredentials } from "@/lib/ai";
 import { getPool } from "@/lib/db";
 import type { Job } from "@/lib/db/schema";
 import { env } from "@/lib/env";
-import { claimJob, completeJob, deferJob, failJob, listenForJobs, pruneJobs, recoverStuckJobs, type JobType } from "@/lib/jobs";
+import { claimJob, completeJob, deferJob, enqueue, failJob, listenForJobs, pruneJobs, recoverStuckJobs, type JobType } from "@/lib/jobs";
 import { setSetting } from "@/lib/settings";
 import { handlers } from "./handlers";
 
@@ -118,6 +118,12 @@ async function main() {
     }),
     new Cron("30 3 * * *", { timezone: tz, protect: true }, async () => {
       await pruneJobs(14);
+    }),
+    new Cron("30 4 * * *", { timezone: tz, protect: true }, async () => {
+      await enqueue("recurring", {}, { dedupeKey: "recurring" });
+    }),
+    new Cron("0 9 * * *", { timezone: tz, protect: true }, async () => {
+      await enqueue("reminders", {}, { dedupeKey: "reminders" });
     }),
     new Cron("* * * * *", { timezone: tz, protect: true }, async () => {
       await setSetting("workerSeenAt", new Date().toISOString());

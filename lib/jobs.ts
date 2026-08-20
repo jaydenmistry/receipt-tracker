@@ -12,7 +12,8 @@ export type JobType =
   | "notify" // send a web push
   | "insights" // monthly AI report
   | "recurring" // detect recurring merchants
-  | "budget-check"; // budget threshold alerts for a month
+  | "budget-check" // budget threshold alerts for a month
+  | "reminders"; // return-window and warranty reminders
 
 export interface EnqueueOptions {
   runAt?: Date;
