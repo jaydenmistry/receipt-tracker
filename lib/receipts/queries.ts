@@ -2,6 +2,7 @@ import "server-only";
 import { aliasedTable, and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { visibleTo } from "@/lib/receipts/access";
+import { validDate } from "@/lib/receipts/derive";
 
 const r = schema.receipts;
 const c = schema.categories;
@@ -33,7 +34,6 @@ export interface ReceiptRow {
   thumbId: string | null;
 }
 
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f-]{36}$/i;
 
 function filterSql(userId: string, f: ReceiptFilters): SQL {
@@ -52,8 +52,8 @@ function filterSql(userId: string, f: ReceiptFilters): SQL {
   }
   if (f.person && f.person.length < 100) parts.push(eq(r.ownerId, f.person));
   if (f.status && ["processing", "needs_review", "filed", "failed"].includes(f.status)) parts.push(eq(r.status, f.status));
-  if (f.from && ISO.test(f.from)) parts.push(gte(r.purchaseDate, f.from));
-  if (f.to && ISO.test(f.to)) parts.push(lte(r.purchaseDate, f.to));
+  if (validDate(f.from)) parts.push(gte(r.purchaseDate, validDate(f.from)!));
+  if (validDate(f.to)) parts.push(lte(r.purchaseDate, validDate(f.to)!));
   if (f.tax === "any") parts.push(sql`(${r.taxType} is not null or exists (select 1 from line_items li where li.receipt_id = ${r.id} and li.tax_type is not null))`);
   return and(...parts)!;
 }
