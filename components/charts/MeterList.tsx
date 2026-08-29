@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { money } from "@/lib/format";
 
@@ -18,6 +19,8 @@ export interface MeterRow {
   cents: number;
   budgetCents: number | null;
   href?: string;
+  /** Control shown at the row's right edge (outside the link); wraps below when it grows. */
+  aside?: ReactNode;
 }
 
 function tone(pct: number) {
@@ -56,14 +59,15 @@ export function MeterList({ rows, emptyText }: { rows: MeterRow[]; emptyText: st
           </>
         );
         return (
-          <li key={r.key} title={detail}>
+          <li key={r.key} title={detail} className="flex flex-wrap items-start gap-x-1">
             {r.href ? (
-              <Link href={r.href} className="-mx-2 flex items-start gap-3 rounded-xl px-2 py-1 hover:bg-surface-2">
+              <Link href={r.href} className="-mx-2 flex min-w-0 flex-1 items-start gap-3 rounded-xl px-2 py-1 hover:bg-surface-2">
                 {body}
               </Link>
             ) : (
-              <div className="flex items-start gap-3">{body}</div>
+              <div className="flex min-w-0 flex-1 items-start gap-3">{body}</div>
             )}
+            {r.aside}
           </li>
         );
       })}
