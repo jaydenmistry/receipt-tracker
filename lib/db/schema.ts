@@ -302,6 +302,8 @@ export const warranties = pgTable(
     notes: text("notes"),
     /** active | dismissed */
     status: text("status").notNull().default("active"),
+    /** Set when the return window is settled (kept or returned) while the warranty stays tracked. */
+    returnClosedAt: timestamp("return_closed_at", { withTimezone: true }),
     /** Reminder stages already sent, e.g. "return:7", "warranty:30". */
     remindersSent: text("reminders_sent").array().notNull().default(sql`'{}'::text[]`),
     createdAt: created(),

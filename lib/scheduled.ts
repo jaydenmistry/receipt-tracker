@@ -67,7 +67,7 @@ export async function runReminders(): Promise<{ sent: number }> {
   let sent = 0;
   for (const { w, ownerId, uploadedById, merchantName } of rows) {
     const due: { stage: string; kind: "return_reminder" | "warranty_reminder"; date: string; days: number }[] = [];
-    if (w.returnBy) {
+    if (w.returnBy && !w.returnClosedAt) {
       const d = daysUntil(today, w.returnBy);
       if (d >= 0 && d <= 2) due.push({ stage: "return:2", kind: "return_reminder", date: w.returnBy, days: d });
       else if (d >= 3 && d <= 7) due.push({ stage: "return:7", kind: "return_reminder", date: w.returnBy, days: d });

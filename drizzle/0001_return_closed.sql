@@ -1,0 +1,1 @@
+ALTER TABLE "warranties" ADD COLUMN "return_closed_at" timestamp with time zone;

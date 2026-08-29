@@ -71,6 +71,7 @@ export async function upcoming(userId: string) {
       itemName: w.itemName,
       returnBy: w.returnBy,
       warrantyUntil: w.warrantyUntil,
+      returnClosedAt: w.returnClosedAt,
       merchant: r.merchantName,
     })
     .from(w)
@@ -79,7 +80,7 @@ export async function upcoming(userId: string) {
 
   const items: { key: string; receiptId: string; title: string; detail: string; date: string; kind: "return" | "warranty" | "charge" }[] = [];
   for (const x of rows) {
-    if (x.returnBy && x.returnBy >= today && x.returnBy <= addDays(today, 14)) {
+    if (x.returnBy && !x.returnClosedAt && x.returnBy >= today && x.returnBy <= addDays(today, 14)) {
       items.push({ key: `r-${x.id}`, receiptId: x.receiptId, title: x.itemName, detail: `Return to ${x.merchant ?? "store"}`, date: x.returnBy, kind: "return" });
     }
     if (x.warrantyUntil && x.warrantyUntil >= today && x.warrantyUntil <= addDays(today, 60)) {
