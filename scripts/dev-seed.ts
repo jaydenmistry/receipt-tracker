@@ -27,6 +27,8 @@ interface Spec {
   category: string;
   cents: number;
   date: string;
+  /** Sales tax already included in cents. */
+  salesTax?: number;
   taxType?: string;
   items?: { d: string; cat: string; cents: number; tax?: string; warrantyMonths?: number }[];
   returnBy?: string;
@@ -75,10 +77,12 @@ async function main() {
     if (day === 15 || day === 28) {
       const groceries = between(3_000, 7_000);
       const household = between(1_500, 4_000);
+      const salesTax = Math.round(household * 0.08);
       specs.push({
         merchant: "Target",
         category: "household",
-        cents: Math.round((groceries + household) * 1.08),
+        cents: groceries + household + salesTax,
+        salesTax,
         date: d,
         items: [
           { d: "GOOD&GATHER MILK", cat: "groceries", cents: Math.round(groceries * 0.4) },
@@ -117,6 +121,8 @@ async function main() {
         merchantName: s.merchant,
         purchaseDate: s.date,
         totalCents: s.cents,
+        subtotalCents: s.salesTax !== undefined ? s.cents - s.salesTax : null,
+        taxCents: s.salesTax ?? null,
         categoryId: cat(s.category),
         taxType: s.taxType ?? null,
         returnBy: s.returnBy ?? null,
