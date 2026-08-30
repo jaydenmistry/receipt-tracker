@@ -13,6 +13,7 @@ import { AutoRefresh } from "./AutoRefresh";
 import { DuplicateBanner } from "./DuplicateBanner";
 import { ReceiptEditor } from "./ReceiptEditor";
 import { ReceiptPages } from "./ReceiptPages";
+import { TrackPurchaseForm, WarrantyToggle } from "../../warranties/WarrantyControls";
 
 export const metadata = { title: "Receipt" };
 
@@ -40,7 +41,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: env.timezone });
 
   return (
-    <PageBody className="pt-4 pb-28 lg:pt-8">
+    <PageBody className="pt-4 lg:pt-8">
       {receipt.status === "processing" && <AutoRefresh />}
       <div className="mb-4 flex items-center gap-2">
         <Link href="/receipts" className="btn-ghost -ml-2 px-2" aria-label="Back to receipts">
@@ -137,18 +138,27 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
               <h2 className="mb-2 flex items-center gap-2 font-semibold">
                 <ShieldCheck size={18} className="text-accent" /> Warranty &amp; returns
               </h2>
-              <ul className="space-y-1.5 text-sm">
+              <ul className="divide-y divide-line text-sm">
                 {warranties.map((w) => (
-                  <li key={w.id} className="flex flex-wrap justify-between gap-x-4">
+                  <li key={w.id} className={`flex flex-wrap items-center justify-between gap-x-4 py-1.5 ${w.status !== "active" ? "text-ink-3" : ""}`}>
                     <span className="font-medium">{w.itemName}</span>
-                    <span className="text-ink-2">
-                      {w.returnBy && <>Return by {formatDate(w.returnBy)} · </>}
-                      {w.warrantyUntil ? <>Warranty to {formatDate(w.warrantyUntil)}</> : "No warranty date"}
+                    <span className="flex items-center gap-1 text-ink-2">
+                      {w.returnBy && <>Return by {formatDate(w.returnBy)}</>}
+                      {w.returnBy && w.warrantyUntil && " · "}
+                      {w.warrantyUntil && <>Warranty to {formatDate(w.warrantyUntil)}</>}
+                      {editable && <WarrantyToggle id={w.id} closed={w.status !== "active"} />}
                     </span>
                   </li>
                 ))}
               </ul>
             </section>
+          )}
+          {editable && receipt.status !== "processing" && (
+            <TrackPurchaseForm
+              receiptId={receipt.id}
+              defaultName={receipt.merchantName ? `Purchase at ${receipt.merchantName}` : "Purchase"}
+              defaultReturnBy={receipt.returnBy ?? ""}
+            />
           )}
 
           <section className="px-1">

@@ -16,7 +16,7 @@ export function ReceiptPages({ pages, pdfId }: { pages: Page[]; pdfId: string | 
   const page = pages[current];
 
   if (!page) {
-    return <div className="card flex aspect-[3/4] items-center justify-center text-sm text-ink-3">No image</div>;
+    return <div className="card flex h-24 items-center justify-center text-sm text-ink-3 lg:aspect-[3/4] lg:h-auto">No photo of this receipt</div>;
   }
 
   return (
