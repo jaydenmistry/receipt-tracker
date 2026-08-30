@@ -17,7 +17,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   const invite = await findLiveInviteByToken(token);
 
   return (
-    <main className="safe-top mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5 py-10">
+    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5 pt-[calc(env(safe-area-inset-top)+2.5rem)] pb-10">
       <div className="mb-6 text-center">
         <img src="/icons/icon-192.png" alt="" width={64} height={64} className="mx-auto mb-4 rounded-2xl" />
         <h1 className="text-2xl font-semibold tracking-tight">Join Receipts</h1>

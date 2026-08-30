@@ -91,17 +91,12 @@ body {
   min-height: 100dvh;
 }
 
-.tnum {
+@utility tnum {
   font-variant-numeric: tabular-nums;
 }
 
-/* iOS home-indicator / notch padding for the installed PWA */
-.safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom);
-}
-.safe-top {
-  padding-top: env(safe-area-inset-top);
-}
+/* Safe areas (notch, home indicator) are added inline with calc(env(...)) so
+   they combine with spacing utilities instead of overriding them. */
 
 @utility card {
   @apply rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)];

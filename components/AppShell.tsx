@@ -108,7 +108,7 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
       <div className="min-w-0 flex-1 pb-28 lg:pb-10">{children}</div>
 
       {/* Phone tab bar */}
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/90 backdrop-blur-xl lg:hidden">
+      <nav className="fixed inset-x-0 pb-[env(safe-area-inset-bottom)] bottom-0 z-40 border-t border-line bg-surface/90 backdrop-blur-xl lg:hidden">
         <div className="mx-auto grid h-16 max-w-md grid-cols-5 items-center">
           {tabs.slice(0, 2).map((t) => (
             <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} />
