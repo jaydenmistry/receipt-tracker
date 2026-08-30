@@ -22,7 +22,7 @@ export default async function ScanPage() {
   return (
     <>
       <PageHeader title="Add receipt" subtitle="Snap it, upload it, or share it from another app." />
-      <PageBody className="pb-28">
+      <PageBody>
         <ScanClient
           currentUserId={user.id}
           people={people.filter((p) => p.role !== "viewer").map((p) => ({ id: p.id, name: p.name, color: p.color }))}

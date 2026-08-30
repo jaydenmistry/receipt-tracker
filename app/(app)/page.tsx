@@ -50,7 +50,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   if (!any) {
     return (
-      <PageBody className="pt-10 pb-28">
+      <PageBody className="pt-10">
         <div className="card mx-auto flex max-w-md flex-col items-center gap-4 px-6 py-12 text-center">
           <div className="flex size-16 items-center justify-center rounded-3xl bg-accent-soft text-accent">
             <Camera size={30} />
@@ -68,7 +68,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   }
 
   return (
-    <PageBody className="space-y-4 pt-4 pb-28 lg:pt-8">
+    <PageBody className="space-y-4 pt-4 lg:pt-8">
       {/* Filters: one row, above everything they scope. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <nav className="flex items-center gap-1" aria-label="Month">

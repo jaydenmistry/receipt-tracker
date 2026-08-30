@@ -58,7 +58,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
           )
         }
       />
-      <PageBody className="space-y-4 pb-28">
+      <PageBody className="space-y-4">
         {sp.deleted && <p className="rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink-2">Receipt deleted.</p>}
 
         <AutoSubmit className="card grid grid-cols-3 gap-2 p-3 sm:grid-cols-[1fr_auto_auto_auto]">

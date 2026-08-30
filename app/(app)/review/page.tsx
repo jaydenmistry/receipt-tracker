@@ -76,7 +76,7 @@ export default async function ReviewPage() {
             : undefined
         }
       />
-      <PageBody className="space-y-4 pb-28">
+      <PageBody className="space-y-4">
         {reading.length > 0 && (
           <div className="flex items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3 text-sm">
             <Loader2 size={18} className="animate-spin text-accent" />
