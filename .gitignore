@@ -10,3 +10,7 @@ next-env.d.ts
 !.env.example
 /data/
 .DS_Store
+
+# SF Pro is licensed by Apple and can't be redistributed; build it locally
+# with scripts/subset-font.sh.
+/public/fonts/sf-pro*.woff2
