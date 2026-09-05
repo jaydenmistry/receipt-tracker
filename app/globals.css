@@ -5,9 +5,23 @@
  * light/dark following the device.
  */
 
+/*
+ * SF Pro everywhere, from one Latin subset made by scripts/subset-font.sh, so
+ * every device renders the same outlines and spacing. That file is not in git
+ * (Apple's license doesn't allow redistributing it); without it the stack
+ * falls back to the system font, which is SF Pro on Apple devices anyway.
+ */
+@font-face {
+  font-family: "SF Pro";
+  src: url("/fonts/sf-pro.woff2") format("woff2");
+  font-weight: 1 1000;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
-  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
-    "Noto Sans", sans-serif;
+  --font-sans: "SF Pro", -apple-system, BlinkMacSystemFont, ui-sans-serif, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, "Noto Sans", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --color-bg: var(--bg);
@@ -88,6 +102,11 @@ body {
   color: var(--ink);
   font-family: var(--font-sans);
   font-feature-settings: "tnum" 0;
+  /* Unhinted, subpixel-positioned glyphs: without it Chrome on Linux snaps
+     SF Pro's advances to whole pixels and small text spaces unevenly. */
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   min-height: 100dvh;
 }
 
@@ -140,5 +159,16 @@ body {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/*
+ * Apple tightens SF Pro by size using tracking data browsers don't read
+ * (about 0 at 12px, -0.15px at 14px, -0.3px at 16px, -0.45px from 18px up).
+ * This follows that curve per element; tracking-* utilities still win.
+ */
+@layer base {
+  * {
+    letter-spacing: clamp(-0.45px, calc(0.9px - 0.075em), 0.1px);
   }
 }
