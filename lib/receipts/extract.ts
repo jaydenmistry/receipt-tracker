@@ -12,6 +12,8 @@ import { ocrImage } from "@/lib/ocr";
 import { parseOcrText } from "@/lib/ocr-parse";
 import { addMonths, deriveExtraction, statusFor, type Derived, type ReviewReason } from "@/lib/receipts/derive";
 import { applyRules, type Rule } from "@/lib/rules";
+import { env } from "@/lib/env";
+import { notifySystem } from "@/lib/notify";
 import { getSetting, setSetting } from "@/lib/settings";
 import { getFile } from "@/lib/storage";
 
@@ -137,6 +139,8 @@ export async function runExtraction(receiptId: string, job: { force?: boolean; a
       const until = e.resetsAt && e.resetsAt > new Date() ? e.resetsAt : soon;
       await setSetting("aiLimitedUntil", until.toISOString());
       await deferAll("extract", until);
+      const at = new Intl.DateTimeFormat("en-US", { timeZone: env.timezone, weekday: "short", hour: "numeric", minute: "2-digit" }).format(until);
+      await notifySystem("ai-limit", "Claude usage limit reached", `New receipts get a quick local OCR read for now; Claude re-reads them after the limit resets (around ${at}).`);
       if (!receipt.extractionSource) await ocrFallback(receipt, pages, "ocr_only", "Claude usage limit reached; will re-read after it resets.");
       return { kind: "defer", until, reason: e.message };
     }
@@ -157,6 +161,11 @@ async function noteAiError(err: unknown) {
   const kind = err instanceof AiError ? err.kind : "Unavailable";
   const message = err instanceof Error ? err.message : String(err);
   await setSetting("aiLastError", { at: new Date().toISOString(), kind, message: message.slice(0, 500) });
+  await notifySystem(
+    `ai-${kind}`,
+    kind === "NotConfigured" ? "Claude isn't set up" : "Claude sign-in needs attention",
+    "Receipts are being read with local OCR only until this is fixed. Details are under Settings → System.",
+  );
 }
 
 async function markFailed(receipt: Receipt, error: string) {
