@@ -14,6 +14,8 @@ export interface SettingsShape {
   workerSeenAt: string | null;
   /** Receipts at or above this confidence (and passing checks) file themselves. */
   confidenceThreshold: number;
+  /** Web Push keys generated on first use when VAPID_* env vars aren't set. */
+  vapidKeys: { publicKey: string; privateKey: string } | null;
 }
 
 const DEFAULTS: SettingsShape = {
@@ -22,6 +24,7 @@ const DEFAULTS: SettingsShape = {
   aiLastSuccessAt: null,
   workerSeenAt: null,
   confidenceThreshold: 0.75,
+  vapidKeys: null,
 };
 
 export async function getSetting<K extends keyof SettingsShape>(key: K): Promise<SettingsShape[K]> {

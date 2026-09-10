@@ -78,11 +78,18 @@ export const env = {
   get anthropicApiKey() {
     return read("RECEIPT_ANTHROPIC_API_KEY");
   },
+  /** Optional: without these the app generates keys once and keeps them in the database. */
   get vapid() {
     const publicKey = read("VAPID_PUBLIC_KEY");
     const privateKey = read("VAPID_PRIVATE_KEY");
-    const subject = read("VAPID_SUBJECT") ?? "mailto:admin@localhost";
-    return publicKey && privateKey ? { publicKey, privateKey, subject } : null;
+    return publicKey && privateKey ? { publicKey, privateKey } : null;
+  },
+  /** Contact for push services; Apple rejects localhost, so default to the site URL. */
+  get vapidSubject() {
+    const explicit = read("VAPID_SUBJECT");
+    if (explicit) return explicit;
+    const url = env.appUrl;
+    return url.startsWith("https://") ? url : "mailto:receipts@example.com";
   },
   get imap() {
     const host = read("IMAP_HOST");
