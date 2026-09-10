@@ -1,6 +1,7 @@
 import type { Job } from "@/lib/db/schema";
 import type { JobType } from "@/lib/jobs";
 import { runBudgetCheck } from "@/lib/budgets";
+import { runNotify } from "@/lib/notify";
 import { runExtraction, type ExtractOutcome } from "@/lib/receipts/extract";
 import { runRecurringDetection, runReminders } from "@/lib/scheduled";
 
@@ -33,7 +34,11 @@ export const handlers: Record<JobType, Handler> = {
     await runReminders();
     return { kind: "done" };
   },
-  // Filled in by later phases; until then these complete quietly.
-  notify: done,
+  notify: async (job) => {
+    const r = await runNotify(job.payload);
+    if (r.skipped) console.log(JSON.stringify({ msg: "notify skipped", id: String(job.id), reason: r.skipped }));
+    return { kind: "done" };
+  },
+  // Filled in by phase 5; until then it completes quietly.
   insights: done,
 };
