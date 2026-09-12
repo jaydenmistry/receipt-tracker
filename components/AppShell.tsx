@@ -1,5 +1,6 @@
 "use client";
 
+import { UploadQueue } from "@/components/UploadQueue";
 import {
   BarChart3,
   Camera,
@@ -19,6 +20,7 @@ import { usePathname } from "next/navigation";
 import { initials } from "@/lib/format";
 
 export interface ShellUser {
+  id: string;
   name: string;
   role: "admin" | "member" | "viewer";
   color: string;
@@ -106,6 +108,7 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
       </aside>
 
       <div className="min-w-0 flex-1 pb-28 lg:pb-10">{children}</div>
+      <UploadQueue userId={user.id} />
 
       {/* Phone tab bar */}
       <nav className="fixed inset-x-0 pb-[env(safe-area-inset-bottom)] bottom-0 z-40 border-t border-line bg-surface/90 backdrop-blur-xl lg:hidden">

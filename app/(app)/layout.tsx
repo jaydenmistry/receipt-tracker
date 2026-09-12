@@ -6,7 +6,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await requireUser();
   const n = user.role === "viewer" ? 0 : await reviewCount(user.id);
   return (
-    <AppShell user={{ name: user.name, role: user.role, color: user.color }} reviewCount={n}>
+    <AppShell user={{ id: user.id, name: user.name, role: user.role, color: user.color }} reviewCount={n}>
       {children}
     </AppShell>
   );
