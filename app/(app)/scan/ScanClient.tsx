@@ -1,9 +1,10 @@
 "use client";
 
-import { Camera, Check, Copy, FileText, ImagePlus, Info, Loader2, Plus, TriangleAlert, Upload, X } from "lucide-react";
+import { Camera, Check, CloudOff, Copy, FileText, ImagePlus, Info, Loader2, Plus, TriangleAlert, Upload, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Badges";
+import { queueUpload } from "@/lib/client/upload-queue";
 import { plural } from "@/lib/format";
 
 interface Person {
@@ -39,6 +40,7 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb }: { currentUs
   const [note, setNote] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
   const [results, setResults] = useState<Result[] | null>(null);
+  const [queued, setQueued] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -48,6 +50,37 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb }: { currentUs
   useEffect(() => {
     const set = urls.current;
     return () => set.forEach((u) => URL.revokeObjectURL(u));
+  }, []);
+
+  // Files shared from another app arrive via the service worker's cache.
+  useEffect(() => {
+    const shared = new URLSearchParams(window.location.search).get("shared");
+    if (!shared) return;
+    window.history.replaceState(null, "", "/scan");
+    void (async () => {
+      if (shared !== "1") {
+        setError(shared === "none" ? "Nothing to add: the share didn't include a photo or PDF." : "Couldn't receive the shared file. Pick it here instead.");
+        return;
+      }
+      try {
+        const cache = await caches.open("rt-share");
+        const keys = await cache.keys();
+        const files: File[] = [];
+        for (const key of keys) {
+          const res = await cache.match(key);
+          if (!res) continue;
+          const blob = await res.blob();
+          const name = decodeURIComponent(res.headers.get("x-file-name") ?? "shared");
+          files.push(new File([blob], name, { type: blob.type, lastModified: Date.now() }));
+          await cache.delete(key);
+        }
+        add(files, "upload");
+      } catch {
+        setError("Couldn't receive the shared file. Pick it here instead.");
+      }
+    })();
+    // Runs once on arrival; `add` only uses setters and props.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function add(files: FileList | File[] | null, from: "camera" | "upload") {
@@ -92,14 +125,31 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb }: { currentUs
     urls.current.clear();
     setPicked([]);
     setResults(null);
+    setQueued(false);
     setProgress(null);
     setNote("");
     setError(null);
   }
 
+  /** No connection: keep it on the phone; components/UploadQueue sends it later. */
+  async function saveForLater() {
+    const fields: Record<string, string> = { mode: picked.length === 1 ? "pages" : mode, source, ownerId, visibility };
+    if (note.trim()) fields.note = note.trim();
+    try {
+      await queueUpload({ userId: currentUserId, files: picked.map((p) => p.file), fields });
+      setQueued(true);
+    } catch {
+      setError("No connection, and this phone couldn't save the receipt for later. Try again when you're online.");
+    }
+  }
+
   function upload() {
     if (picked.length === 0) return;
     setError(null);
+    if (!navigator.onLine) {
+      void saveForLater();
+      return;
+    }
     const form = new FormData();
     for (const p of picked) form.append("files", p.file, p.file.name);
     form.set("mode", picked.length === 1 ? "pages" : mode);
@@ -123,13 +173,16 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb }: { currentUs
     };
     xhr.onerror = () => {
       setProgress(null);
-      setError("Couldn't reach the server. Check your connection and try again.");
+      // The connection dropped: same as offline. An upload that did arrive is
+      // caught as a duplicate when the queue retries it.
+      void saveForLater();
     };
     setProgress(0);
     xhr.send(form);
   }
 
   if (results) return <Done results={results} onAgain={reset} />;
+  if (queued) return <SavedOffline count={picked.length} pages={picked.length === 1 || mode === "pages"} onAgain={reset} />;
 
   const uploading = progress !== null;
   const count = picked.length;
@@ -307,6 +360,26 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb }: { currentUs
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+function SavedOffline({ count, pages, onAgain }: { count: number; pages: boolean; onAgain: () => void }) {
+  const receipts = pages ? 1 : count;
+  return (
+    <div className="mx-auto max-w-xl space-y-4">
+      <div className="card flex flex-col items-center gap-3 px-6 py-8 text-center">
+        <div className="flex size-14 items-center justify-center rounded-full bg-warn-soft text-warn">
+          <CloudOff size={26} />
+        </div>
+        <h2 className="text-lg font-semibold">Saved on this phone</h2>
+        <p className="text-sm text-ink-2">
+          No connection right now. {receipts === 1 ? "It uploads" : `${plural(receipts, "receipt")} upload`} automatically the next time the app is open and online.
+        </p>
+      </div>
+      <button type="button" className="btn-primary w-full" onClick={onAgain}>
+        <Camera size={18} /> Scan another
+      </button>
     </div>
   );
 }
