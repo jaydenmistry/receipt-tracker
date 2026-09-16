@@ -145,6 +145,18 @@ body {
   @apply min-h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-[16px] text-ink outline-none transition placeholder:text-ink-3 focus:border-accent focus:ring-4 focus:ring-accent/15;
 }
 
+/* A slimmer chevron than the native one, so short selects (the receipt
+   filters, three to a phone row at the 16px iOS needs to avoid zooming) keep
+   their labels. Unlayered on purpose: it must beat px-* utilities. */
+select.input {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a93a0' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.45rem center;
+  background-size: 14px;
+  padding-right: 1.45rem;
+}
+
 @utility label {
   @apply mb-1.5 block text-[13px] font-medium text-ink-2;
 }

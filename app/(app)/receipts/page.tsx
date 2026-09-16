@@ -67,7 +67,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
             <Search size={17} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-3" />
             <input name="q" defaultValue={filters.q} className="input pl-10" placeholder="Search stores, items, notes" type="search" />
           </label>
-          <select name="category" defaultValue={filters.category} className="input min-h-10 px-2.5 sm:min-h-11 sm:w-44 sm:px-3.5" aria-label="Category" data-autosubmit>
+          <select name="category" defaultValue={filters.category} className="input min-h-10 px-2 sm:min-h-11 sm:w-44 sm:px-3.5" aria-label="Category" data-autosubmit>
             <option value="">Category</option>
             {cats.map((c) => (
               <option key={c.id} value={c.id}>
@@ -75,7 +75,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
               </option>
             ))}
           </select>
-          <select name="person" defaultValue={filters.person} className="input min-h-10 px-2.5 sm:min-h-11 sm:w-36 sm:px-3.5" aria-label="Person" data-autosubmit>
+          <select name="person" defaultValue={filters.person} className="input min-h-10 px-2 sm:min-h-11 sm:w-36 sm:px-3.5" aria-label="Person" data-autosubmit>
             <option value="">Everyone</option>
             {people.map((p) => (
               <option key={p.id} value={p.id}>
@@ -83,7 +83,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
               </option>
             ))}
           </select>
-          <select name="status" defaultValue={filters.status} className="input min-h-10 px-2.5 sm:min-h-11 sm:w-36 sm:px-3.5" aria-label="Status" data-autosubmit>
+          <select name="status" defaultValue={filters.status} className="input min-h-10 px-2 sm:min-h-11 sm:w-36 sm:px-3.5" aria-label="Status" data-autosubmit>
             <option value="">Status</option>
             <option value="needs_review">Needs review</option>
             <option value="processing">Reading</option>
