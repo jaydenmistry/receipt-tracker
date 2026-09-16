@@ -1,0 +1,289 @@
+"use client";
+
+import { Check, Fingerprint, KeyRound, Loader2, LogOut, Monitor, Plus, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { GoogleIcon } from "@/components/GoogleIcon";
+import { authClient } from "@/lib/client/auth-client";
+import { updateProfile } from "./actions";
+
+function Note({ note }: { note: { ok: boolean; text: string } | null }) {
+  if (!note) return null;
+  return (
+    <p role="status" className={`text-sm ${note.ok ? "text-good" : "text-bad"}`}>
+      {note.text}
+    </p>
+  );
+}
+
+export function ProfileForm({ name: initialName, color: initialColor, colors }: { name: string; color: string; colors: string[] }) {
+  const [name, setName] = useState(initialName);
+  const [color, setColor] = useState(initialColor);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const dirty = name.trim() !== initialName || color !== initialColor;
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          const r = await updateProfile({ name, color });
+          setNote(r.ok ? { ok: true, text: "Saved." } : { ok: false, text: r.error });
+        });
+      }}
+    >
+      <div>
+        <label className="label" htmlFor="acct-name">
+          Name
+        </label>
+        <input id="acct-name" className="input" value={name} maxLength={60} autoComplete="name" onChange={(e) => setName(e.target.value)} />
+      </div>
+      <fieldset>
+        <legend className="label">Your color</legend>
+        <p className="-mt-1 mb-2 text-xs text-ink-2">Marks your receipts and your share of the spending.</p>
+        <div className="flex flex-wrap gap-2">
+          {colors.map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-label={`Color ${c}`}
+              aria-pressed={c === color}
+              onClick={() => setColor(c)}
+              className="flex size-10 items-center justify-center rounded-full ring-offset-2 ring-offset-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-pressed:ring-2 aria-pressed:ring-ink"
+              style={{ background: c }}
+            >
+              {c === color && <Check size={18} className="text-white" />}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <div className="flex items-center gap-3">
+        <button type="submit" className="btn-primary" disabled={pending || !dirty}>
+          {pending && <Loader2 size={16} className="animate-spin" />} Save
+        </button>
+        <Note note={note} />
+      </div>
+    </form>
+  );
+}
+
+export function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  if (!hasPassword) return <p className="text-sm text-ink-2">You sign in with Google or a passkey, so there&apos;s no password to change.</p>;
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setNote(null);
+        if (next.length < 10) return setNote({ ok: false, text: "Use at least 10 characters." });
+        if (next !== confirm) return setNote({ ok: false, text: "The new passwords don't match." });
+        start(async () => {
+          const res = await authClient.changePassword({ currentPassword: current, newPassword: next, revokeOtherSessions: true });
+          if (res.error) setNote({ ok: false, text: res.error.message ?? "Couldn't change it." });
+          else {
+            setCurrent("");
+            setNext("");
+            setConfirm("");
+            setNote({ ok: true, text: "Password changed. Other devices were signed out." });
+          }
+        });
+      }}
+    >
+      <div>
+        <label className="label" htmlFor="pw-current">
+          Current password
+        </label>
+        <input id="pw-current" type="password" className="input" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label className="label" htmlFor="pw-new">
+            New password
+          </label>
+          <input id="pw-new" type="password" className="input" autoComplete="new-password" minLength={10} value={next} onChange={(e) => setNext(e.target.value)} required />
+        </div>
+        <div>
+          <label className="label" htmlFor="pw-confirm">
+            New password again
+          </label>
+          <input id="pw-confirm" type="password" className="input" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <button type="submit" className="btn-secondary" disabled={pending || !current || !next}>
+          {pending ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />} Change password
+        </button>
+        <Note note={note} />
+      </div>
+    </form>
+  );
+}
+
+function deviceLabel(): string {
+  const ua = navigator.userAgent;
+  if (/iPhone/.test(ua)) return "iPhone";
+  if (/iPad/.test(ua)) return "iPad";
+  if (/Android/.test(ua)) return "Android phone";
+  if (/Mac OS X/.test(ua)) return "Mac";
+  if (/Windows/.test(ua)) return "Windows PC";
+  if (/CrOS/.test(ua)) return "Chromebook";
+  if (/Linux/.test(ua)) return "Linux computer";
+  return "Passkey";
+}
+
+export function Passkeys({ passkeys }: { passkeys: { id: string; name: string; added: string; synced: boolean }[] }) {
+  const router = useRouter();
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const [removing, setRemoving] = useState<string | null>(null);
+  return (
+    <div className="space-y-3">
+      {passkeys.length > 0 && (
+        <ul className="divide-y divide-line">
+          {passkeys.map((p) => (
+            <li key={p.id} className="flex items-center gap-3 py-2.5">
+              <Fingerprint size={18} className="shrink-0 text-accent" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm">{p.name}</p>
+                <p className="text-xs text-ink-3">
+                  Added {p.added}
+                  {p.synced ? " · synced across your devices" : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-ghost size-9 min-h-9 p-0 text-ink-3 hover:text-bad"
+                aria-label={`Remove passkey ${p.name}`}
+                disabled={removing === p.id}
+                onClick={async () => {
+                  if (!confirm(`Remove the passkey "${p.name}"? You won't be able to sign in with it any more.`)) return;
+                  setRemoving(p.id);
+                  const res = await authClient.passkey.deletePasskey({ id: p.id });
+                  setRemoving(null);
+                  if (res.error) setNote({ ok: false, text: res.error.message ?? "Couldn't remove it." });
+                  else router.refresh();
+                }}
+              >
+                {removing === p.id ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              setNote(null);
+              const res = await authClient.passkey.addPasskey({ name: deviceLabel() });
+              if (res?.error) {
+                // Cancelling the system sheet isn't worth an error message.
+                if (!/cancel|abort|not allowed/i.test(res.error.message ?? "")) setNote({ ok: false, text: res.error.message ?? "Couldn't add it." });
+              } else {
+                setNote({ ok: true, text: "Added. Next time, sign in with Face ID or your fingerprint." });
+                router.refresh();
+              }
+            })
+          }
+        >
+          {pending ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />} Add Face ID / passkey
+        </button>
+        <Note note={note} />
+      </div>
+    </div>
+  );
+}
+
+export function GoogleLink({ accountId, canUnlink }: { accountId: string | null; canUnlink: boolean }) {
+  const linked = accountId !== null;
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <GoogleIcon className="size-5" />
+      <p className="min-w-0 flex-1 text-sm">{linked ? "Linked: you can sign in with Google." : "Not linked."}</p>
+      {linked ? (
+        canUnlink && (
+          <button
+            type="button"
+            className="btn-ghost text-sm"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                const res = await authClient.unlinkAccount({ accountId: accountId! });
+                if (res.error) setNote({ ok: false, text: res.error.message ?? "Couldn't unlink." });
+                else router.refresh();
+              })
+            }
+          >
+            Unlink
+          </button>
+        )
+      ) : (
+        <button
+          type="button"
+          className="btn-secondary text-sm"
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              const res = await authClient.linkSocial({ provider: "google", callbackURL: "/settings/account" });
+              if (res.error) setNote({ ok: false, text: res.error.message ?? "Couldn't start Google sign-in." });
+            })
+          }
+        >
+          Link Google
+        </button>
+      )}
+      <Note note={note} />
+    </div>
+  );
+}
+
+export function Sessions({ sessions }: { sessions: { id: string; device: string; detail: string; current: boolean }[] }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const others = sessions.filter((s) => !s.current).length;
+  return (
+    <div className="space-y-3">
+      <ul className="divide-y divide-line">
+        {sessions.map((s) => (
+          <li key={s.id} className="flex items-center gap-3 py-2.5">
+            <Monitor size={18} className="shrink-0 text-ink-3" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm">
+                {s.device}
+                {s.current && <span className="ml-2 chip bg-accent-soft text-accent">This device</span>}
+              </p>
+              <p className="text-xs text-ink-3">{s.detail}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {others > 0 && (
+        <button
+          type="button"
+          className="btn-secondary text-sm"
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              await authClient.revokeOtherSessions();
+              router.refresh();
+            })
+          }
+        >
+          {pending ? <Loader2 size={16} className="animate-spin" /> : <LogOut size={16} />} Sign out {others === 1 ? "the other device" : `the other ${others} devices`}
+        </button>
+      )}
+    </div>
+  );
+}
