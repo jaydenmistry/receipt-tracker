@@ -1,6 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { db, schema } from "@/lib/db";
+import { deviceName } from "@/lib/device";
 import { formatDate } from "@/lib/format";
 import { DEFAULT_PREFS, type PrefKey } from "@/lib/notify/messages";
 import { getVapidKeys } from "@/lib/notify/push";
@@ -18,14 +19,6 @@ const PREF_ROWS: { key: PrefKey; label: string; description: string; adminOnly?:
   { key: "monthlyReport", label: "Monthly report", description: "When last month's summary is ready." },
   { key: "systemAlerts", label: "System alerts", description: "Claude sign-in problems, usage limits, failed backups.", adminOnly: true },
 ];
-
-/** "Chrome on Android" from a user agent string; good enough to tell devices apart. */
-function deviceName(ua: string | null): string {
-  if (!ua) return "Unknown device";
-  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Device";
-  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
-  return `${browser} on ${os}`;
-}
 
 const day = (d: Date) => formatDate(d.toISOString().slice(0, 10));
 
