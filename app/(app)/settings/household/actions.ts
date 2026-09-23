@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { createInvite, INVITE_TTL_DAYS, normalizeEmail } from "@/lib/invites";
+import { sendInviteEmail } from "@/lib/mail";
 import { assertUser, AuthError } from "@/lib/session";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -71,7 +72,7 @@ export async function setDisabled(userId: string, disabled: boolean): Promise<Ac
 }
 
 /** Returns the one-time link. Only its hash is stored, so it can't be shown again later. */
-export async function inviteSomeone(emailRaw: string, roleRaw: string): Promise<{ ok: true; link: string; email: string; days: number } | { ok: false; error: string }> {
+export async function inviteSomeone(emailRaw: string, roleRaw: string): Promise<{ ok: true; link: string; email: string; days: number; emailed: boolean } | { ok: false; error: string }> {
   try {
     const me = await assertUser("admin");
     const email = Email.parse(emailRaw);
@@ -84,8 +85,10 @@ export async function inviteSomeone(emailRaw: string, roleRaw: string): Promise<
       .set({ revokedAt: new Date() })
       .where(and(eq(schema.invites.email, normalizeEmail(email)), isNull(schema.invites.revokedAt), isNull(schema.invites.acceptedAt)));
     const { token } = await createInvite({ email, role, createdById: me.id });
+    const link = `${env.appUrl}/invite/${token}`;
+    const emailed = await sendInviteEmail({ to: email, link, inviter: me.name, role, days: INVITE_TTL_DAYS });
     refresh();
-    return { ok: true, link: `${env.appUrl}/invite/${token}`, email, days: INVITE_TTL_DAYS };
+    return { ok: true, link, email, days: INVITE_TTL_DAYS, emailed };
   } catch (err) {
     return fail(err);
   }

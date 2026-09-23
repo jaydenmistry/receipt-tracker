@@ -107,6 +107,19 @@ export const env = {
       pollSeconds: int("IMAP_POLL_SECONDS", 300),
     };
   },
+  /** The address people forward receipts to; shown in the app. Not a secret. */
+  get imapAddress() {
+    return read("IMAP_ADDRESS") ?? read("IMAP_USER");
+  },
+  /** Outgoing mail, used only for invite emails. */
+  get smtp() {
+    const host = read("SMTP_HOST");
+    const user = read("SMTP_USER");
+    const pass = read("SMTP_PASSWORD");
+    if (!host || !user || !pass) return null;
+    const port = int("SMTP_PORT", 465);
+    return { host, port, secure: port === 465, user, pass, from: read("SMTP_FROM") ?? user };
+  },
   get discordWebhookUrl() {
     return read("DISCORD_WEBHOOK_URL");
   },

@@ -102,7 +102,7 @@ export function Aliases({ userId, aliases }: { userId: string; aliases: string[]
 export function InviteForm() {
   const [email, setEmail] = useState("");
   const [role, setRoleValue] = useState("member");
-  const [result, setResult] = useState<{ link: string; email: string; days: number } | null>(null);
+  const [result, setResult] = useState<{ link: string; email: string; days: number; emailed: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
   const { pending, error, run } = useAction();
 
@@ -110,7 +110,16 @@ export function InviteForm() {
     return (
       <div className="space-y-3">
         <p className="text-sm">
-          Send this link to <span className="font-medium">{result.email}</span>. It works once and expires in {result.days} days. It won&apos;t be shown again.
+          {result.emailed ? (
+            <>
+              Emailed to <span className="font-medium">{result.email}</span>. You can also send the link yourself.
+            </>
+          ) : (
+            <>
+              Send this link to <span className="font-medium">{result.email}</span>.
+            </>
+          )}{" "}
+          It works once and expires in {result.days} days, and won&apos;t be shown again.
         </p>
         <div className="flex gap-2">
           <input readOnly className="input min-w-0 flex-1 font-mono text-xs" value={result.link} aria-label="Invite link" onFocus={(e) => e.target.select()} />
