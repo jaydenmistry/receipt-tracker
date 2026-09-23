@@ -1,0 +1,165 @@
+# Receipt tracker: stack file for ~/docker/stacks/receipt-tracker/compose.yml on hp-envy.
+#
+# Fit it to the homelab's conventions (the x-base anchor, logging, etc.); the
+# parts that matter to the app are the environment, volumes and networks.
+#
+# Host folders (create first; the app and the backup job run as uid 1000):
+#   ${APPDATA}/receipt-tracker/db        Postgres data (owned by the postgres image)
+#   ${APPDATA}/receipt-tracker/uploads   receipt photos          chown 1000:1000
+#   ${APPDATA}/receipt-tracker/backups   nightly backups         chown 1000:1000  (restic offsite)
+#
+# Source checkout: ${SRC_ROOT}/receipt-tracker (the auto-deploy timer pulls
+# main and runs `docker compose up -d --build`). Build the font into it once:
+#   cd ${SRC_ROOT}/receipt-tracker && scripts/subset-font.sh ~/SF_Pro/SF-Pro.ttf
+# It is gitignored, so pulls keep it; never `git clean -x` this checkout.
+#
+# No ports are published: Traefik is the only way in.
+
+x-receipts-db: &receipts-db
+  DATABASE_URL: postgresql://receipts:${RECEIPT_DB_PASSWORD}@receipts-db:5432/receipts
+  TZ: ${TZ:-America/New_York}
+  APP_URL: https://receipts.jmistry.com
+  # Invite emails are sent from the intake Gmail (same app password).
+  SMTP_HOST: smtp.gmail.com
+  SMTP_PORT: "465"
+  SMTP_USER: receipt.tracker22@gmail.com
+  SMTP_PASSWORD: ${RECEIPT_IMAP_PASSWORD:-}
+  SMTP_FROM: "Receipts <receipt.tracker22@gmail.com>"
+  DISCORD_WEBHOOK_URL: ${RECEIPT_DISCORD_WEBHOOK_URL:-}
+  BACKUP_DIR: /backups
+
+services:
+  receipts-db:
+    image: postgres:17-alpine
+    # Named for the offsite-dump line in the restic setup.
+    container_name: receipt-tracker-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: receipts
+      POSTGRES_PASSWORD: ${RECEIPT_DB_PASSWORD}
+      POSTGRES_DB: receipts
+      TZ: ${TZ:-America/New_York}
+    volumes:
+      - ${APPDATA}/receipt-tracker/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U receipts -d receipts"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [receipts_net]
+
+  receipts-app:
+    build: ${SRC_ROOT}/receipt-tracker
+    image: receipt-tracker:local
+    container_name: receipt-tracker
+    restart: unless-stopped
+    init: true
+    depends_on:
+      receipts-db:
+        condition: service_healthy
+    environment:
+      <<: *receipts-db
+      # Only this container migrates; the worker waits for it to be healthy.
+      RUN_MIGRATIONS: "1"
+      BETTER_AUTH_SECRET: ${RECEIPT_AUTH_SECRET}
+      GOOGLE_CLIENT_ID: ${RECEIPT_OAUTH_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${RECEIPT_OAUTH_CLIENT_SECRET:-}
+      # Shown on the scan page as the forwarding address.
+      IMAP_ADDRESS: receipt.tracker22@gmail.com
+    volumes:
+      - ${APPDATA}/receipt-tracker/uploads:/data/uploads
+      - ${APPDATA}/receipt-tracker/backups:/backups:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.receipts.rule=Host(`receipts.jmistry.com`)
+      - traefik.http.routers.receipts.entrypoints=websecure
+      - traefik.http.routers.receipts.tls=true
+      - traefik.http.routers.receipts.tls.certresolver=cf
+      - traefik.http.services.receipts.loadbalancer.server.port=3000
+      - traefik.docker.network=${TRAEFIK_NET:-traefik_net}
+    networks: [receipts_net, traefik_net]
+
+  receipts-worker:
+    image: receipt-tracker:local
+    # Built by receipts-app; never pulled.
+    pull_policy: never
+    container_name: receipt-tracker-worker
+    restart: unless-stopped
+    init: true
+    depends_on:
+      receipts-app:
+        condition: service_healthy
+    command: ["node", "--enable-source-maps", "dist/worker.mjs"]
+    # Long enough to finish a Claude call in progress on redeploy.
+    stop_grace_period: 200s
+    environment:
+      <<: *receipts-db
+      # Claude reads receipts on Jayden's subscription. Never ANTHROPIC_API_KEY
+      # here: the entrypoint refuses to start with one.
+      AI_PROVIDER: subscription
+      CLAUDE_CODE_OAUTH_TOKEN: ${RECEIPT_CLAUDE_OAUTH_TOKEN:-}
+      RECEIPT_ANTHROPIC_API_KEY: ${RECEIPT_ANTHROPIC_API_KEY:-}
+      IMAP_HOST: imap.gmail.com
+      IMAP_USER: receipt.tracker22@gmail.com
+      IMAP_PASSWORD: ${RECEIPT_IMAP_PASSWORD:-}
+      IMAP_PROCESSED_MAILBOX: Filed
+    volumes:
+      - ${APPDATA}/receipt-tracker/uploads:/data/uploads
+      - ${APPDATA}/receipt-tracker/backups:/backups:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 60s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    # Needs the internet (Claude, Gmail, push services) but no inbound route.
+    networks: [receipts_net, receipts_egress]
+
+  receipts-backup:
+    # Same image as the server, so pg_dump always matches its version.
+    image: postgres:17-alpine
+    container_name: receipt-tracker-backup
+    restart: unless-stopped
+    # The app's uid, so it can read the photos (stored 0640).
+    user: "1000:1000"
+    # After the app, so the first backup of a fresh stack sees migrated tables.
+    depends_on:
+      receipts-app:
+        condition: service_healthy
+    entrypoint: ["sh", "/scripts/backup-loop.sh"]
+    environment:
+      TZ: ${TZ:-America/New_York}
+      PGHOST: receipts-db
+      PGUSER: receipts
+      PGPASSWORD: ${RECEIPT_DB_PASSWORD}
+      PGDATABASE: receipts
+      BACKUP_DIR: /backups
+      BACKUP_AT: "03:15"
+    volumes:
+      - ${APPDATA}/receipt-tracker/backups:/backups
+      - ${APPDATA}/receipt-tracker/uploads:/uploads:ro
+      - ${SRC_ROOT}/receipt-tracker/scripts:/scripts:ro
+    healthcheck:
+      test: ["CMD", "sh", "/scripts/backup-healthcheck.sh"]
+      interval: 300s
+      timeout: 10s
+      retries: 3
+      start_period: 600s
+    networks: [receipts_net]
+
+networks:
+  receipts_net:
+    name: receipts_net
+    internal: true
+  receipts_egress:
+    name: receipts_egress
+  traefik_net:
+    external: true
+    name: ${TRAEFIK_NET:-traefik_net}
