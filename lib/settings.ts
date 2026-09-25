@@ -16,6 +16,14 @@ export interface SettingsShape {
   confidenceThreshold: number;
   /** Web Push keys generated on first use when VAPID_* env vars aren't set. */
   vapidKeys: { publicKey: string; privateKey: string } | null;
+  /** Email intake: last mailbox check, and recent messages that weren't filed. */
+  emailStatus: {
+    lastCheckAt: string | null;
+    lastError: { at: string; message: string } | null;
+    lastFiledAt: string | null;
+    filed: number;
+    notFiled: { at: string; from: string; subject: string; reason: string }[];
+  };
 }
 
 const DEFAULTS: SettingsShape = {
@@ -25,6 +33,7 @@ const DEFAULTS: SettingsShape = {
   workerSeenAt: null,
   confidenceThreshold: 0.75,
   vapidKeys: null,
+  emailStatus: { lastCheckAt: null, lastError: null, lastFiledAt: null, filed: 0, notFiled: [] },
 };
 
 export async function getSetting<K extends keyof SettingsShape>(key: K): Promise<SettingsShape[K]> {

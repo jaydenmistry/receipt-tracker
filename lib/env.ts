@@ -104,7 +104,7 @@ export const env = {
       pass,
       mailbox: read("IMAP_MAILBOX") ?? "INBOX",
       processedMailbox: read("IMAP_PROCESSED_MAILBOX"),
-      pollSeconds: int("IMAP_POLL_SECONDS", 300),
+      pollSeconds: Math.max(60, int("IMAP_POLL_SECONDS", 120)),
     };
   },
   /** The address people forward receipts to; shown in the app. Not a secret. */

@@ -2,6 +2,7 @@ import http from "node:http";
 import os from "node:os";
 import { Cron } from "croner";
 import { assertNoAmbientCredentials } from "@/lib/ai";
+import { checkMailbox } from "@/lib/email/intake";
 import { getPool } from "@/lib/db";
 import type { Job } from "@/lib/db/schema";
 import { env } from "@/lib/env";
@@ -129,6 +130,16 @@ async function main() {
       await setSetting("workerSeenAt", new Date().toISOString());
     }),
   ];
+  const imap = env.imap;
+  if (imap) {
+    // Forwarded receipts: check the intake mailbox every couple of minutes.
+    const check = async () => {
+      const r = await checkMailbox();
+      if (r?.checked) log("email", r);
+    };
+    crons.push(new Cron("* * * * *", { timezone: tz, protect: true, interval: imap.pollSeconds }, check));
+    void check();
+  }
   await setSetting("workerSeenAt", new Date().toISOString()).catch(() => {});
 
   const loops = Array.from({ length: slots }, (_, i) => slot(i + 1));
