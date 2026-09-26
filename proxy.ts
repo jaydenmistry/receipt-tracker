@@ -37,7 +37,10 @@ export function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = pathname === "/" ? "" : `?next=${encodeURIComponent(pathname + request.nextUrl.search)}`;
-    return NextResponse.redirect(url);
+    const res = NextResponse.redirect(url);
+    // No body, but scanners grade the first response they see: give it a CSP too.
+    res.headers.set("Content-Security-Policy", API_CSP);
+    return res;
   }
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
