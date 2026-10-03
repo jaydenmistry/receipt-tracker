@@ -1,24 +1,33 @@
-# Receipt tracker: stack file for ~/docker/stacks/receipt-tracker/compose.yml on hp-envy.
+# Receipt tracker: mirror of ~/docker/stacks/receipt-tracker/compose.yml on hp-envy
+# (installed by homelab-home-2; keep the two in step).
 #
-# Fit it to the homelab's conventions (the x-base anchor, logging, etc.); the
-# parts that matter to the app are the environment, volumes and networks.
-#
-# Host folders (create first; the app and the backup job run as uid 1000):
+# Host folders (the app and the backup job run as uid 1000):
 #   ${APPDATA}/receipt-tracker/db        Postgres data (owned by the postgres image)
 #   ${APPDATA}/receipt-tracker/uploads   receipt photos          chown 1000:1000
 #   ${APPDATA}/receipt-tracker/backups   nightly backups         chown 1000:1000  (restic offsite)
 #
-# Source checkout: ${SRC_ROOT}/receipt-tracker (the auto-deploy timer pulls
-# main and runs `docker compose up -d --build`). Build the font into it once:
-#   cd ${SRC_ROOT}/receipt-tracker && scripts/subset-font.sh ~/SF_Pro/SF-Pro.ttf
-# It is gitignored, so pulls keep it; never `git clean -x` this checkout.
+# Source checkout: ${SRC_ROOT}/receipt-tracker. ~/docker/bin/deploy-receipt-tracker.sh
+# backs up, builds receipts-app, then restarts the app and worker (rolls back if
+# they don't come up healthy); a timer runs it when origin/main moves.
+# public/fonts/sf-pro.woff2 must be built into the checkout once (see
+# scripts/subset-font.sh). It is gitignored, so pulls keep it; never `git clean -x`.
 #
 # No ports are published: Traefik is the only way in.
+
+name: receipt-tracker
+
+x-base: &base
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
 
 x-receipts-db: &receipts-db
   DATABASE_URL: postgresql://receipts:${RECEIPT_DB_PASSWORD}@receipts-db:5432/receipts
   TZ: ${TZ:-America/New_York}
-  APP_URL: https://receipts.jmistry.com
+  APP_URL: https://receipts.${DOMAIN}
   # Invite emails are sent from the intake Gmail (same app password).
   SMTP_HOST: smtp.gmail.com
   SMTP_PORT: "465"
@@ -30,10 +39,10 @@ x-receipts-db: &receipts-db
 
 services:
   receipts-db:
+    <<: *base
     image: postgres:17-alpine
     # Named for the offsite-dump line in the restic setup.
     container_name: receipt-tracker-db
-    restart: unless-stopped
     environment:
       POSTGRES_USER: receipts
       POSTGRES_PASSWORD: ${RECEIPT_DB_PASSWORD}
@@ -50,10 +59,10 @@ services:
     networks: [receipts_net]
 
   receipts-app:
+    <<: *base
     build: ${SRC_ROOT}/receipt-tracker
     image: receipt-tracker:local
     container_name: receipt-tracker
-    restart: unless-stopped
     init: true
     depends_on:
       receipts-db:
@@ -77,21 +86,17 @@ services:
       retries: 5
       start_period: 60s
     labels:
-      - traefik.enable=true
-      - traefik.http.routers.receipts.rule=Host(`receipts.jmistry.com`)
-      - traefik.http.routers.receipts.entrypoints=websecure
-      - traefik.http.routers.receipts.tls=true
-      - traefik.http.routers.receipts.tls.certresolver=cf
-      - traefik.http.services.receipts.loadbalancer.server.port=3000
-      - traefik.docker.network=${TRAEFIK_NET:-traefik_net}
+      traefik.enable: "true"
+      traefik.http.routers.receipts.rule: Host(`receipts.${DOMAIN}`)
+      traefik.http.services.receipts.loadbalancer.server.port: "3000"
     networks: [receipts_net, traefik_net]
 
   receipts-worker:
+    <<: *base
     image: receipt-tracker:local
     # Built by receipts-app; never pulled.
     pull_policy: never
     container_name: receipt-tracker-worker
-    restart: unless-stopped
     init: true
     depends_on:
       receipts-app:
@@ -123,10 +128,10 @@ services:
     networks: [receipts_net, receipts_egress]
 
   receipts-backup:
+    <<: *base
     # Same image as the server, so pg_dump always matches its version.
     image: postgres:17-alpine
     container_name: receipt-tracker-backup
-    restart: unless-stopped
     # The app's uid, so it can read the photos (stored 0640).
     user: "1000:1000"
     # After the app, so the first backup of a fresh stack sees migrated tables.
@@ -162,4 +167,3 @@ networks:
     name: receipts_egress
   traefik_net:
     external: true
-    name: ${TRAEFIK_NET:-traefik_net}
