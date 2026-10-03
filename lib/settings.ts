@@ -16,6 +16,10 @@ export interface SettingsShape {
   confidenceThreshold: number;
   /** Web Push keys generated on first use when VAPID_* env vars aren't set. */
   vapidKeys: { publicKey: string; privateKey: string } | null;
+  /** Admin's choice on the System page: Claude subscription, or the pay-per-use API key. */
+  aiProviderChoice: "subscription" | "api";
+  /** What the worker can actually use, published by the worker (the app container holds no AI credentials). */
+  aiStatus: { provider: "subscription" | "api" | "off"; configured: boolean; apiKeyAvailable: boolean; model: string; at: string } | null;
   /** Email intake: last mailbox check, and recent messages that weren't filed. */
   emailStatus: {
     lastCheckAt: string | null;
@@ -33,6 +37,8 @@ const DEFAULTS: SettingsShape = {
   workerSeenAt: null,
   confidenceThreshold: 0.75,
   vapidKeys: null,
+  aiProviderChoice: "subscription",
+  aiStatus: null,
   emailStatus: { lastCheckAt: null, lastError: null, lastFiledAt: null, filed: 0, notFiled: [] },
 };
 

@@ -1,7 +1,7 @@
 import http from "node:http";
 import os from "node:os";
 import { Cron } from "croner";
-import { assertNoAmbientCredentials } from "@/lib/ai";
+import { assertNoAmbientCredentials, currentAiStatus } from "@/lib/ai";
 import { checkMailbox } from "@/lib/email/intake";
 import { getPool } from "@/lib/db";
 import type { Job } from "@/lib/db/schema";
@@ -128,6 +128,7 @@ async function main() {
     }),
     new Cron("* * * * *", { timezone: tz, protect: true }, async () => {
       await setSetting("workerSeenAt", new Date().toISOString());
+      await setSetting("aiStatus", await currentAiStatus());
     }),
   ];
   const imap = env.imap;
@@ -141,6 +142,7 @@ async function main() {
     void check();
   }
   await setSetting("workerSeenAt", new Date().toISOString()).catch(() => {});
+  await setSetting("aiStatus", await currentAiStatus()).catch(() => {});
 
   const loops = Array.from({ length: slots }, (_, i) => slot(i + 1));
 

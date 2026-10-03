@@ -1,4 +1,5 @@
 import { env } from "@/lib/env";
+import { getSetting } from "@/lib/settings";
 import { createApiClient } from "./api";
 import { createSubscriptionClient, localLoginEnabled } from "./subscription";
 import { AiError, type AiClient } from "./types";
@@ -28,9 +29,21 @@ export function assertNoAmbientCredentials(processName: string): void {
   }
 }
 
+/**
+ * Which provider to use: AI_PROVIDER=off or =api in the environment wins;
+ * otherwise the admin's switch on the System page, falling back to the
+ * subscription when no API key is configured.
+ */
+export async function activeProvider(): Promise<"subscription" | "api" | "off"> {
+  if (env.aiProvider === "off") return "off";
+  if (env.aiProvider === "api") return "api";
+  const choice = await getSetting("aiProviderChoice").catch(() => "subscription" as const);
+  return choice === "api" && env.anthropicApiKey ? "api" : "subscription";
+}
+
 /** The configured client, or null when AI is switched off. Throws NotConfigured when credentials are missing. */
-export function getAiClient(): AiClient | null {
-  const provider = env.aiProvider;
+export async function getAiClient(): Promise<AiClient | null> {
+  const provider = await activeProvider();
   if (provider === "off") return null;
   const common = { model: env.aiModel, effort: env.aiEffort, timeoutMs: env.aiTimeoutMs };
   if (provider === "api") {
@@ -41,8 +54,9 @@ export function getAiClient(): AiClient | null {
   return createSubscriptionClient(common);
 }
 
-export function aiConfigured(): boolean {
-  if (env.aiProvider === "off") return false;
-  if (env.aiProvider === "api") return Boolean(env.anthropicApiKey);
-  return Boolean(env.claudeOauthToken) || localLoginEnabled(process.env);
+/** Only meaningful in the worker, which holds the credentials; the app reads the worker's aiStatus setting. */
+export async function currentAiStatus() {
+  const provider = await activeProvider();
+  const configured = provider === "off" ? false : provider === "api" ? Boolean(env.anthropicApiKey) : Boolean(env.claudeOauthToken) || localLoginEnabled(process.env);
+  return { provider, configured, apiKeyAvailable: Boolean(env.anthropicApiKey), model: env.aiModel, at: new Date().toISOString() };
 }

@@ -86,7 +86,7 @@ export async function runExtraction(receiptId: string, job: { force?: boolean; a
 
   let client;
   try {
-    client = getAiClient();
+    client = await getAiClient();
   } catch (err) {
     await noteAiError(err);
     await ocrFallback(receipt, pages, "ocr_only", err instanceof Error ? err.message : String(err));
