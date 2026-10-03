@@ -2,7 +2,9 @@ import { and, count, eq, gt, isNull } from "drizzle-orm";
 import { Bell, ChevronRight, Cpu, type LucideIcon, Tags, UserRound, Users, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { PageBody, PageHeader } from "@/components/PageHeader";
+import { backupProblem, readBackupStatus } from "@/lib/backups";
 import { db, schema } from "@/lib/db";
+import { env } from "@/lib/env";
 import { plural } from "@/lib/format";
 import { hasRole, requireUser, type Role } from "@/lib/session";
 import { getSetting } from "@/lib/settings";
@@ -23,6 +25,7 @@ async function systemHint(): Promise<{ text: string; tone: "warn" | "bad" | null
   if (!seen || Date.now() - Date.parse(seen) > 5 * 60_000) return { text: "Background worker isn't running", tone: "bad" };
   if (lastError && Date.now() - Date.parse(lastError.at) < 24 * 3_600_000) return { text: "Claude needs attention", tone: "bad" };
   if (limited && Date.parse(limited) > Date.now()) return { text: "Claude usage limit reached", tone: "warn" };
+  if (env.backupDir && backupProblem(await readBackupStatus())) return { text: "Backups need a look", tone: "bad" };
   return { text: "Everything's running", tone: null };
 }
 
