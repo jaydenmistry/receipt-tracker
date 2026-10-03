@@ -2,11 +2,13 @@ import http from "node:http";
 import os from "node:os";
 import { Cron } from "croner";
 import { assertNoAmbientCredentials, currentAiStatus } from "@/lib/ai";
+import { backupProblem, readBackupStatus } from "@/lib/backups";
 import { checkMailbox } from "@/lib/email/intake";
 import { getPool } from "@/lib/db";
 import type { Job } from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { claimJob, completeJob, deferJob, enqueue, failJob, listenForJobs, pruneJobs, recoverStuckJobs, type JobType } from "@/lib/jobs";
+import { notifySystem } from "@/lib/notify";
 import { setSetting } from "@/lib/settings";
 import { handlers } from "./handlers";
 
@@ -125,6 +127,12 @@ async function main() {
     }),
     new Cron("0 9 * * *", { timezone: tz, protect: true }, async () => {
       await enqueue("reminders", {}, { dedupeKey: "reminders" });
+    }),
+    // After the 03:15 backup has had hours to finish; admins get one push a day while it's wrong.
+    new Cron("15 9 * * *", { timezone: tz, protect: true }, async () => {
+      if (!env.backupDir) return;
+      const problem = backupProblem(await readBackupStatus());
+      if (problem) await notifySystem("backup", "Backups need a look", problem, "/settings/system");
     }),
     new Cron("* * * * *", { timezone: tz, protect: true }, async () => {
       await setSetting("workerSeenAt", new Date().toISOString());
