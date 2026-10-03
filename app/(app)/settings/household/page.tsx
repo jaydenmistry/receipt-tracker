@@ -45,7 +45,7 @@ export default async function HouseholdPage() {
                     <p className="truncate text-xs text-ink-2">
                       {p.email} · joined {day(p.createdAt)}
                     </p>
-                    {env.imap && !p.disabled && <Aliases userId={p.id} aliases={aliasesBy.get(p.id) ?? []} />}
+                    {env.imapAddress && !p.disabled && <Aliases userId={p.id} aliases={aliasesBy.get(p.id) ?? []} />}
                   </div>
                   <div className="w-full pl-12 sm:w-auto sm:pl-0">
                     <PersonControls id={p.id} role={p.role} disabled={p.disabled} isMe={p.id === me.id} />
