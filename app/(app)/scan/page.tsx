@@ -9,7 +9,7 @@ export const metadata = { title: "Add receipt" };
 
 export default async function ScanPage() {
   const user = await requireUser("member");
-  const [people, limitedUntil, ai] = await Promise.all([householdPeople(), getSetting("aiLimitedUntil"), getSetting("aiStatus")]);
+  const [people, limitedUntil, ai, email] = await Promise.all([householdPeople(), getSetting("aiLimitedUntil"), getSetting("aiStatus"), getSetting("emailStatus")]);
 
   let aiNote: string | null = null;
   // The worker holds the credentials and reports what it can use; no report yet means it hasn't started.
@@ -28,6 +28,8 @@ export default async function ScanPage() {
           people={people.filter((p) => p.role !== "viewer").map((p) => ({ id: p.id, name: p.name, color: p.color }))}
           aiNote={aiNote}
           maxMb={Math.round(env.maxUploadBytes / 1_048_576)}
+          // Only once the worker is actually reading the mailbox.
+          forwardTo={env.imapAddress && email.lastCheckAt ? env.imapAddress : null}
         />
       </PageBody>
     </>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, Check, CloudOff, Copy, FileText, ImagePlus, Info, Loader2, Plus, TriangleAlert, Upload, X } from "lucide-react";
+import { Camera, Check, CloudOff, Copy, FileText, ImagePlus, Info, Loader2, Mail, Plus, TriangleAlert, Upload, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Badges";
@@ -31,7 +31,7 @@ function isHeic(f: File) {
   return /\.(heic|heif)$/i.test(f.name) || f.type === "image/heic" || f.type === "image/heif";
 }
 
-export function ScanClient({ currentUserId, people, aiNote, maxMb }: { currentUserId: string; people: Person[]; aiNote: string | null; maxMb: number }) {
+export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: { currentUserId: string; people: Person[]; aiNote: string | null; maxMb: number; forwardTo: string | null }) {
   const [picked, setPicked] = useState<Picked[]>([]);
   const [mode, setMode] = useState<"pages" | "separate">("pages");
   const [source, setSource] = useState<"camera" | "upload">("camera");
@@ -230,6 +230,11 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb }: { currentUs
             </button>
           </div>
           <p className="text-xs text-ink-3">Photos, HEIC or PDF, up to {maxMb} MB each. You can also drop files here.</p>
+          {forwardTo && (
+            <p className="flex items-center justify-center gap-1.5 text-xs text-ink-3">
+              <Mail size={13} aria-hidden /> Email receipts: forward them to <span className="select-all font-medium text-ink-2">{forwardTo}</span>
+            </p>
+          )}
         </div>
       ) : (
         <>
