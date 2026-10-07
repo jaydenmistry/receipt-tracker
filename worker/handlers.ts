@@ -1,14 +1,13 @@
 import type { Job } from "@/lib/db/schema";
 import type { JobType } from "@/lib/jobs";
 import { runBudgetCheck } from "@/lib/budgets";
+import { runInsights } from "@/lib/insights";
 import { runNotify } from "@/lib/notify";
 import { runExtraction, type ExtractOutcome } from "@/lib/receipts/extract";
 import { runRecurringDetection, runReminders } from "@/lib/scheduled";
 
 export type Outcome = ExtractOutcome;
 export type Handler = (job: Job) => Promise<Outcome>;
-
-const done = async (): Promise<Outcome> => ({ kind: "done" });
 
 function str(v: unknown): string {
   if (typeof v !== "string" || !v) throw new Error("bad job payload");
@@ -39,6 +38,10 @@ export const handlers: Record<JobType, Handler> = {
     if (r.skipped) console.log(JSON.stringify({ msg: "notify skipped", id: String(job.id), reason: r.skipped }));
     return { kind: "done" };
   },
-  // Filled in by phase 5; until then it completes quietly.
-  insights: done,
+  insights: (job) => {
+    const p = job.payload as Record<string, unknown>;
+    const month = str(p.month);
+    if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("bad month");
+    return runInsights(month, { notify: p.notify === true, attempts: job.attempts, maxAttempts: job.maxAttempts });
+  },
 };

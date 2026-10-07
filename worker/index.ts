@@ -9,6 +9,8 @@ import type { Job } from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { claimJob, completeJob, deferJob, enqueue, failJob, listenForJobs, pruneJobs, recoverStuckJobs, type JobType } from "@/lib/jobs";
 import { notifySystem } from "@/lib/notify";
+import { todayIso } from "@/lib/receipts/extract";
+import { shiftMonth } from "@/lib/spending/allocate";
 import { setSetting } from "@/lib/settings";
 import { handlers } from "./handlers";
 
@@ -127,6 +129,11 @@ async function main() {
     }),
     new Cron("0 9 * * *", { timezone: tz, protect: true }, async () => {
       await enqueue("reminders", {}, { dedupeKey: "reminders" });
+    }),
+    // Last month's report, once its late receipts have had a night to come in.
+    new Cron("0 8 1 * *", { timezone: tz, protect: true }, async () => {
+      const month = shiftMonth(todayIso(tz).slice(0, 7), -1);
+      await enqueue("insights", { month, notify: true }, { dedupeKey: `insights:${month}`, maxAttempts: 6 });
     }),
     // After the 03:15 backup has had hours to finish; admins get one push a day while it's wrong.
     new Cron("15 9 * * *", { timezone: tz, protect: true }, async () => {
