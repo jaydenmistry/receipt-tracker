@@ -41,6 +41,8 @@ Ordered by how much it hurts day-to-day use.
 
 - **Type scale with size-specific tracking** (apple-design §15). Large title 34/1.1 at -0.022em, title 22/1.2 at -0.015em, headline 17/1.3 semibold, body 17/1.45 at 0,
   callout 15, footnote 13 at +0.005em, caption 12. Body stays 16–17 px on phones (iOS won't zoom inputs). Sizes in `rem` so a larger system text size scales the layout.
+- **Accent: calm blue** (replaces teal). Pick the exact blue in round 1 with UI/UX Pro Max's design-system search. It needs 4.5:1 for text on white and on the dark
+  surface, and white text on it. Category colours that land too close to it (the preset's blues) shift to a neighbouring hue, so the accent always reads as "tappable".
 - **Semantic tokens only.** Keep `bg / surface / ink / accent`. Add `status-good / warn / bad` in their own hues and move category colours off the status reds
   (Gas & fuel → amber-orange, for example). Check every text/background pair at 4.5:1 and every meaningful icon at 3:1, light and dark (UI/UX Pro Max §1, §6).
 - **Elevation scale** with three levels: card, floating (tab bar, sticky save), sheet. Bigger surfaces get the softer, deeper shadow (apple-design §12). No ad-hoc shadows.
@@ -108,9 +110,9 @@ One small motion system, shared by everything:
 
 ### Add receipt (capture)
 
-- The camera button opens a **full-screen capture sheet** from the bottom: a live camera where the browser allows it, a shutter, and a page tray ("Page 2 of a long
-  receipt"). Falls back to the system picker on browsers that don't.
-- After the shot, a short confirm step with "Retake" and "Add page", then each upload shows progress in the tray. Queued-offline uploads are labelled as such.
+- The camera button opens **the phone's own camera** (full resolution, its own focus, flash and HDR), as now. No in-app viewfinder.
+- Each photo lands in a **capture sheet** with a page tray ("Page 2 of a long receipt"): "Retake", "Add page" (straight back to the camera) and "Done". Each upload then
+  shows progress in the tray. Queued-offline uploads are labelled as such.
 - Shows the email forwarding address as a secondary option, as it does now.
 
 ### Review
@@ -126,15 +128,18 @@ One small motion system, shared by everything:
 - Exports: unchanged, apart from shared tokens and a progress state on the archive download.
 - Settings: grouped lists like iOS Settings (icon tile, label, value, chevron). Destructive actions (disable person, revoke) are kept apart at the bottom of their group,
   in red.
+- **Appearance switch** under Settings → Your account: System / Light / Dark, saved per person. The server puts the choice on `<html>`, so the page never flashes the
+  wrong theme and no inline script is needed (the CSP stays strict). CSS moves from a plain `prefers-color-scheme` block to a `data-theme` attribute, with "System"
+  still following the device. The browser's `theme-color` (status bar colour in the installed app) follows it too.
 
 ## How it gets built
 
 Five rounds, each shippable on its own, each ending with the checks below.
 
-1. **Foundations.** Tokens (type, colour, elevation, radius), one `:focus-visible` ring for every control, the Motion setup and three primitives: `Pressable` (press feedback), `Sheet` (drag, snap, scrim, focus
+1. **Foundations.** Tokens (type, colour, elevation, radius) with the new blue accent, the appearance switch, one `:focus-visible` ring for every control, the Motion setup and three primitives: `Pressable` (press feedback), `Sheet` (drag, snap, scrim, focus
    trap, Escape, return focus), `ViewTransition` wrappers. Translucent tab bar and headers. Category colours moved off the status reds.
 2. **Receipt detail and list.** Read/edit modes, line-item sheet, full-screen photo, thumbnail morph, list rows with swipe actions and undo, filter sheet.
-3. **Capture and review.** Capture sheet with page tray, review stack.
+3. **Capture and review.** Capture sheet with page tray around the phone's camera, review stack.
 4. **Home, budgets, insights.** Month pager, hero card, coming-up section, chart inspection, budget sheet.
 5. **Settings, desktop and a polish pass.** Grouped settings lists, desktop popovers and dialogs, then the full checklist on every screen.
 
@@ -150,15 +155,15 @@ From UI/UX Pro Max's pre-delivery checklist, adapted for a web app:
 - No layout shift from press states or loading (reserve space; skeletons for anything over a second).
 - The security headers stay A+ (no new inline scripts or styles outside the nonce).
 
-## Questions for you
+## Decisions (December 20, 2026)
 
-1. **Accent colour:** keep the current teal, or try a couple of alternatives in round 1?
-2. **Receipt detail:** read mode with an Edit button (recommended), or keep everything editable but tidier?
-3. **Review:** a one-at-a-time stack (recommended), or keep the list?
-4. **Swipe actions on receipts:** yes (with undo), or buttons only?
-5. **Live camera in the capture sheet**, or keep using the phone's own camera screen (simpler, and it already works well on iPhone)?
-6. **Dark mode:** follow the system (as now), or add a manual switch in Settings?
-7. **Motion library:** OK to add Motion (about 15–25 KB, loaded lazily)? Without it, sheets and drags get hand-written springs, which is doable but more code to look after.
+1. **Accent colour:** switch from teal to a calm blue.
+2. **Receipt detail:** read mode with an Edit button.
+3. **Review:** one receipt at a time.
+4. **Swipe actions on receipts:** yes, with the same actions on long-press and desktop, and undo for deletes.
+5. **Camera:** keep the phone's own camera; the new capture sheet wraps it with a page tray.
+6. **Dark mode:** add a per-person System / Light / Dark switch.
+7. **Motion library:** add Motion, loaded lazily.
 
 ## Notes on the skills
 
