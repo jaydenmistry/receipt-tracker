@@ -1,0 +1,169 @@
+# UI redesign plan
+
+A plan, not a build. Drawn from two design skills: Emil Kowalski's **apple-design** (Apple's WWDC interface and motion principles, for the web) and **UI/UX Pro Max** (its
+priority rules and pre-delivery checklist). Written against the app as deployed in December 2026, from phone (390 px) and desktop (1280 px) screenshots in light and dark.
+
+The aim is the same "clean and calm" app, made to feel like a native iPhone app: things respond the instant they're touched, move continuously, come from where they were
+triggered, and never block you. Nothing here changes what the app does.
+
+## What already works (keep it)
+
+- **Structure.** Large titles, grouped white cards on a soft gray background, a five-slot tab bar with a central camera button, a sidebar on desktop. It reads as iOS already.
+- **Type.** SF Pro everywhere, tabular figures for money, tight large titles.
+- **Colour discipline.** One accent (teal), category colours only on category icons, status shown with icon and text and never colour alone.
+- **Dark mode** follows the system and looks good on desktop.
+- **Accessibility basics.** Labelled icon buttons, 44 px controls, focus rings on inputs, a reduced-motion rule, `aria-current` on navigation, safe-area padding under the tab
+  bar.
+
+## What's wrong now
+
+Ordered by how much it hurts day-to-day use.
+
+1. **The receipt screen is a form, always.** Every field and every line item is an editable input from the moment it opens. Reading a receipt means reading input boxes, and
+   the floating "Save changes" bar sits on top of the Date and Total fields. (apple-design §16 Simplicity: show the common path first; UI/UX Pro Max `fixed-element-offset`,
+   `progressive-disclosure`.)
+2. **No motion at all.** Pages swap instantly; menus, editors and confirmations appear in place with no origin; buttons give no pressed feedback beyond a colour change.
+   Nothing feels physical. (apple-design §1 Response, §3 Interruptibility, §7 Spatial consistency.)
+3. **"Where am I?" on Home.** Home opens with a back chevron and "December 2026", which reads as a back button, not a month switcher. There's no "Home" title.
+   (apple-design §16 Wayfinding; UI/UX Pro Max `nav-state-active`.)
+4. **Heavy chrome.** The tab bar is 90% white with a light blur and a hard top border, so it reads as a solid strip; headers don't float at all. The camera button sits
+   half outside the bar with no label. Buttons and links show the browser's default focus outline rather than one consistent ring. (apple-design §12 Materials, scroll edge
+   effects; UI/UX Pro Max `focus-states`.)
+5. **Edits happen in place, not in sheets.** Category and budget editors, filters and "more" menus expand inline and push the page around. On a phone these belong in bottom
+   sheets that come from the button you tapped and can be swiped away.
+6. **Empty thumbnails.** Receipts without a photo (emailed ones, seeded data) show a blank gray square in the list.
+7. **Category red vs error red.** "Gas & fuel" and a few others use the same reds as errors and "over budget" text.
+8. **Filters are three native selects.** Fine on desktop; on a phone they're small, heavy, and don't show what's active at a glance.
+
+## Design direction
+
+### Foundations
+
+- **Type scale with size-specific tracking** (apple-design §15). Large title 34/1.1 at -0.022em, title 22/1.2 at -0.015em, headline 17/1.3 semibold, body 17/1.45 at 0,
+  callout 15, footnote 13 at +0.005em, caption 12. Body stays 16–17 px on phones (iOS won't zoom inputs). Sizes in `rem` so a larger system text size scales the layout.
+- **Semantic tokens only.** Keep `bg / surface / ink / accent`. Add `status-good / warn / bad` in their own hues and move category colours off the status reds
+  (Gas & fuel → amber-orange, for example). Check every text/background pair at 4.5:1 and every meaningful icon at 3:1, light and dark (UI/UX Pro Max §1, §6).
+- **Elevation scale** with three levels: card, floating (tab bar, sticky save), sheet. Bigger surfaces get the softer, deeper shadow (apple-design §12). No ad-hoc shadows.
+- **Spacing** on a 4 px grid with section tiers of 16 / 24 / 32. **Radii:** 12 for controls, 20 for cards, 28 for sheet tops.
+
+### Materials
+
+- **Tab bar and sticky headers become translucent**: `backdrop-filter: blur(20px) saturate(180%)` over a 70% surface, content scrolling underneath, with a soft
+  scroll-edge fade instead of a 1 px border, and only while content is actually under them.
+- `prefers-reduced-transparency` → solid surfaces; `prefers-contrast: more` → solid with a visible border (apple-design §14).
+- Never translucent on translucent: sheets are solid, with a dimming scrim behind.
+
+### Motion
+
+One small motion system, shared by everything:
+
+| Use                                   | Spring                                                   | Notes                                                   |
+| ------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------- |
+| Default (menus, cards, layout change) | critically damped: `bounce 0, duration 0.35`             | No overshoot.                                           |
+| Sheet open / close                    | `bounce 0`, or `bounce 0.15` when released with a flick  | Hands off the finger's velocity; projects momentum.     |
+| Press feedback                        | `scale(0.97)` on pointer-down, 100 ms                    | On press, not on release.                               |
+| Exits                                 | ~65% of the enter time                                   | UI/UX Pro Max `exit-faster-than-enter`.                 |
+
+- **Library:** [Motion](https://motion.dev) (`motion/react`, loaded lazily with `LazyMotion` to keep the bundle small) for springs, drag and velocity handoff. CSS
+  transitions stay for colour and opacity. Motion sets styles from JavaScript, which the current CSP already allows, so no header changes are needed.
+- **Page transitions:** React 19.3's `<ViewTransition>` (works in this Next.js with no configuration). The receipt thumbnail morphs into the detail photo; forward
+  navigation slides in from the right and back slides out to the right; tab switches crossfade.
+- **Bottom sheets** for every edit on phones: drag to dismiss with rubber-banding at the top, snap points chosen from the *projected* release position
+  (apple-design §6, §9), opening from the tapped control. On desktop the same content opens as an anchored popover or a centred dialog.
+- **Reduced motion:** springs and slides become 150 ms crossfades; nothing slides or bounces. Opacity and colour changes stay, because they carry meaning.
+- **Never block input during an animation**; every animation starts from the element's current on-screen position.
+
+## Screen by screen
+
+### Navigation (all screens)
+
+- Phone tab bar: **Home · Receipts · [Add] · Budgets · More**, translucent. The centre button sits inside the bar with a small "Add" label, and a long press opens a
+  menu with Camera, Upload and "Forward an email".
+- The Review count moves to a badge on Receipts, and a "3 to check" row at the top of the receipt list. The `aria-live` text is the whole phrase, not a bare number.
+- Large titles collapse into a small centred title in the translucent header as you scroll, like iOS.
+- Desktop keeps the sidebar but trims it to the same five destinations plus a "More" group, so phone and desktop share one map.
+
+### Home
+
+- Title "Home". The month switcher moves into the hero card as `‹ December ›` with a swipeable month pager (buttons too, for keyboard and for people who don't swipe).
+- The hero card holds the month total, comparison with last month, and the overall budget ring, and stays the one focal point.
+- "Coming up" (returns, warranties, expected bills) moves above the chart: it's the part you act on.
+- The chart gets tap-to-inspect bars with a tooltip, a visible "Table" toggle, and a screen-reader summary sentence.
+
+### Receipts list
+
+- Rows: the photo thumbnail, or the **category icon** when there's no photo; store, total, date; the owner's avatar only when "Everyone" is selected.
+- Swipe a row left for **Delete** and right for **Mark private**, with visible buttons on long-press and on desktop. A swipe never does anything that can't be undone,
+  and every delete offers "Undo" in a toast.
+- Filters become a single **"Filter"** button that opens a sheet, with active filters shown as removable chips under the search field.
+- Section headers (months) stick under the translucent header, with month totals.
+
+### Receipt detail (the biggest change)
+
+- **Read mode by default.** The photo, then an iOS-style grouped list: Store, Date, Total, Category, Whose, Tax, Private, then Items (description and price as text).
+- **Edit** in the header switches the same rows into fields, in place, with a shared spring; **Done** saves. No floating save bar, so nothing covers the inputs.
+- Line items edit in a sheet (description, quantity, price, category, tax) instead of a dense column of inputs.
+- The photo opens full-screen with pinch-zoom and swipe-down-to-close, morphing from its position in the page.
+- "Needs a check" receipts open straight into edit mode, with the uncertain fields marked (icon + text, not just colour).
+
+### Add receipt (capture)
+
+- The camera button opens a **full-screen capture sheet** from the bottom: a live camera where the browser allows it, a shutter, and a page tray ("Page 2 of a long
+  receipt"). Falls back to the system picker on browsers that don't.
+- After the shot, a short confirm step with "Retake" and "Add page", then each upload shows progress in the tray. Queued-offline uploads are labelled as such.
+- Shows the email forwarding address as a secondary option, as it does now.
+
+### Review
+
+- A stack of receipts to check, one at a time: photo above, the uncertain fields below. "Looks right" (primary) and "Edit" (secondary). Swiping is a shortcut, never
+  the only way.
+- When the stack is empty, the current "All caught up" state stays.
+
+### Budgets, Insights, Exports, Settings
+
+- Budgets: the bar list stays. Editing a budget opens a sheet with a large number field and quick amounts; "Add a category budget" becomes a proper button.
+- Insights: the report card becomes a reading surface (wider measure on desktop, 60–70 characters). The category list gets the same tap-to-inspect as Home.
+- Exports: unchanged, apart from shared tokens and a progress state on the archive download.
+- Settings: grouped lists like iOS Settings (icon tile, label, value, chevron). Destructive actions (disable person, revoke) are kept apart at the bottom of their group,
+  in red.
+
+## How it gets built
+
+Five rounds, each shippable on its own, each ending with the checks below.
+
+1. **Foundations.** Tokens (type, colour, elevation, radius), one `:focus-visible` ring for every control, the Motion setup and three primitives: `Pressable` (press feedback), `Sheet` (drag, snap, scrim, focus
+   trap, Escape, return focus), `ViewTransition` wrappers. Translucent tab bar and headers. Category colours moved off the status reds.
+2. **Receipt detail and list.** Read/edit modes, line-item sheet, full-screen photo, thumbnail morph, list rows with swipe actions and undo, filter sheet.
+3. **Capture and review.** Capture sheet with page tray, review stack.
+4. **Home, budgets, insights.** Month pager, hero card, coming-up section, chart inspection, budget sheet.
+5. **Settings, desktop and a polish pass.** Grouped settings lists, desktop popovers and dialogs, then the full checklist on every screen.
+
+### Checks for every round
+
+From UI/UX Pro Max's pre-delivery checklist, adapted for a web app:
+
+- Screenshots at 375, 390 and 1280 px, light and dark, plus landscape on a phone.
+- Reduced motion on: no slides or springs, everything still understandable. Largest system text size: nothing truncated that matters, nothing overlapping.
+- Contrast measured, not eyeballed: text 4.5:1, icons and control edges 3:1, in both themes.
+- Every tappable thing at least 44×44 with visible press feedback within 100 ms; nothing hidden under the tab bar or the iPhone home indicator (safe-area insets).
+- Every swipe or drag has a button or keyboard alternative. Sheets trap focus, close on Escape, and return focus to the button that opened them.
+- No layout shift from press states or loading (reserve space; skeletons for anything over a second).
+- The security headers stay A+ (no new inline scripts or styles outside the nonce).
+
+## Questions for you
+
+1. **Accent colour:** keep the current teal, or try a couple of alternatives in round 1?
+2. **Receipt detail:** read mode with an Edit button (recommended), or keep everything editable but tidier?
+3. **Review:** a one-at-a-time stack (recommended), or keep the list?
+4. **Swipe actions on receipts:** yes (with undo), or buttons only?
+5. **Live camera in the capture sheet**, or keep using the phone's own camera screen (simpler, and it already works well on iPhone)?
+6. **Dark mode:** follow the system (as now), or add a manual switch in Settings?
+7. **Motion library:** OK to add Motion (about 15–25 KB, loaded lazily)? Without it, sheets and drags get hand-written springs, which is doable but more code to look after.
+
+## Notes on the skills
+
+- Both skills were downloaded and read in full, and their scripts checked: no network calls, and files are written only when asked. Installing them into
+  `~/.claude/skills` needs your OK, so they aren't installed yet.
+- UI/UX Pro Max's design-system search (`scripts/search.py --design-system`) wasn't run for the same reason. This plan uses its written rules and checklist instead. Once
+  it's installed, run `"personal finance expense tracker household mobile calm" --design-system --density 5 --motion 3` to compare palettes and type pairings before
+  round 1.
