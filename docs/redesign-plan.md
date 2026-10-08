@@ -162,8 +162,8 @@ From UI/UX Pro Max's pre-delivery checklist, adapted for a web app:
 
 ## Notes on the skills
 
-- Both skills were downloaded and read in full, and their scripts checked: no network calls, and files are written only when asked. Installing them into
-  `~/.claude/skills` needs your OK, so they aren't installed yet.
-- UI/UX Pro Max's design-system search (`scripts/search.py --design-system`) wasn't run for the same reason. This plan uses its written rules and checklist instead. Once
-  it's installed, run `"personal finance expense tracker household mobile calm" --design-system --density 5 --motion 3` to compare palettes and type pairings before
-  round 1.
+- Both skills were downloaded and read in full, and their scripts checked (no network calls; files are written only when asked), then installed in `~/.claude/skills`.
+- UI/UX Pro Max's product search places this app under "Personal Finance Tracker": glassmorphism plus minimalism, with a calm palette that keeps success green and
+  alert red for status. That matches the direction above (translucent chrome over a calm, minimal layout, status colours kept apart from category colours).
+- Before round 1, run its design-system query to compare palettes and type pairings:
+  `"personal finance expense tracker household mobile calm" --design-system --density 5 --motion 3`.
