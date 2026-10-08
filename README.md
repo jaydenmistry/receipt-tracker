@@ -1,0 +1,105 @@
+# Receipts
+
+A private receipt tracker for one household. Photograph a receipt (or upload it, share it from another app, or forward an email) and it gets read, filed and tracked. Claude reads each receipt
+down to the line items. Receipts it's sure about file themselves; the rest wait in a short review queue.
+
+- **Capture:** camera, upload (photos, HEIC, PDF, several pages per receipt), the phone's share sheet, email forwarding, and an offline queue that uploads later.
+- **Reading:** Claude on your Claude subscription (or an API key, switchable in Settings → System), with Tesseract OCR as the fallback. Learned filing rules and duplicate detection.
+- **Tracking:** budgets with alerts, warranties and return windows with reminders, recurring bills and subscriptions, tax-relevant purchases.
+- **Insights:** a short report on the 1st of each month: compared with last month and budgets, bigger-than-usual purchases, bills that changed.
+- **Exports:** an Excel workbook, a PDF summary, a tax packet with receipt photos, and a year-end zip with every original.
+- **People:** invite-only accounts (admin, member, viewer), passwords, passkeys and Google sign-in. Receipts are shared with the household unless marked private.
+- **Phone-first:** installable app (PWA) with push notifications.
+
+Stack: Next.js (App Router), TypeScript, Postgres (Drizzle), Better Auth, a Postgres job queue run by a separate worker process, Tailwind. One Docker image runs both the app and the worker.
+
+## Local development
+
+Needs Node 22+, Docker (for Postgres), and for OCR `tesseract` and `pdftoppm` (poppler) on the PATH.
+
+```sh
+docker run -d --name receipt-dev-db -p 127.0.0.1:54329:5432 -e POSTGRES_USER=receipts -e POSTGRES_PASSWORD=receipts -e POSTGRES_DB=receipts postgres:17-alpine
+npm install
+```
+
+`.env.local`:
+
+```sh
+DATABASE_URL=postgresql://receipts:receipts@127.0.0.1:54329/receipts
+BETTER_AUTH_SECRET=   # openssl rand -hex 32
+APP_URL=http://localhost:3000
+TZ=America/New_York
+# Reads receipts with the Claude login on this machine. Never honoured in production.
+CLAUDE_USE_LOCAL_LOGIN=1
+```
+
+```sh
+npm run db:migrate                                   # schema + the starter categories
+npm run cli -- create-invite you@example.com --role admin   # prints a sign-up link
+npm run dev                                          # the app, on :3000
+npm run worker                                       # reading, reminders, reports (second terminal)
+npm run dev:seed                                     # optional: six months of demo receipts
+```
+
+Checks: `npm run typecheck`, `npm run lint`, `npm test`.
+
+The SF Pro font isn't in the repo (its licence doesn't allow redistribution). Build the subset once from your own copy with `scripts/subset-font.sh path/to/SF-Pro.ttf`; without it the system
+font is used.
+
+## Deploying
+
+It runs on a home server behind Traefik and Cloudflare. [`deploy/compose.yml`](deploy/compose.yml) is the stack:
+
+| Service           | What it does                                                                     |
+| ----------------- | -------------------------------------------------------------------------------- |
+| `receipts-db`     | Postgres 17. Only reachable on the stack's internal network.                     |
+| `receipts-app`    | The web app. Runs migrations on start. Traefik is the only way in.               |
+| `receipts-worker` | Reads receipts with Claude, checks the mailbox, sends reminders and reports.     |
+| `receipts-backup` | Nightly database dumps and a photo mirror, with a weekly restore test.           |
+
+Secrets live in the server's `.env` (see [`deploy/env.example`](deploy/env.example)) and are never committed. The Claude token comes from `claude setup-token`. The app container refuses to
+start if `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set, so an ambient key can't quietly replace the subscription.
+
+First run:
+
+```sh
+scripts/subset-font.sh ~/SF_Pro/SF-Pro.ttf          # in the checkout; falls back to a throwaway container if there's no Python venv
+docker compose up -d --build
+docker compose exec receipts-app node dist/cli.mjs create-invite you@example.com --role admin
+```
+
+Updates: a timer on the server runs the deploy script when `main` moves. It backs up first, builds, restarts the app and worker, waits for them to be healthy and rolls back if they don't.
+
+### Email receipts
+
+Forward receipts to the household's Gmail address and they're filed like photos. Only mail from a household member's address (or an alias added under Settings → Household) that passes
+Gmail's DKIM/DMARC checks is filed; everything else is moved to a "Not filed" folder and listed under Settings → System. To turn it on, create a Gmail
+[app password](https://myaccount.google.com/apppasswords) and set `RECEIPT_IMAP_PASSWORD` on the server. The same password sends invite emails.
+
+### Claude: subscription or API key
+
+By default receipts are read on the Claude subscription. When it hits its usage limit, new receipts get a quick OCR read and a full read once the limit resets. To pay per receipt instead (a
+cent or two each), set `RECEIPT_ANTHROPIC_API_KEY` on the server and pick **API key** under Settings → System.
+
+## Backups
+
+Every night at 3:15 the backup container writes a Postgres dump and mirrors the photos into `${APPDATA}/receipt-tracker/backups`. It keeps every dump for 30 days, the first of each month
+for a year, and the first of each year for good. Deleted photos stay in `uploads-deleted/` for 30 days. Once a week it restores the newest dump into a scratch database and compares the
+counts. The server's offsite job copies the backups folder elsewhere. Admins get a push notification if backups go stale or a restore test fails; Settings → System shows the details.
+
+Restoring:
+
+```sh
+docker compose stop receipts-app receipts-worker
+docker compose exec -T receipts-db dropdb -U receipts receipts
+docker compose exec -T receipts-db createdb -U receipts receipts
+docker compose exec -T receipts-db pg_restore -U receipts -d receipts --no-owner < "$APPDATA/receipt-tracker/backups/db/receipts-<timestamp>.dump"
+rsync -a "$APPDATA/receipt-tracker/backups/uploads/" "$APPDATA/receipt-tracker/uploads/"
+docker compose start receipts-app receipts-worker
+```
+
+## Security
+
+- Strict Content-Security-Policy with a per-request nonce, HSTS (preloadable), and the usual headers. It's built to get an A+ on securityheaders.com.
+- Invite-only sign-up. Sessions are revoked when someone is disabled. Every receipt, file and export checks who's asking.
+- No published ports: Traefik reaches the app over its own network and the database isn't reachable from outside the stack.
