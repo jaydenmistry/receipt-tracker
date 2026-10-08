@@ -133,7 +133,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             {d.overallBudget && !ownerId && (
               <div className="mt-4">
                 <MeterList
-                  rows={[{ key: "overall", name: "Monthly budget", icon: "receipt-text", color: "#0f766e", cents: d.spent, budgetCents: d.overallBudget, href: "/budgets" }]}
+                  rows={[{ key: "overall", name: "Monthly budget", icon: "receipt-text", color: "var(--color-accent)", cents: d.spent, budgetCents: d.overallBudget, href: "/budgets" }]}
                   emptyText=""
                 />
               </div>

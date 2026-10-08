@@ -77,7 +77,7 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
                 {editable && <BudgetAmount categoryId={null} cents={overall?.amountCents ?? null} label="overall" />}
               </div>
               {overall ? (
-                <MeterList rows={[{ key: "all", name: "Everything", icon: "receipt-text", color: "#0f766e", cents: total, budgetCents: overall.amountCents }]} emptyText="" />
+                <MeterList rows={[{ key: "all", name: "Everything", icon: "receipt-text", color: "var(--color-accent)", cents: total, budgetCents: overall.amountCents }]} emptyText="" />
               ) : (
                 <p className="text-sm text-ink-2">
                   {money(total)} spent in {formatMonth(month)}. Set an overall budget to see how the month is tracking.

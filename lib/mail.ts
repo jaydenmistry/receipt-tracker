@@ -38,7 +38,7 @@ export async function sendInviteEmail(input: { to: string; link: string; inviter
   ].join("\n");
   const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:16px;line-height:1.5;color:#111827;max-width:480px">
 <p>${escape(input.inviter)} invited you to the household receipt tracker as ${escape(role)}.</p>
-<p><a href="${escape(input.link)}" style="display:inline-block;background:#0f766e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:12px;font-weight:600">Create your account</a></p>
+<p><a href="${escape(input.link)}" style="display:inline-block;background:#2b5fd0;color:#fff;text-decoration:none;padding:12px 20px;border-radius:12px;font-weight:600">Create your account</a></p>
 <p style="color:#6b7280;font-size:14px">The link works once and expires in ${input.days} days. Sign up with this email address, by password or Google.</p>
 </div>`;
   try {

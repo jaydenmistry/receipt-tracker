@@ -34,7 +34,7 @@ export async function budgetLines(month: string, scope: SpendScope, ownerId?: st
         categoryId: b.categoryId,
         name: cat?.name ?? "Everything",
         icon: cat?.icon ?? "receipt-text",
-        color: cat?.color ?? "#0f766e",
+        color: cat?.color ?? "#64748b",
         amountCents: b.amountCents,
         spentCents: spent,
         pct: b.amountCents > 0 ? Math.round((spent / b.amountCents) * 100) : 0,
