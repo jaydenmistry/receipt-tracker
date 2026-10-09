@@ -8,7 +8,7 @@ import { env } from "@/lib/env";
 import { formatDate } from "@/lib/format";
 import { PERSON_COLORS } from "@/lib/people";
 import { requireUser } from "@/lib/session";
-import { GoogleLink, Passkeys, PasswordForm, ProfileForm, Sessions } from "./AccountForms";
+import { AppearancePicker, GoogleLink, Passkeys, PasswordForm, ProfileForm, Sessions } from "./AccountForms";
 
 export const metadata = { title: "Your account" };
 
@@ -39,6 +39,12 @@ export default async function AccountPage() {
           <section className="card p-4">
             <h2 className="mb-3 font-semibold">Profile</h2>
             <ProfileForm name={user.name} color={user.color} colors={PERSON_COLORS} />
+          </section>
+
+          <section className="card p-4">
+            <h2 className="mb-1 font-semibold">Appearance</h2>
+            <p className="mb-3 text-sm text-ink-2">System matches your phone or computer. Saved for you on every device.</p>
+            <AppearancePicker value={user.appearance} />
           </section>
 
           <section className="card p-4">

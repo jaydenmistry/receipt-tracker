@@ -3,6 +3,7 @@
 import { eq } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
+import { APPEARANCES, type Appearance } from "@/lib/appearance";
 import { db, schema } from "@/lib/db";
 import { PERSON_COLORS } from "@/lib/people";
 import { assertUser, AuthError } from "@/lib/session";
@@ -21,6 +22,22 @@ export async function updateProfile(raw: z.infer<typeof Profile>): Promise<Actio
     const parsed = Profile.safeParse(raw);
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form." };
     await db.update(schema.user).set({ name: parsed.data.name, color: parsed.data.color, updatedAt: new Date() }).where(eq(schema.user.id, user.id));
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof AuthError) return { ok: false, error: err.message };
+    console.error(err);
+    return { ok: false, error: "Couldn't save. Try again." };
+  }
+}
+
+/** Light, dark or follow the device, for this person on every device they use. */
+export async function setAppearance(appearance: Appearance): Promise<ActionResult> {
+  try {
+    const user = await assertUser("viewer");
+    const parsed = z.enum(APPEARANCES).safeParse(appearance);
+    if (!parsed.success) return { ok: false, error: "Pick System, Light or Dark." };
+    await db.update(schema.user).set({ appearance: parsed.data, updatedAt: new Date() }).where(eq(schema.user.id, user.id));
     refresh();
     return { ok: true };
   } catch (err) {

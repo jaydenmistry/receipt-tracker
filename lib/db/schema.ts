@@ -38,6 +38,8 @@ export const user = pgTable("user", {
   color: text("color").notNull().default("#0f766e"),
   /** Soft removal: a disabled user cannot sign in; their receipts stay. */
   disabled: boolean("disabled").notNull().default(false),
+  /** light | dark | system (follow the device). Settings → Your account. */
+  appearance: text("appearance").notNull().default("system"),
   createdAt: created(),
   updatedAt: updated(),
 });

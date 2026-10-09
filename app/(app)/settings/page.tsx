@@ -34,7 +34,7 @@ export default async function SettingsPage() {
   const system = user.role === "admin" ? systemHint() : null;
   const entries: Entry[] = [
     { href: "/settings/notifications", label: "Notifications", icon: Bell, min: "viewer", hint: Promise.resolve("Push alerts on your phone") },
-    { href: "/settings/account", label: "Your account", icon: UserRound, min: "viewer", hint: Promise.resolve("Name, password, Face ID / passkeys") },
+    { href: "/settings/account", label: "Your account", icon: UserRound, min: "viewer", hint: Promise.resolve("Name, appearance, password, Face ID") },
     {
       href: "/settings/household",
       label: "Household",

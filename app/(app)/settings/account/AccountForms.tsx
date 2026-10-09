@@ -1,11 +1,12 @@
 "use client";
 
-import { Check, Fingerprint, KeyRound, Loader2, LogOut, Monitor, Plus, Trash2 } from "lucide-react";
+import { Check, Fingerprint, KeyRound, Loader2, LogOut, Monitor, Moon, Plus, Sun, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { GoogleIcon } from "@/components/GoogleIcon";
 import { authClient } from "@/lib/client/auth-client";
-import { updateProfile } from "./actions";
+import type { Appearance } from "@/lib/appearance";
+import { setAppearance, updateProfile } from "./actions";
 
 function Note({ note }: { note: { ok: boolean; text: string } | null }) {
   if (!note) return null;
@@ -65,6 +66,62 @@ export function ProfileForm({ name: initialName, color: initialColor, colors }: 
         <Note note={note} />
       </div>
     </form>
+  );
+}
+
+const APPEARANCE_OPTIONS: { value: Appearance; label: string; icon: typeof Sun }[] = [
+  { value: "system", label: "System", icon: Monitor },
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+];
+
+/** Switch the page's theme now, cross-fading so the screen doesn't jump from bright to dark. */
+function applyTheme(appearance: Appearance) {
+  const swap = () => {
+    document.documentElement.dataset.theme = appearance;
+  };
+  if (document.startViewTransition) document.startViewTransition(swap);
+  else swap();
+}
+
+export function AppearancePicker({ value: initial }: { value: Appearance }) {
+  const [value, setValue] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [, start] = useTransition();
+  const choose = (next: Appearance) => {
+    const prev = value;
+    setValue(next);
+    setError(null);
+    applyTheme(next);
+    start(async () => {
+      const r = await setAppearance(next);
+      if (!r.ok) {
+        setValue(prev);
+        applyTheme(prev);
+        setError(r.error);
+      }
+    });
+  };
+  return (
+    <fieldset>
+      <legend className="sr-only">Appearance</legend>
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
+        {APPEARANCE_OPTIONS.map((o) => (
+          <label key={o.value}>
+            <input type="radio" name="appearance" value={o.value} checked={value === o.value} onChange={() => choose(o.value)} className="peer sr-only" />
+            <span className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-[15px] text-ink-2 transition-colors peer-checked:bg-surface peer-checked:font-medium peer-checked:text-ink peer-checked:shadow-[var(--shadow-card)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
+              <o.icon size={16} aria-hidden />
+              {o.label}
+            </span>
+          </label>
+        ))}
+      </div>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-bad">
+          {error}
+        </p>
+      )}
+    </fieldset>
   );
 }
 

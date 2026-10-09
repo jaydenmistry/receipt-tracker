@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getAuth } from "@/lib/auth";
+import { asAppearance, type Appearance } from "@/lib/appearance";
 import { db, schema } from "@/lib/db";
 
 export type Role = "admin" | "member" | "viewer";
@@ -15,6 +16,7 @@ export interface CurrentUser {
   role: Role;
   color: string;
   image: string | null;
+  appearance: Appearance;
 }
 
 const RANK: Record<Role, number> = { viewer: 0, member: 1, admin: 2 };
@@ -37,7 +39,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!session) return null;
   const [u] = await db.select().from(schema.user).where(eq(schema.user.id, session.user.id)).limit(1);
   if (!u || u.disabled) return null;
-  return { id: u.id, name: u.name, email: u.email, role: asRole(u.role), color: u.color, image: u.image };
+  return { id: u.id, name: u.name, email: u.email, role: asRole(u.role), color: u.color, image: u.image, appearance: asAppearance(u.appearance) };
 });
 
 export async function requireUser(min: Role = "viewer"): Promise<CurrentUser> {
