@@ -15,6 +15,13 @@
       "when": 1797748455304,
       "tag": "0001_return_closed",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797793105381,
+      "tag": "0002_category_colors",
+      "breakpoints": true
     }
   ]
 }

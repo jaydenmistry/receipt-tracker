@@ -39,7 +39,7 @@ export const CATEGORY_PRESET: PresetCategory[] = [
     name: "Gas & fuel",
     slug: "gas",
     icon: "fuel",
-    color: "#dc2626",
+    color: "#0f766e",
   },
   {
     name: "Auto",
@@ -86,7 +86,7 @@ export const CATEGORY_PRESET: PresetCategory[] = [
     name: "Medical",
     slug: "medical",
     icon: "stethoscope",
-    color: "#e11d48",
+    color: "#059669",
     taxType: "medical",
     children: [
       { name: "Pharmacy", slug: "medical-pharmacy", taxType: "medical" },
@@ -124,7 +124,7 @@ export const CATEGORY_PRESET: PresetCategory[] = [
     name: "Pets",
     slug: "pets",
     icon: "paw-print",
-    color: "#b45309",
+    color: "#8b5e3c",
     children: [
       { name: "Pet food & supplies", slug: "pets-supplies" },
       { name: "Vet", slug: "pets-vet" },
@@ -134,7 +134,7 @@ export const CATEGORY_PRESET: PresetCategory[] = [
     name: "Entertainment",
     slug: "entertainment",
     icon: "ticket",
-    color: "#2563eb",
+    color: "#c026d3",
     children: [
       { name: "Movies & events", slug: "entertainment-events" },
       { name: "Hobbies & games", slug: "entertainment-hobbies" },
@@ -151,7 +151,7 @@ export const CATEGORY_PRESET: PresetCategory[] = [
     name: "Travel",
     slug: "travel",
     icon: "plane",
-    color: "#0d9488",
+    color: "#0284c7",
     children: [
       { name: "Lodging", slug: "travel-lodging" },
       { name: "Flights", slug: "travel-flights" },
@@ -168,20 +168,20 @@ export const CATEGORY_PRESET: PresetCategory[] = [
     name: "Gifts",
     slug: "gifts",
     icon: "gift",
-    color: "#c026d3",
+    color: "#be185d",
   },
   {
     name: "Charity & donations",
     slug: "charity",
     icon: "heart-handshake",
-    color: "#be123c",
+    color: "#7e22ce",
     taxType: "charitable",
   },
   {
     name: "Education",
     slug: "education",
     icon: "graduation-cap",
-    color: "#1d4ed8",
+    color: "#0369a1",
     taxType: "education",
   },
   {

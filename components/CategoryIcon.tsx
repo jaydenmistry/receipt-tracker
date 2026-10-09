@@ -24,6 +24,7 @@ import {
   Ticket,
   Utensils,
 } from "lucide-react";
+import { categoryInk } from "@/lib/category-style";
 
 /** Only the icons categories can use, so the bundle doesn't carry all of lucide. */
 export const CATEGORY_ICONS: Record<string, LucideIcon> = {
@@ -59,7 +60,7 @@ export function CategoryIcon({ icon, color, size = "md" }: { icon: string | null
   return (
     <span
       className={`inline-flex shrink-0 items-center justify-center ${box}`}
-      style={{ backgroundColor: `color-mix(in srgb, ${color ?? "#64748b"} 14%, transparent)`, color: color ?? "#64748b" }}
+      style={{ backgroundColor: `color-mix(in srgb, ${color ?? "#64748b"} 14%, transparent)`, color: categoryInk(color) }}
       aria-hidden
     >
       <Icon size={glyph} strokeWidth={2} />

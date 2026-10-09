@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { CategoryIcon } from "@/components/CategoryIcon";
+import { categoryInk } from "@/lib/category-style";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { db, schema } from "@/lib/db";
 import { formatDate, formatMonth, money } from "@/lib/format";
@@ -144,7 +145,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
                         <span className="shrink-0 text-sm tabular-nums">{money(c.cents)}</span>
                       </div>
                       <div className="relative mt-1 h-1.5 rounded-full bg-surface-2" aria-hidden>
-                        <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(c.cents / maxCents) * 100}%`, background: c.color }} />
+                        <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(c.cents / maxCents) * 100}%`, background: categoryInk(c.color) }} />
                         {c.budgetCents !== null && <div className="absolute -inset-y-0.5 w-0.5 rounded-full bg-ink-2" style={{ left: `${Math.min(100, (c.budgetCents / maxCents) * 100)}%` }} />}
                       </div>
                       <div className="mt-0.5 flex justify-between gap-2">
