@@ -201,8 +201,14 @@ body {
   @apply rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)];
 }
 
+/* Buttons answer on press, not on release: a quick 3% dip that springs back. */
 @utility btn {
-  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-[15px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-[15px] font-medium transition-[color,background-color,border-color,filter,scale] duration-150 ease-(--ease-out-quick) active:not-disabled:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+/* Press feedback for other tappable things (tab items, icon buttons). */
+@utility pressable {
+  @apply transition-[color,background-color,opacity,scale] duration-150 ease-(--ease-out-quick) active:scale-[0.94];
 }
 
 @utility btn-primary {
@@ -262,5 +268,24 @@ select.input {
 @layer base {
   * {
     letter-spacing: clamp(-0.45px, calc(0.9px - 0.075em), 0.1px);
+  }
+
+  /* One focus ring for every control, shown for keyboard focus only. Inputs
+     draw their own (the input utility turns this outline off). */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* No double-tap-to-zoom wait on anything tappable. */
+  a,
+  button,
+  input,
+  label,
+  select,
+  summary,
+  textarea,
+  [role="button"] {
+    touch-action: manipulation;
   }
 }

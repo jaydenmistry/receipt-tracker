@@ -93,7 +93,7 @@ export function MonthColumns({ data, highlight, title }: { data: MonthPoint[]; h
                     <button
                       key={d.month}
                       type="button"
-                      className="relative flex h-full flex-1 cursor-default items-end justify-center outline-none"
+                      className="relative flex h-full flex-1 cursor-default items-end justify-center rounded-lg outline-offset-[-2px]"
                       aria-label={`${formatMonth(d.month)}: ${money(d.cents)}`}
                       onPointerEnter={() => setHover(i)}
                       onFocus={() => setHover(i)}
