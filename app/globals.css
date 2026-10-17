@@ -243,6 +243,24 @@ select.input {
   padding-right: 1.45rem;
 }
 
+/* Translucent chrome (tab bar, collapsed headers): content scrolls under it,
+   blurred. Solid when the person asks for less transparency or more contrast. */
+@utility material {
+  background-color: var(--material);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  @media (prefers-contrast: more) {
+    background-color: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 @utility label {
   @apply mb-1.5 block text-[13px] font-medium text-ink-2;
 }
