@@ -138,7 +138,7 @@ Five rounds, each shippable on its own, each ending with the checks below.
 
 1. **Foundations.** Tokens (type, colour, elevation, radius) with the new blue accent, the appearance switch, one `:focus-visible` ring for every control, the Motion setup and three primitives: `Pressable` (press feedback), `Sheet` (drag, snap, scrim, focus
    trap, Escape, return focus), `ViewTransition` wrappers. Translucent tab bar and headers. Category colours moved off the status reds.
-2. **Receipt detail and list.** Read/edit modes, line-item sheet, full-screen photo, thumbnail morph, list rows with swipe actions and undo, filter sheet.
+2. **Receipt detail and list.** Motion and the `Sheet` primitive, then read/edit modes, line-item sheet, full-screen photo, thumbnail morph, list rows with swipe actions and undo, filter sheet.
 3. **Capture and review.** Capture sheet with page tray around the phone's camera, review stack.
 4. **Home, budgets, insights.** Month pager, hero card, coming-up section, chart inspection, budget sheet.
 5. **Settings, desktop and a polish pass.** Grouped settings lists, desktop popovers and dialogs, then the full checklist on every screen.
@@ -164,6 +164,26 @@ From UI/UX Pro Max's pre-delivery checklist, adapted for a web app:
 5. **Camera:** keep the phone's own camera; the new capture sheet wraps it with a page tray.
 6. **Dark mode:** add a per-person System / Light / Dark switch.
 7. **Motion library:** add Motion, loaded lazily.
+
+## Progress
+
+### Round 1: foundations (done)
+
+- **Accent:** calm blue, `#2b5fd0` light and `#6ea8fe` dark, chosen from three candidates rendered on Home. Measured contrast: 5.8:1 on white and for white text on it;
+  7.4:1 on the dark surface and for dark text on it. The app icon, manifest, invite email and Excel link colour follow it.
+- **Tokens:** type scale as Tailwind text styles (`text-large-title` … `text-caption`), three elevation levels (`shadow-card`, `shadow-float`,
+  `shadow-sheet`), sheet radius, `material`, `hairline` and `scrim`. Tertiary text (`ink-3`) was 3.1:1 on white; it is now 5.2:1 (light) and 5.0:1 (dark).
+- **Appearance:** System / Light / Dark under Settings → Your account, stored per person (`user.appearance`). The server writes it to `<html data-theme>` and to
+  the `theme-color` meta, so there is no flash and no inline script. Switching cross-fades the page.
+- **Category colours:** the palette drops the reds, the warning amber and the accent blue; a migration moves existing categories. Glyphs and bars are mixed
+  toward the theme's ink (`categoryInk()`), so every swatch has at least 3:1 against its tile in both themes. Insights reports show today's colours.
+- **Focus and press:** one `:focus-visible` ring for every control; buttons dip 3% on press, tab items 6% (`pressable`), with `touch-action: manipulation`.
+- **Chrome:** the tab bar is translucent, with the Add button inside it and labelled. Large titles collapse into a compact translucent bar with the back link.
+  Both turn solid with Reduce Transparency or Increase Contrast.
+- **Page transitions:** React `<ViewTransition>`, keyed by path. One click listener tags each navigation: forward slides in from the right, back from the left,
+  tabs cross-fade. The tab bar and sidebar hold still. Reduced motion keeps only the cross-fade.
+- **Changed from the plan:** `Pressable` became a CSS utility (it needs no JavaScript to answer on press). Motion and the `Sheet` primitive move to round 2,
+  where the first sheets are built, so nothing ships unused.
 
 ## Notes on the skills
 
