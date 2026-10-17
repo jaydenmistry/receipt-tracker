@@ -269,6 +269,95 @@ select.input {
   @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium;
 }
 
+/*
+ * Page transitions (React <ViewTransition> in AppShell). Pages cross-fade by
+ * default; html[data-nav] (set from the link clicked) adds a short slide:
+ * forward comes in from the right, back from the left, so a page leaves the
+ * way it came. The tab bar and sidebar hold still above the moving page.
+ */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(tab-bar),
+::view-transition-group(sidebar) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(tab-bar),
+::view-transition-old(sidebar) {
+  display: none;
+}
+::view-transition-new(tab-bar),
+::view-transition-new(sidebar) {
+  animation: none;
+}
+::view-transition-old(.page) {
+  animation: 120ms ease-in both vt-fade-out;
+}
+::view-transition-new(.page) {
+  animation: 200ms ease-out 40ms both vt-fade-in;
+}
+:root[data-nav="forward"]::view-transition-old(.page) {
+  animation:
+    120ms ease-in both vt-fade-out,
+    320ms var(--ease-out-quick) both vt-to-left;
+}
+:root[data-nav="forward"]::view-transition-new(.page) {
+  animation:
+    200ms ease-out 60ms both vt-fade-in,
+    320ms var(--ease-out-quick) both vt-from-right;
+}
+:root[data-nav="back"]::view-transition-old(.page) {
+  animation:
+    120ms ease-in both vt-fade-out,
+    320ms var(--ease-out-quick) both vt-to-right;
+}
+:root[data-nav="back"]::view-transition-new(.page) {
+  animation:
+    200ms ease-out 60ms both vt-fade-in,
+    320ms var(--ease-out-quick) both vt-from-left;
+}
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-from-right {
+  from {
+    translate: 48px 0;
+  }
+}
+@keyframes vt-to-left {
+  to {
+    translate: -48px 0;
+  }
+}
+@keyframes vt-from-left {
+  from {
+    translate: -48px 0;
+  }
+}
+@keyframes vt-to-right {
+  to {
+    translate: 48px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Keep the cross-fade (it carries meaning), drop the slide. */
+  :root[data-nav]::view-transition-old(.page) {
+    animation: 120ms ease-in both vt-fade-out;
+  }
+  :root[data-nav]::view-transition-new(.page) {
+    animation: 160ms ease-out both vt-fade-in;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

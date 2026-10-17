@@ -17,7 +17,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, ViewTransition } from "react";
 import { initials } from "@/lib/format";
+import { navDirection } from "@/lib/nav-direction";
 
 export interface ShellUser {
   id: string;
@@ -61,10 +63,43 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
     { href: "/more", label: "More", icon: Menu, badge: reviewCount },
   ];
 
+  // Page transitions slide forward when drilling in, back when returning, and
+  // cross-fade between tabs. The direction is decided from the link clicked
+  // and read by the ::view-transition CSS in globals.css.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!a || a.target || a.hasAttribute("download")) return;
+      const to = new URL(a.href, location.href);
+      if (to.origin !== location.origin) return;
+      const root = document.documentElement;
+      root.dataset.nav = navDirection(location.pathname, to.pathname, { hint: a.dataset.nav, fromNav: !!a.closest("[data-app-nav]") });
+      root.dataset.navTo = to.pathname;
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
+  useEffect(() => {
+    // Once the tagged navigation has arrived and its transition has played,
+    // forget the direction, so a later navigation started by code (after
+    // saving, say) only cross-fades. A newer click re-tags and is left alone.
+    const root = document.documentElement;
+    if (root.dataset.navTo !== pathname) return;
+    const t = setTimeout(() => {
+      if (root.dataset.navTo !== pathname) return;
+      delete root.dataset.nav;
+      delete root.dataset.navTo;
+    }, 600);
+    return () => clearTimeout(t);
+  }, [pathname]);
+
   return (
     <div className="min-h-dvh lg:flex">
       {/* Desktop sidebar */}
       <aside
+        data-app-nav
+        style={{ viewTransitionName: "sidebar" }}
         className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface px-3 py-5 lg:flex"
       >
         <Link href="/" className="mb-6 flex items-center gap-2.5 px-3">
@@ -111,13 +146,17 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
       </aside>
 
       <div className="min-w-0 flex-1 pb-28 lg:pb-10">
-        {children}
+        <ViewTransition key={pathname} enter="page" exit="page" default="none">
+          <div>{children}</div>
+        </ViewTransition>
       </div>
       <UploadQueue userId={user.id} />
 
       {/* Phone tab bar: translucent, content scrolls under it */}
       <nav
+        data-app-nav
         aria-label="Main"
+        style={{ viewTransitionName: "tab-bar" }}
         className="material fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_var(--hairline)] lg:hidden"
       >
         <div className="mx-auto grid h-14 max-w-md grid-cols-5">
