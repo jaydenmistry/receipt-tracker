@@ -64,7 +64,9 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
   return (
     <div className="min-h-dvh lg:flex">
       {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface px-3 py-5 lg:flex">
+      <aside
+        className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface px-3 py-5 lg:flex"
+      >
         <Link href="/" className="mb-6 flex items-center gap-2.5 px-3">
           <img src="/icons/icon-192.png" alt="" width={32} height={32} className="rounded-lg" />
           <span className="text-lg font-semibold tracking-tight">Receipts</span>
@@ -82,6 +84,7 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={`flex min-h-10 items-center gap-3 rounded-xl px-3 text-[15px] transition-colors ${
                   active ? "bg-accent-soft font-medium text-accent" : "text-ink-2 hover:bg-surface-2 hover:text-ink"
                 }`}
@@ -107,28 +110,35 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
         </Link>
       </aside>
 
-      <div className="min-w-0 flex-1 pb-28 lg:pb-10">{children}</div>
+      <div className="min-w-0 flex-1 pb-28 lg:pb-10">
+        {children}
+      </div>
       <UploadQueue userId={user.id} />
 
-      {/* Phone tab bar */}
-      <nav className="fixed inset-x-0 pb-[env(safe-area-inset-bottom)] bottom-0 z-40 border-t border-line bg-surface/90 backdrop-blur-xl lg:hidden">
-        <div className="mx-auto grid h-16 max-w-md grid-cols-5 items-center">
+      {/* Phone tab bar: translucent, content scrolls under it */}
+      <nav
+        aria-label="Main"
+        className="material fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_var(--hairline)] lg:hidden"
+      >
+        <div className="mx-auto grid h-14 max-w-md grid-cols-5">
           {tabs.slice(0, 2).map((t) => (
             <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} />
           ))}
-          <div className="flex justify-center">
-            {canEdit ? (
-              <Link
-                href="/scan"
-                aria-label="Scan a receipt"
-                className="-mt-7 flex size-14 items-center justify-center rounded-full bg-accent text-accent-ink shadow-lg shadow-accent/30 ring-4 ring-bg active:scale-95"
-              >
-                <Camera className="size-6" />
-              </Link>
-            ) : (
-              <TabLink item={{ href: "/insights", label: "Insights", icon: BarChart3 }} active={isActive(pathname, "/insights")} />
-            )}
-          </div>
+          {canEdit ? (
+            <Link
+              href="/scan"
+              aria-label="Add a receipt"
+              aria-current={isActive(pathname, "/scan") ? "page" : undefined}
+              className="pressable flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-accent"
+            >
+              <span className="flex h-8 w-12 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-float)]">
+                <Camera className="size-5" aria-hidden />
+              </span>
+              Add
+            </Link>
+          ) : (
+            <TabLink item={{ href: "/insights", label: "Insights", icon: BarChart3 }} active={isActive(pathname, "/insights")} />
+          )}
           {tabs.slice(2).map((t) => (
             <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} />
           ))}
@@ -142,13 +152,15 @@ function TabLink({ item, active }: { item: NavItem; active: boolean }) {
   return (
     <Link
       href={item.href}
-      className={`relative flex h-full flex-col items-center justify-center gap-0.5 text-[11px] ${active ? "text-accent" : "text-ink-3"}`}
+      aria-current={active ? "page" : undefined}
+      className={`pressable relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? "text-accent" : "text-ink-3"}`}
     >
-      <item.icon className="size-[22px]" strokeWidth={active ? 2.25 : 1.75} />
+      <item.icon className="size-6" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
       {item.label}
       {item.badge ? (
-        <span className="absolute top-2 left-1/2 ml-2 min-w-4 rounded-full bg-warn px-1 text-center text-[10px] leading-4 font-semibold text-white tnum">
+        <span className="absolute top-1.5 left-1/2 ml-2.5 min-w-4 rounded-full bg-warn px-1 text-center text-[10px] leading-4 font-semibold text-surface tnum">
           {item.badge}
+          <span className="sr-only"> to check</span>
         </span>
       ) : null}
     </Link>
