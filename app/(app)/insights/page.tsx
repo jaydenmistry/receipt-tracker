@@ -81,7 +81,19 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
   }
 
   const report = markdownToReport(row.markdown);
-  const stats = row.stats as MonthStats;
+  const saved = row.stats as MonthStats;
+  // Reports keep each category's look from when they were written; show today's
+  // colour and icon so a recoloured category matches the rest of the app.
+  const look = new Map(
+    (await db.select({ id: schema.categories.id, icon: schema.categories.icon, color: schema.categories.color }).from(schema.categories)).map((c) => [c.id, c]),
+  );
+  const stats: MonthStats = {
+    ...saved,
+    categories: saved.categories.map((c) => {
+      const now = c.id ? look.get(c.id) : undefined;
+      return now ? { ...c, icon: now.icon, color: now.color } : c;
+    }),
+  };
   const prevName = formatMonth(shiftMonth(stats.month, -1)).split(" ")[0];
   const maxCents = Math.max(1, ...stats.categories.map((c) => Math.max(c.cents, c.budgetCents ?? 0)));
 
