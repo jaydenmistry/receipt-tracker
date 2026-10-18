@@ -3,7 +3,8 @@
 import { Copy } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { deleteReceipt, notDuplicate } from "../actions";
+import { notDuplicate } from "../actions";
+import { deleteFromPage } from "./delete-from-page";
 
 export function DuplicateBanner({
   receiptId,
@@ -33,10 +34,9 @@ export function DuplicateBanner({
             className="btn-secondary min-h-9 px-3 text-sm"
             disabled={pending}
             onClick={() => {
-              if (!confirm("Delete this copy?")) return;
               start(async () => {
-                const r = await deleteReceipt(receiptId);
-                if (r && !r.ok) setError(r.error);
+                const err = await deleteFromPage(receiptId, "this copy");
+                if (err) setError(err);
               });
             }}
           >

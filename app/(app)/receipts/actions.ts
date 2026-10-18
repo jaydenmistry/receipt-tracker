@@ -242,7 +242,12 @@ export async function rereadReceipt(id: string): Promise<ActionResult> {
   }
 }
 
-export async function deleteReceipt(id: string): Promise<ActionResult> {
+/**
+ * Soft delete; Undo (the toast after deleting) calls restoreReceipt. From a
+ * list the list refreshes in place; from the receipt's own page it goes back
+ * to the list in the same round trip, so the page never renders deleted.
+ */
+export async function deleteReceipt(id: string, from: "list" | "page" = "list"): Promise<ActionResult> {
   try {
     const { user } = await editable(id);
     await db.update(schema.receipts).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(schema.receipts.id, id));
@@ -250,5 +255,45 @@ export async function deleteReceipt(id: string): Promise<ActionResult> {
   } catch (err) {
     return fail(err);
   }
-  redirect("/receipts?deleted=1");
+  if (from === "page") redirect("/receipts");
+  refresh();
+  return { ok: true };
+}
+
+const UNDO_WINDOW_MS = 10 * 60_000;
+
+/** Brings back a receipt deleted in the last few minutes by someone who could edit it. */
+export async function restoreReceipt(id: string): Promise<ActionResult> {
+  try {
+    const user = await assertUser("member");
+    const receipt = await db.query.receipts.findFirst({ where: eq(schema.receipts.id, uuid.parse(id)) });
+    if (!receipt?.deletedAt || Date.now() - receipt.deletedAt.getTime() > UNDO_WINDOW_MS || !canEdit({ ...receipt, deletedAt: null }, user)) {
+      throw new AuthError(403, "This receipt can't be brought back now.");
+    }
+    await db.update(schema.receipts).set({ deletedAt: null, updatedAt: new Date() }).where(eq(schema.receipts.id, id));
+    await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "restored" });
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Private or shared with the household. Only the person it belongs to (or who added it) can hide it. */
+export async function setReceiptVisibility(id: string, visibility: "household" | "private"): Promise<ActionResult> {
+  try {
+    const next = z.enum(["household", "private"]).parse(visibility);
+    const { user, receipt } = await editable(id);
+    if (next === "private" && receipt.ownerId !== user.id && receipt.uploadedById !== user.id) {
+      throw new AuthError(403, "Only the person this receipt belongs to can make it private.");
+    }
+    if (receipt.visibility !== next) {
+      await db.update(schema.receipts).set({ visibility: next, updatedAt: new Date() }).where(eq(schema.receipts.id, id));
+      await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "edited", data: { changed: ["visibility"] } });
+    }
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
 }

@@ -26,6 +26,7 @@ const EVENT_TEXT: Record<string, string> = {
   reread: "Sent back to Claude",
   not_duplicate: "Marked as not a duplicate",
   deleted: "Deleted",
+  restored: "Restored",
 };
 
 export default async function ReceiptPage({ params }: { params: Promise<{ id: string }> }) {

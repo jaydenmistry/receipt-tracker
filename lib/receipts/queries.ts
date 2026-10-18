@@ -29,6 +29,8 @@ export interface ReceiptRow {
   categoryName: string | null;
   categoryIcon: string | null;
   categoryColor: string | null;
+  ownerId: string | null;
+  uploadedById: string | null;
   ownerName: string | null;
   ownerColor: string | null;
   thumbId: string | null;
@@ -74,6 +76,8 @@ export async function listReceipts(userId: string, f: ReceiptFilters, page = 1, 
       categoryName: c.name,
       categoryIcon: c.icon,
       categoryColor: c.color,
+      ownerId: r.ownerId,
+      uploadedById: r.uploadedById,
       ownerName: owner.name,
       ownerColor: owner.color,
       thumbId: sql<string | null>`(select f.id from receipt_files f where f.receipt_id = ${r.id} and f.kind = 'page' order by f.page_no limit 1)`,

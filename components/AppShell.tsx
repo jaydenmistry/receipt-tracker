@@ -19,6 +19,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, ViewTransition } from "react";
 import { MotionProvider } from "@/components/MotionProvider";
+import { Toaster } from "@/components/Toaster";
 import { initials } from "@/lib/format";
 import { navDirection } from "@/lib/nav-direction";
 
@@ -185,6 +186,7 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
             ))}
           </div>
         </nav>
+        <Toaster />
       </div>
     </MotionProvider>
   );

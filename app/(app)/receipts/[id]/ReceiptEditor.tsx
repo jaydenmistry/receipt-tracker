@@ -4,7 +4,8 @@ import { Check, ChevronDown, Loader2, MoreHorizontal, Plus, RotateCcw, Sparkles,
 import { useMemo, useState, useTransition } from "react";
 import { money, parseMoney } from "@/lib/format";
 import { TAX_TYPES } from "@/lib/taxes";
-import { deleteReceipt, rereadReceipt, saveReceipt, type SaveReceiptInput } from "../actions";
+import { rereadReceipt, saveReceipt, type SaveReceiptInput } from "../actions";
+import { deleteFromPage } from "./delete-from-page";
 
 interface CategoryOption {
   id: string;
@@ -418,10 +419,9 @@ export function ReceiptEditor({
                   className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-bad hover:bg-bad-soft"
                   onClick={() => {
                     setMenu(false);
-                    if (!confirm("Delete this receipt?")) return;
                     start(async () => {
-                      const r = await deleteReceipt(initial.id);
-                      if (r && !r.ok) setError(r.error);
+                      const err = await deleteFromPage(initial.id, initial.merchantName);
+                      if (err) setError(err);
                     });
                   }}
                 >
