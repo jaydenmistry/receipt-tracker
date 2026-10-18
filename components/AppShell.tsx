@@ -18,6 +18,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, ViewTransition } from "react";
+import { MotionProvider } from "@/components/MotionProvider";
 import { initials } from "@/lib/format";
 import { navDirection } from "@/lib/nav-direction";
 
@@ -95,95 +96,97 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
   }, [pathname]);
 
   return (
-    <div className="min-h-dvh lg:flex">
-      {/* Desktop sidebar */}
-      <aside
-        data-app-nav
-        style={{ viewTransitionName: "sidebar" }}
-        className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface px-3 py-5 lg:flex"
-      >
-        <Link href="/" className="mb-6 flex items-center gap-2.5 px-3">
-          <img src="/icons/icon-192.png" alt="" width={32} height={32} className="rounded-lg" />
-          <span className="text-lg font-semibold tracking-tight">Receipts</span>
-        </Link>
-        {canEdit && (
-          <Link href="/scan" className="btn-primary mx-1 mb-5">
-            <Camera className="size-5" />
-            Add receipt
+    <MotionProvider>
+      <div className="min-h-dvh lg:flex">
+        {/* Desktop sidebar */}
+        <aside
+          data-app-nav
+          style={{ viewTransitionName: "sidebar" }}
+          className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface px-3 py-5 lg:flex"
+        >
+          <Link href="/" className="mb-6 flex items-center gap-2.5 px-3">
+            <img src="/icons/icon-192.png" alt="" width={32} height={32} className="rounded-lg" />
+            <span className="text-lg font-semibold tracking-tight">Receipts</span>
           </Link>
-        )}
-        <nav className="flex-1 space-y-0.5">
-          {primary.map((item) => {
-            const active = isActive(pathname, item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={`flex min-h-10 items-center gap-3 rounded-xl px-3 text-[15px] transition-colors ${
-                  active ? "bg-accent-soft font-medium text-accent" : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-                }`}
-              >
-                <item.icon className="size-[18px]" />
-                <span className="flex-1">{item.label}</span>
-                {item.badge ? <span className="chip bg-warn-soft text-warn tnum">{item.badge}</span> : null}
-              </Link>
-            );
-          })}
-        </nav>
-        <Link href="/settings" className="mt-4 flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-surface-2">
-          <span
-            className="flex size-8 items-center justify-center rounded-full text-xs font-semibold text-white"
-            style={{ background: user.color }}
-          >
-            {initials(user.name)}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium">{user.name}</span>
-            <span className="block text-xs capitalize text-ink-3">{user.role}</span>
-          </span>
-        </Link>
-      </aside>
-
-      <div className="min-w-0 flex-1 pb-28 lg:pb-10">
-        <ViewTransition key={pathname} enter="page" exit="page" default="none">
-          <div>{children}</div>
-        </ViewTransition>
-      </div>
-      <UploadQueue userId={user.id} />
-
-      {/* Phone tab bar: translucent, content scrolls under it */}
-      <nav
-        data-app-nav
-        aria-label="Main"
-        style={{ viewTransitionName: "tab-bar" }}
-        className="material fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_var(--hairline)] lg:hidden"
-      >
-        <div className="mx-auto grid h-14 max-w-md grid-cols-5">
-          {tabs.slice(0, 2).map((t) => (
-            <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} />
-          ))}
-          {canEdit ? (
-            <Link
-              href="/scan"
-              aria-label="Add a receipt"
-              aria-current={isActive(pathname, "/scan") ? "page" : undefined}
-              className="pressable flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-accent"
-            >
-              <span className="flex h-8 w-12 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-float)]">
-                <Camera className="size-5" aria-hidden />
-              </span>
-              Add
+          {canEdit && (
+            <Link href="/scan" className="btn-primary mx-1 mb-5">
+              <Camera className="size-5" />
+              Add receipt
             </Link>
-          ) : (
-            <TabLink item={{ href: "/insights", label: "Insights", icon: BarChart3 }} active={isActive(pathname, "/insights")} />
           )}
-          {tabs.slice(2).map((t) => (
-            <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} />
-          ))}
+          <nav className="flex-1 space-y-0.5">
+            {primary.map((item) => {
+              const active = isActive(pathname, item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex min-h-10 items-center gap-3 rounded-xl px-3 text-[15px] transition-colors ${
+                    active ? "bg-accent-soft font-medium text-accent" : "text-ink-2 hover:bg-surface-2 hover:text-ink"
+                  }`}
+                >
+                  <item.icon className="size-[18px]" />
+                  <span className="flex-1">{item.label}</span>
+                  {item.badge ? <span className="chip bg-warn-soft text-warn tnum">{item.badge}</span> : null}
+                </Link>
+              );
+            })}
+          </nav>
+          <Link href="/settings" className="mt-4 flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-surface-2">
+            <span
+              className="flex size-8 items-center justify-center rounded-full text-xs font-semibold text-white"
+              style={{ background: user.color }}
+            >
+              {initials(user.name)}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{user.name}</span>
+              <span className="block text-xs capitalize text-ink-3">{user.role}</span>
+            </span>
+          </Link>
+        </aside>
+
+        <div className="min-w-0 flex-1 pb-28 lg:pb-10">
+          <ViewTransition key={pathname} enter="page" exit="page" default="none">
+            <div>{children}</div>
+          </ViewTransition>
         </div>
-      </nav>
-    </div>
+        <UploadQueue userId={user.id} />
+
+        {/* Phone tab bar: translucent, content scrolls under it */}
+        <nav
+          data-app-nav
+          aria-label="Main"
+          style={{ viewTransitionName: "tab-bar" }}
+          className="material fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_var(--hairline)] lg:hidden"
+        >
+          <div className="mx-auto grid h-14 max-w-md grid-cols-5">
+            {tabs.slice(0, 2).map((t) => (
+              <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} />
+            ))}
+            {canEdit ? (
+              <Link
+                href="/scan"
+                aria-label="Add a receipt"
+                aria-current={isActive(pathname, "/scan") ? "page" : undefined}
+                className="pressable flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-accent"
+              >
+                <span className="flex h-8 w-12 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-float)]">
+                  <Camera className="size-5" aria-hidden />
+                </span>
+                Add
+              </Link>
+            ) : (
+              <TabLink item={{ href: "/insights", label: "Insights", icon: BarChart3 }} active={isActive(pathname, "/insights")} />
+            )}
+            {tabs.slice(2).map((t) => (
+              <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} />
+            ))}
+          </div>
+        </nav>
+      </div>
+    </MotionProvider>
   );
 }
 

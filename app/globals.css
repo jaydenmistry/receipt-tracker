@@ -177,6 +177,11 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* No scrolling the page behind an open sheet or dialog. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
 body {
   background: var(--bg);
   color: var(--ink);
