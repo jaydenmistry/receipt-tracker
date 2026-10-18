@@ -1,11 +1,11 @@
-import { Camera, ReceiptText, Search } from "lucide-react";
+import { Camera, ReceiptText, X } from "lucide-react";
 import Link from "next/link";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { ReceiptListItem } from "@/components/ReceiptListItem";
-import { formatMonth, money, plural } from "@/lib/format";
+import { formatDate, formatMonth, money, plural } from "@/lib/format";
 import { categoryOptions, householdPeople, listReceipts, type ReceiptFilters, type ReceiptRow } from "@/lib/receipts/queries";
 import { requireUser } from "@/lib/session";
-import { AutoSubmit } from "./AutoSubmit";
+import { ReceiptFilterBar } from "./ReceiptFilterBar";
 
 export const metadata = { title: "Receipts" };
 
@@ -38,12 +38,22 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
     groups.set(k, [...(groups.get(k) ?? []), row]);
   }
 
-  const pageHref = (p: number) => {
+  const pageHref = (p: number, without?: keyof ReceiptFilters) => {
     const q = new URLSearchParams();
-    for (const [k, v] of Object.entries(filters)) if (v) q.set(k, v);
+    for (const [k, v] of Object.entries(filters)) if (v && k !== without) q.set(k, v);
     if (p > 1) q.set("page", String(p));
     return `/receipts${q.size ? `?${q}` : ""}`;
   };
+
+  // The filters in force, each a chip that removes itself.
+  const STATUS_LABEL: Record<string, string> = { needs_review: "Needs review", processing: "Reading", filed: "Filed", failed: "Failed" };
+  const chips: [keyof ReceiptFilters, string][] = [];
+  if (filters.category) chips.push(["category", cats.find((c) => c.id === filters.category)?.name ?? "Category"]);
+  if (filters.person) chips.push(["person", filters.person === user.id ? "Mine" : (people.find((p) => p.id === filters.person)?.name ?? "Person")]);
+  if (filters.status) chips.push(["status", STATUS_LABEL[filters.status] ?? filters.status]);
+  if (filters.from) chips.push(["from", `From ${formatDate(filters.from)}`]);
+  if (filters.to) chips.push(["to", `To ${formatDate(filters.to)}`]);
+  if (filters.tax) chips.push(["tax", "Tax-deductible"]);
 
   return (
     <>
@@ -61,58 +71,37 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
       <PageBody className="space-y-4">
         {sp.deleted && <p className="rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink-2">Receipt deleted.</p>}
 
-        <AutoSubmit className="card grid grid-cols-3 gap-2 p-3 sm:grid-cols-[1fr_auto_auto_auto]">
-          <label className="relative col-span-3 block sm:col-span-1">
-            <span className="sr-only">Search</span>
-            <Search size={17} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-3" />
-            <input name="q" defaultValue={filters.q} className="input pl-10" placeholder="Search stores, items, notes" type="search" />
-          </label>
-          <select name="category" defaultValue={filters.category} className="input min-h-10 px-2 sm:min-h-11 sm:w-44 sm:px-3.5" aria-label="Category" data-autosubmit>
-            <option value="">Category</option>
-            {cats.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.depth ? `   ${c.name}` : c.name}
-              </option>
-            ))}
-          </select>
-          <select name="person" defaultValue={filters.person} className="input min-h-10 px-2 sm:min-h-11 sm:w-36 sm:px-3.5" aria-label="Person" data-autosubmit>
-            <option value="">Everyone</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.id === user.id ? "Me" : p.name}
-              </option>
-            ))}
-          </select>
-          <select name="status" defaultValue={filters.status} className="input min-h-10 px-2 sm:min-h-11 sm:w-36 sm:px-3.5" aria-label="Status" data-autosubmit>
-            <option value="">Status</option>
-            <option value="needs_review">Needs review</option>
-            <option value="processing">Reading</option>
-            <option value="filed">Filed</option>
-            <option value="failed">Failed</option>
-          </select>
-          <details className="col-span-3 sm:col-span-4" open={Boolean(filters.from || filters.to || filters.tax)}>
-            <summary className="cursor-pointer px-1 py-1 text-sm text-ink-2 select-none">More filters</summary>
-            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <label>
-                <span className="label">From</span>
-                <input type="date" name="from" defaultValue={filters.from} className="input" data-autosubmit />
-              </label>
-              <label>
-                <span className="label">To</span>
-                <input type="date" name="to" defaultValue={filters.to} className="input" data-autosubmit />
-              </label>
-              <label className="col-span-2 flex items-end gap-2 pb-2.5 text-sm">
-                <input type="checkbox" name="tax" value="any" defaultChecked={filters.tax === "any"} className="size-5 accent-[var(--accent)]" data-autosubmit />
-                Only tax-deductible
-              </label>
-            </div>
-          </details>
-          {filtered && (
-            <Link href="/receipts" className="col-span-3 text-sm font-medium text-accent sm:col-span-4">
-              Clear filters
-            </Link>
+        <div className="space-y-2.5">
+          <ReceiptFilterBar
+            filters={filters}
+            categories={cats.map((c) => ({ id: c.id, name: c.name, depth: c.depth }))}
+            people={people.map((p) => ({ id: p.id, name: p.id === user.id ? `${p.name} (me)` : p.name }))}
+          />
+          {chips.length > 0 && (
+            <ul className="flex flex-wrap gap-2" aria-label="Filters in use">
+              {chips.map(([k, label]) => (
+                <li key={k}>
+                  <Link
+                    href={pageHref(1, k)}
+                    scroll={false}
+                    className="pressable inline-flex min-h-9 items-center gap-1.5 rounded-full bg-accent-soft pr-2.5 pl-3.5 text-callout font-medium text-accent"
+                    aria-label={`Remove filter: ${label}`}
+                  >
+                    {label}
+                    <X size={15} aria-hidden />
+                  </Link>
+                </li>
+              ))}
+              {chips.length > 1 && (
+                <li>
+                  <Link href={filters.q ? `/receipts?q=${encodeURIComponent(filters.q)}` : "/receipts"} scroll={false} className="inline-flex min-h-9 items-center px-2 text-callout text-ink-2">
+                    Clear all
+                  </Link>
+                </li>
+              )}
+            </ul>
           )}
-        </AutoSubmit>
+        </div>
 
         {rows.length === 0 ? (
           <div className="card flex flex-col items-center gap-3 px-6 py-14 text-center">
