@@ -1,0 +1,209 @@
+"use client";
+
+import { X } from "lucide-react";
+import { animate, m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+
+/**
+ * A bottom sheet on phones, a centred dialog from 640px up. Built on <dialog>
+ * (focus stays inside, Escape closes, the page behind is inert, focus goes back
+ * to the button that opened it) with Motion for the physical part: the sheet
+ * follows the finger 1:1 from its grabber, resists being pulled up, and on
+ * release either settles back or is thrown closed, chosen from where the
+ * gesture was heading and carrying the finger's speed into the spring.
+ *
+ * The parent owns `open`; every way of closing (drag, scrim, Escape, the close
+ * button) calls `onClose`, and the sheet animates out when `open` turns false.
+ */
+export function Sheet({
+  open,
+  onClose,
+  title,
+  description,
+  children,
+  footer,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description?: React.ReactNode;
+  children: React.ReactNode;
+  /** Pinned under the scrolling content: the sheet's actions. */
+  footer?: React.ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const descId = useId();
+  const wide = useMediaQuery("(min-width: 640px)");
+  const reduce = useReducedMotion() ?? false;
+
+  // Phone: y slides the sheet. Wide or reduced motion: a fade (and a small
+  // scale on wide screens). The scrim follows whichever is in play.
+  const y = useMotionValue(0);
+  const fade = useMotionValue(0);
+  const height = useRef(800);
+  const slideScrim = useTransform(y, (v) => 1 - Math.min(1, Math.max(0, v / height.current)));
+  const scale = useTransform(fade, [0, 1], [0.96, 1]);
+  const slides = !wide && !reduce;
+
+  const latest = useRef({ open, onClose });
+  useEffect(() => {
+    latest.current = { open, onClose };
+  });
+
+  useEffect(() => {
+    const d = dialog.current;
+    const p = panel.current;
+    if (!d || !p) return;
+    if (open) {
+      if (!d.open) d.showModal();
+      height.current = p.offsetHeight || 800;
+      if (slides) {
+        if (y.get() === 0 && fade.get() === 0) y.set(height.current);
+        fade.set(1);
+        animate(y, 0, { type: "spring", bounce: 0, duration: 0.4 });
+      } else {
+        y.set(0);
+        animate(fade, 1, { duration: reduce ? 0.15 : 0.2, ease: [0.2, 0.8, 0.2, 1] });
+      }
+      return;
+    }
+    if (!d.open) return;
+    const done = () => {
+      if (!latest.current.open) {
+        d.close();
+        y.set(0);
+        fade.set(0);
+      }
+    };
+    if (slides) animate(y, height.current, { type: "spring", bounce: 0, duration: 0.3 }).then(done);
+    else animate(fade, 0, { duration: 0.14 }).then(done);
+  }, [open, slides, reduce, y, fade]);
+
+  // Escape: let the parent close it, so the exit animates like any other close.
+  useEffect(() => {
+    const d = dialog.current;
+    if (!d) return;
+    const cancel = (e: Event) => {
+      e.preventDefault();
+      latest.current.onClose();
+    };
+    d.addEventListener("cancel", cancel);
+    return () => d.removeEventListener("cancel", cancel);
+  }, []);
+
+  // Dragging from the grabber/header: 1:1 with the finger from where it
+  // grabbed, rubber-banding above the open position, with a short history of
+  // samples for the release velocity.
+  const dragging = useRef<{ id: number; startY: number; from: number; samples: { t: number; y: number }[] } | null>(null);
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (!slides || e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    y.stop();
+    dragging.current = { id: e.pointerId, startY: e.clientY, from: y.get(), samples: [{ t: e.timeStamp, y: e.clientY }] };
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = dragging.current;
+    if (!d || e.pointerId !== d.id) return;
+    const next = d.from + (e.clientY - d.startY);
+    y.set(next >= 0 ? next : rubberband(next, height.current));
+    d.samples.push({ t: e.timeStamp, y: e.clientY });
+    if (d.samples.length > 6) d.samples.shift();
+  };
+  const onPointerEnd = (e: React.PointerEvent) => {
+    const d = dragging.current;
+    if (!d || e.pointerId !== d.id) return;
+    dragging.current = null;
+    // A cancelled pointer (the browser took the gesture) isn't a throw: settle
+    // by position alone. A release carries its speed, measured over the last
+    // ~100ms so one jittery sample can't fling the sheet.
+    let v = 0;
+    if (e.type === "pointerup") {
+      const recent = d.samples.filter((p) => e.timeStamp - p.t < 120);
+      const first = recent[0];
+      const last = d.samples[d.samples.length - 1];
+      if (first && last && last.t - first.t >= 24) v = ((last.y - first.y) / (last.t - first.t)) * 1000;
+    }
+    // Where the sheet would come to rest if let go: Apple's momentum projection.
+    const projected = y.get() + ((v / 1000) * 0.998) / (1 - 0.998);
+    if (projected > height.current * 0.5) {
+      animate(y, height.current, { type: "spring", bounce: 0, duration: 0.3, velocity: v });
+      latest.current.onClose();
+    } else {
+      animate(y, 0, { type: "spring", bounce: v < -200 ? 0.15 : 0, duration: 0.35, velocity: v });
+    }
+  };
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      aria-describedby={description ? descId : undefined}
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 text-ink backdrop:bg-transparent"
+    >
+      <m.div aria-hidden className="absolute inset-0 bg-scrim" style={{ opacity: slides ? slideScrim : fade }} onClick={() => latest.current.onClose()} />
+      <div className="pointer-events-none absolute inset-0 flex items-end justify-center sm:items-center sm:p-6">
+        <m.div
+          ref={panel}
+          style={slides ? { y } : { opacity: fade, scale: wide && !reduce ? scale : 1 }}
+          className="pointer-events-auto flex max-h-[92dvh] w-full flex-col rounded-t-[var(--radius-sheet)] bg-surface shadow-[var(--shadow-sheet)] sm:max-h-[85dvh] sm:max-w-lg sm:rounded-[var(--radius-sheet)]"
+        >
+          <div
+            className="shrink-0 cursor-grab touch-none px-4 pt-2 select-none active:cursor-grabbing sm:cursor-auto sm:pt-4"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerEnd}
+            onPointerCancel={onPointerEnd}
+          >
+            <div aria-hidden className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-line sm:hidden" />
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1 pt-1.5">
+                <h2 id={titleId} className="text-headline">
+                  {title}
+                </h2>
+                {description && (
+                  <p id={descId} className="mt-0.5 text-footnote text-ink-2">
+                    {description}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => latest.current.onClose()}
+                onPointerDown={(e) => e.stopPropagation()}
+                aria-label="Close"
+                className="pressable -mr-1 flex size-11 shrink-0 items-center justify-center rounded-full text-ink-2"
+              >
+                <span className="flex size-8 items-center justify-center rounded-full bg-surface-2">
+                  <X size={18} aria-hidden />
+                </span>
+              </button>
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">{children}</div>
+          {footer && <div className="shrink-0 border-t border-line px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:pb-4">{footer}</div>}
+          {!footer && <div className="shrink-0 pb-[env(safe-area-inset-bottom)] sm:pb-0" />}
+        </m.div>
+      </div>
+    </dialog>
+  );
+}
+
+/** Past the edge the sheet follows less and less: resistance, not a wall. */
+function rubberband(over: number, dimension: number, k = 0.55): number {
+  const a = Math.abs(over);
+  return -((a * dimension * k) / (dimension + k * a));
+}
+
+function useMediaQuery(query: string): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      const mq = matchMedia(query);
+      mq.addEventListener("change", cb);
+      return () => mq.removeEventListener("change", cb);
+    },
+    () => matchMedia(query).matches,
+    () => false,
+  );
+}
