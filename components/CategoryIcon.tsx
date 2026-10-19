@@ -55,7 +55,7 @@ export const CATEGORY_ICONS: Record<string, LucideIcon> = {
 
 export function CategoryIcon({ icon, color, size = "md" }: { icon: string | null | undefined; color: string | null | undefined; size?: "sm" | "md" | "lg" }) {
   const Icon = (icon && CATEGORY_ICONS[icon]) || Tag;
-  const box = size === "sm" ? "size-7 rounded-lg" : size === "lg" ? "size-11 rounded-2xl" : "size-9 rounded-xl";
+  const box = size === "sm" ? "size-7 rounded-lg" : size === "lg" ? "size-11 rounded-xl" : "size-9 rounded-xl";
   const glyph = size === "sm" ? 14 : size === "lg" ? 20 : 17;
   return (
     <span
