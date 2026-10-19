@@ -48,6 +48,7 @@ export function Sheet({
   const slides = !wide && !reduce;
 
   const latest = useRef({ open, onClose });
+  const scrimPress = useRef(false);
   useEffect(() => {
     latest.current = { open, onClose };
   });
@@ -142,7 +143,17 @@ export function Sheet({
       aria-describedby={description ? descId : undefined}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 text-ink backdrop:bg-transparent"
     >
-      <m.div aria-hidden className="absolute inset-0 bg-scrim" style={{ opacity: slides ? slideScrim : fade }} onClick={() => latest.current.onClose()} />
+      <m.div
+        aria-hidden
+        className="absolute inset-0 bg-scrim"
+        style={{ opacity: slides ? slideScrim : fade }}
+        // Only a tap that starts on the scrim closes: lifting the finger from the long press that opened this sheet doesn't.
+        onPointerDown={() => (scrimPress.current = true)}
+        onClick={() => {
+          if (scrimPress.current) latest.current.onClose();
+          scrimPress.current = false;
+        }}
+      />
       <div className="pointer-events-none absolute inset-0 flex items-end justify-center sm:items-center sm:p-6">
         <m.div
           ref={panel}
