@@ -1,11 +1,11 @@
-import { Camera, ReceiptText, X } from "lucide-react";
+import { Camera, ChevronRight, ClipboardCheck, ReceiptText, X } from "lucide-react";
 import Link from "next/link";
 import { PageBody, PageHeader } from "@/components/PageHeader";
-import { ReceiptListItem } from "@/components/ReceiptListItem";
 import { formatDate, formatMonth, money, plural } from "@/lib/format";
-import { categoryOptions, householdPeople, listReceipts, type ReceiptFilters, type ReceiptRow } from "@/lib/receipts/queries";
+import { categoryOptions, householdPeople, listReceipts, reviewCount, type ReceiptFilters, type ReceiptRow } from "@/lib/receipts/queries";
 import { requireUser } from "@/lib/session";
 import { ReceiptFilterBar } from "./ReceiptFilterBar";
+import { ReceiptList } from "./ReceiptList";
 
 export const metadata = { title: "Receipts" };
 
@@ -25,10 +25,11 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
     tax: one(sp.tax),
   };
   const page = Math.max(1, Number.parseInt(one(sp.page) || "1", 10) || 1);
-  const [{ rows, hasMore, count, sumCents }, cats, people] = await Promise.all([
+  const [{ rows, hasMore, count, sumCents }, cats, people, toCheck] = await Promise.all([
     listReceipts(user.id, filters, page),
     categoryOptions(),
     householdPeople(),
+    user.role === "viewer" ? 0 : reviewCount(user.id),
   ]);
   const filtered = Object.values(filters).some(Boolean);
 
@@ -69,8 +70,6 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
         }
       />
       <PageBody className="space-y-4">
-        {sp.deleted && <p className="rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink-2">Receipt deleted.</p>}
-
         <div className="space-y-2.5">
           <ReceiptFilterBar
             filters={filters}
@@ -114,21 +113,34 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
             )}
           </div>
         ) : (
-          [...groups.entries()].map(([month, list]) => (
-            <section key={month}>
-              <h2 className="mb-2 flex items-baseline justify-between px-1 text-sm font-semibold text-ink-2">
-                <span>{month === "undated" ? "No date yet" : formatMonth(month)}</span>
-                <span className="tnum font-normal">{money(list.reduce((s, r) => s + (r.totalCents ?? 0), 0))}</span>
-              </h2>
-              <ul className="card divide-y divide-line overflow-hidden">
-                {list.map((r) => (
-                  <li key={r.id}>
-                    <ReceiptListItem r={r} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))
+          <div>
+            {toCheck > 0 && !filtered && page === 1 && (
+              <Link
+                href="/review"
+                data-nav="forward"
+                className="card mb-1 flex items-center gap-3 px-3 py-2.5 transition-[scale,background-color] duration-150 ease-(--ease-out-quick) hover:bg-surface-2 active:scale-[0.98] sm:px-4"
+              >
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-warn-soft text-warn">
+                  <ClipboardCheck size={20} aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-medium">{plural(toCheck, "receipt")} to check</span>
+                  <span className="block text-[13px] text-ink-2">Claude wasn&apos;t sure about something</span>
+                </span>
+                <ChevronRight size={20} className="text-ink-3" aria-hidden />
+              </Link>
+            )}
+            <ReceiptList
+              me={user.id}
+              canEdit={user.role !== "viewer"}
+              groups={[...groups.entries()].map(([month, list]) => ({
+                key: month,
+                label: month === "undated" ? "No date yet" : formatMonth(month),
+                total: money(list.reduce((s, r) => s + (r.totalCents ?? 0), 0)),
+                rows: list,
+              }))}
+            />
+          </div>
         )}
 
         {(page > 1 || hasMore) && (
