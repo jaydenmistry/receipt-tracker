@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ViewTransition } from "react";
 import { Avatar, PrivateBadge, StatusBadge } from "@/components/Badges";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { formatDate, money } from "@/lib/format";
@@ -9,13 +10,16 @@ export function ReceiptListItem({ r, className = "" }: { r: ReceiptRow; classNam
   return (
     <Link href={`/receipts/${r.id}`} data-nav="forward" draggable={false} className={`flex items-center gap-3 px-3 py-2.5 hover:bg-surface-2 sm:px-4 ${className}`}>
       {r.thumbId ? (
-        <img
-          src={`/api/files/${r.thumbId}/thumb`}
-          alt=""
-          loading="lazy"
-          draggable={false}
-          className="size-11 shrink-0 rounded-xl border border-line bg-surface-2 object-cover object-top"
-        />
+        // Shares its name with the photo on the receipt's page, which it grows into.
+        <ViewTransition name={`receipt-photo-${r.id}`} share="morph" default="none">
+          <img
+            src={`/api/files/${r.thumbId}/thumb`}
+            alt=""
+            loading="lazy"
+            draggable={false}
+            className="size-11 shrink-0 rounded-xl border border-line bg-surface-2 object-cover object-top"
+          />
+        </ViewTransition>
       ) : (
         <CategoryIcon icon={r.categoryIcon} color={r.categoryColor} size="lg" />
       )}

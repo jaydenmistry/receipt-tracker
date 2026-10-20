@@ -366,7 +366,18 @@ select.field {
   }
 }
 
+/* A receipt's thumbnail growing into its photo when it opens, and back:
+   above the sliding pages, under the tab bar. */
+::view-transition-group(.morph) {
+  animation-duration: 380ms;
+  animation-timing-function: var(--ease-out-quick);
+  z-index: 50;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(.morph) {
+    animation-duration: 0s;
+  }
   /* Keep the cross-fade (it carries meaning), drop the slide. */
   :root[data-nav]::view-transition-old(.page) {
     animation: 120ms ease-in both vt-fade-out;
