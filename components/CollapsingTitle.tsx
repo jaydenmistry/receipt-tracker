@@ -10,7 +10,21 @@ import { useEffect, useRef, useState } from "react";
  * centred and the back link on the left. The bar is sticky and overlaps the
  * page (negative margin), so it takes no room while hidden.
  */
-export function CollapsingTitle({ title, back, children }: { title: string; back?: { href: string; label: string }; children: React.ReactNode }) {
+export function CollapsingTitle({
+  title,
+  back,
+  leading,
+  trailing,
+  children,
+}: {
+  title: string;
+  back?: { href: string; label: string };
+  /** Replaces the back link, e.g. Cancel while editing. */
+  leading?: React.ReactNode;
+  /** The page's main action (Edit, Done), repeated here once the header scrolls away. */
+  trailing?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   const bar = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
@@ -40,18 +54,19 @@ export function CollapsingTitle({ title, back, children }: { title: string; back
       >
         <div className="mx-auto grid h-11 max-w-5xl grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 sm:px-4">
           <div className="min-w-0">
-            {back && (
+            {leading ??
+              (back && (
               <Link href={back.href} data-nav="back" className="pressable inline-flex min-h-11 max-w-full items-center gap-0.5 rounded-lg pr-2 text-[17px] text-accent">
                 <ChevronLeft size={24} className="shrink-0" aria-hidden />
                 <span className="truncate">{back.label}</span>
               </Link>
-            )}
+              ))}
           </div>
           {/* The page's h1 stays the heading; this copy is visual only. */}
           <p className="max-w-[55vw] truncate text-headline lg:max-w-md" aria-hidden>
             {title}
           </p>
-          <div />
+          <div className="flex min-w-0 justify-end">{trailing}</div>
         </div>
       </div>
       {children}
