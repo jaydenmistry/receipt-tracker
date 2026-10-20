@@ -60,9 +60,9 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
   // Phone tab bar: four destinations around a central Scan button.
   const tabs: NavItem[] = [
     { href: "/", label: "Home", icon: Home },
-    { href: "/receipts", label: "Receipts", icon: Receipt },
+    { href: "/receipts", label: "Receipts", icon: Receipt, badge: reviewCount },
     { href: "/budgets", label: "Budgets", icon: PiggyBank },
-    { href: "/more", label: "More", icon: Menu, badge: reviewCount },
+    { href: "/more", label: "More", icon: Menu },
   ];
 
   // Page transitions slide forward when drilling in, back when returning, and
