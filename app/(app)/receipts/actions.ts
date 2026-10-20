@@ -88,6 +88,10 @@ export async function saveReceipt(raw: SaveReceiptInput): Promise<ActionResult> 
       return { ok: false, error: "Add the total and the date before filing." };
     }
 
+    if (input.visibility === "private" && receipt.visibility !== "private" && receipt.ownerId !== user.id && receipt.uploadedById !== user.id) {
+      return { ok: false, error: "Only the person this receipt belongs to can make it private." };
+    }
+
     let ownerId = receipt.ownerId;
     if (input.ownerId && input.ownerId !== receipt.ownerId) {
       const owner = await db.query.user.findFirst({ where: eq(schema.user.id, input.ownerId) });

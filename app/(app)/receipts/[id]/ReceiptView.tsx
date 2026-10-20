@@ -1,0 +1,529 @@
+"use client";
+
+import { Check, ChevronLeft, ChevronRight, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useMemo, useState, useTransition } from "react";
+import { PrivateBadge, StatusBadge } from "@/components/Badges";
+import { CategoryIcon } from "@/components/CategoryIcon";
+import { CollapsingTitle } from "@/components/CollapsingTitle";
+import { FieldRow, fieldInput, Group, Row, Switch } from "@/components/Grouped";
+import { PageBody } from "@/components/PageHeader";
+import { Sheet } from "@/components/Sheet";
+import type { ViewerPage } from "@/components/PhotoViewer";
+import { formatDate, money, parseMoney } from "@/lib/format";
+import { TAX_TYPES } from "@/lib/taxes";
+import { rereadReceipt, saveReceipt, type SaveReceiptInput } from "../actions";
+import { deleteFromPage } from "./delete-from-page";
+import { ItemSheet, type CategoryOption } from "./ItemSheet";
+import { ReceiptPhoto } from "./ReceiptPhoto";
+
+type Item = SaveReceiptInput["items"][number];
+type Field = keyof SaveReceiptInput | "items";
+
+const PAYMENT: Record<string, string> = {
+  "": "Not shown",
+  card: "Card",
+  cash: "Cash",
+  mobile: "Phone / wallet",
+  gift_card: "Gift card",
+  check: "Check",
+  other: "Other",
+};
+
+/** Which fields each review reason casts doubt on, so editing can point at them. */
+const DOUBTS: Record<string, Field[]> = {
+  missing_total: ["total"],
+  missing_date: ["purchaseDate"],
+  future_date: ["purchaseDate"],
+  old_date: ["purchaseDate"],
+  totals_mismatch: ["subtotal", "tax", "total"],
+  items_mismatch: ["items"],
+  unknown_category: ["categoryId"],
+  ocr_only: ["merchantName", "purchaseDate", "subtotal", "tax", "total"],
+};
+
+const cents = (v: string) => (v === "" ? null : parseMoney(v));
+
+/**
+ * A receipt, read-only by default as grouped lists; Edit turns the rows into
+ * fields and Done saves. Receipts Claude wasn't sure about open straight into
+ * editing with the doubtful fields marked and a "Looks right" button.
+ */
+export function ReceiptView({
+  initial,
+  status,
+  reviewReasons,
+  editable,
+  canMakePrivate,
+  currentUserId,
+  categories,
+  people,
+  pages,
+  pdfId,
+  banners,
+  children,
+}: {
+  initial: SaveReceiptInput;
+  status: string;
+  reviewReasons: string[];
+  editable: boolean;
+  canMakePrivate: boolean;
+  currentUserId: string;
+  categories: CategoryOption[];
+  people: { id: string; name: string }[];
+  pages: ViewerPage[];
+  pdfId: string | null;
+  banners: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const needsReview = status === "needs_review" || status === "failed";
+  const [editing, setEditing] = useState(editable && needsReview);
+  const [v, setV] = useState<SaveReceiptInput>(initial);
+  const [baseline, setBaseline] = useState(() => JSON.stringify(initial));
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const [itemSheet, setItemSheet] = useState<{ index: number | null; key: number; open: boolean }>({ index: null, key: 0, open: false });
+  const [confirm, setConfirm] = useState<"discard" | "reread" | null>(null);
+
+  const dirty = JSON.stringify(v) !== baseline;
+  const doubted = new Set(reviewReasons.flatMap((r) => DOUBTS[r] ?? []));
+  const flag = (f: Field) => needsReview && doubted.has(f);
+  const set = <K extends keyof SaveReceiptInput>(k: K, val: SaveReceiptInput[K]) => setV((s) => ({ ...s, [k]: val }));
+
+  const category = categories.find((c) => c.id === v.categoryId);
+  const categoryChanged = v.categoryId !== initial.categoryId && Boolean(v.categoryId) && Boolean(v.merchantName.trim());
+  const itemsSum = useMemo(() => v.items.reduce((s, i) => s + (parseMoney(i.total) ?? 0), 0), [v.items]);
+  const subtotal = cents(v.subtotal);
+  const total = cents(v.total);
+  const target = subtotal ?? (total !== null ? total - (cents(v.tax) ?? 0) - (cents(v.tip) ?? 0) : null);
+  const itemsOff = v.items.length > 0 && target !== null && Math.abs(itemsSum - target) > 100;
+  const invalid = (["subtotal", "tax", "tip", "discount", "total"] as const).some((k) => v[k] !== "" && parseMoney(v[k]) === null);
+
+  const title = v.merchantName.trim() || (status === "processing" ? "Reading receipt…" : "Unknown store");
+
+  // Filing changes the status, and the page remounts in read mode when the
+  // refreshed receipt arrives; until then it stays as it is, saving.
+  const [filing, setFiling] = useState(false);
+  function save(markReviewed: boolean) {
+    setError(null);
+    if (markReviewed) setFiling(true);
+    start(async () => {
+      const r = await saveReceipt({ ...v, markReviewed, learnRule: v.learnRule && categoryChanged });
+      if (!r.ok) {
+        setFiling(false);
+        return setError(r.error);
+      }
+      setBaseline(JSON.stringify(v));
+      if (!markReviewed) setEditing(false);
+    });
+  }
+  const busy = pending || filing;
+  const cancel = () => (dirty ? setConfirm("discard") : setEditing(false));
+
+  // --- Header actions (also shown in the compact bar once scrolled) ---------
+  const navButton = "pressable inline-flex min-h-11 items-center rounded-lg px-2 text-[17px] text-accent disabled:text-ink-3";
+  const cancelButton = (
+    <button type="button" className={navButton} onClick={cancel} disabled={busy}>
+      Cancel
+    </button>
+  );
+  const trailing = !editable || status === "processing" ? undefined : editing ? (
+    <button type="button" className={`${navButton} font-semibold`} onClick={() => save(false)} disabled={busy || invalid}>
+      {pending && !filing ? <Loader2 size={20} className="animate-spin" aria-label="Saving" /> : "Done"}
+    </button>
+  ) : (
+    <button type="button" className={navButton} onClick={() => setEditing(true)}>
+      Edit
+    </button>
+  );
+
+  const openItem = (index: number | null) => setItemSheet((s) => ({ index, key: s.key + 1, open: true }));
+  const sheetItem: Item =
+    itemSheet.index !== null && v.items[itemSheet.index]
+      ? v.items[itemSheet.index]!
+      : { description: "", normalizedName: null, quantity: 1, total: "", categoryId: null, taxType: null };
+
+  return (
+    <>
+      <CollapsingTitle title={title} back={editing ? undefined : { href: "/receipts", label: "Receipts" }} leading={editing ? cancelButton : undefined} trailing={trailing}>
+        <header className="mx-auto max-w-5xl px-4 pt-[env(safe-area-inset-top)] pb-4 sm:px-6 lg:pt-6">
+          <div className="-mx-2 flex h-11 items-center justify-between">
+            {editing ? (
+              cancelButton
+            ) : (
+              <Link href="/receipts" data-nav="back" className={`${navButton} gap-0.5 pl-0.5`}>
+                <ChevronLeft size={24} aria-hidden /> Receipts
+              </Link>
+            )}
+            {trailing}
+          </div>
+          <h1 className="mt-1 text-large-title tracking-[-0.022em] text-balance">{title}</h1>
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-callout text-ink-2">
+            <span className="tnum font-semibold text-ink">{money(total)}</span>
+            <span aria-hidden>·</span>
+            <span>{formatDate(v.purchaseDate || null, "long")}</span>
+            <StatusBadge status={status} />
+            {v.visibility === "private" && <PrivateBadge />}
+          </p>
+        </header>
+      </CollapsingTitle>
+
+      <PageBody className="pb-10">
+        {banners}
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+          <div className="min-w-0 lg:sticky lg:top-[calc(env(safe-area-inset-top)+3.75rem)] lg:self-start">
+            <ReceiptPhoto receiptId={initial.id} pages={pages} pdfId={pdfId} />
+          </div>
+
+          <div className="min-w-0 space-y-6">
+            {editing ? (
+              <>
+                <Group title="Details" id="g-details">
+                  <FieldRow label="Store" htmlFor="merchant" flag={flag("merchantName")}>
+                    <input id="merchant" className={fieldInput} value={v.merchantName} onChange={(e) => set("merchantName", e.target.value)} placeholder="Where was this?" />
+                  </FieldRow>
+                  <FieldRow label="Date" htmlFor="date" flag={flag("purchaseDate")}>
+                    <input id="date" type="date" className={`${fieldInput} max-w-48`} value={v.purchaseDate} onChange={(e) => set("purchaseDate", e.target.value)} />
+                  </FieldRow>
+                  <FieldRow label="Category" htmlFor="category" flag={flag("categoryId")}>
+                    <select
+                      id="category"
+                      className={`${fieldInput} field`}
+                      value={v.categoryId ?? ""}
+                      onChange={(e) => {
+                        const id = e.target.value || null;
+                        const tax = categories.find((c) => c.id === id)?.taxType ?? null;
+                        setV((s) => ({ ...s, categoryId: id, taxType: s.taxType ?? tax }));
+                      }}
+                    >
+                      <option value="">Choose…</option>
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.depth ? `\u2003${c.name}` : c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </FieldRow>
+                  {categoryChanged && (
+                    <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
+                      <label htmlFor="learn" className="text-callout text-ink-2">
+                        Always file {v.merchantName.trim()} under {category?.name}
+                      </label>
+                      <Switch id="learn" checked={v.learnRule} onChange={(on) => set("learnRule", on)} />
+                    </div>
+                  )}
+                  <FieldRow label="Whose" htmlFor="owner">
+                    <select id="owner" className={`${fieldInput} field`} value={v.ownerId ?? ""} onChange={(e) => set("ownerId", e.target.value || null)}>
+                      {people.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.id === currentUserId ? `${p.name} (me)` : p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </FieldRow>
+                  <FieldRow label="Tax deductible" htmlFor="taxType">
+                    <select id="taxType" className={`${fieldInput} field`} value={v.taxType ?? ""} onChange={(e) => set("taxType", e.target.value || null)}>
+                      <option value="">No</option>
+                      {Object.entries(TAX_TYPES).map(([k, t]) => (
+                        <option key={k} value={k}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                  </FieldRow>
+                  <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-1.5">
+                    <label htmlFor="private" className="text-body">
+                      Private
+                    </label>
+                    <Switch
+                      id="private"
+                      checked={v.visibility === "private"}
+                      disabled={!canMakePrivate && v.visibility !== "private"}
+                      onChange={(on) => set("visibility", on ? "private" : "household")}
+                    />
+                  </div>
+                </Group>
+
+                <Group title="Amounts" id="g-amounts">
+                  {(
+                    [
+                      ["subtotal", "Subtotal"],
+                      ["tax", "Tax"],
+                      ["tip", "Tip"],
+                      ["discount", "Savings"],
+                      ["total", "Total"],
+                    ] as const
+                  ).map(([k, label]) => (
+                    <FieldRow key={k} label={label} htmlFor={k} flag={flag(k)}>
+                      <MoneyField id={k} value={v[k]} onChange={(x) => set(k, x)} strong={k === "total"} />
+                    </FieldRow>
+                  ))}
+                </Group>
+
+                <Group title="Payment and returns" id="g-more">
+                  <FieldRow label="Paid with" htmlFor="pay">
+                    <select id="pay" className={`${fieldInput} field`} value={v.paymentMethod} onChange={(e) => set("paymentMethod", e.target.value as SaveReceiptInput["paymentMethod"])}>
+                      {Object.entries(PAYMENT).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </FieldRow>
+                  {(v.paymentMethod === "card" || v.cardLast4) && (
+                    <FieldRow label="Card ending" htmlFor="last4">
+                      <input
+                        id="last4"
+                        className={`${fieldInput} tnum max-w-28`}
+                        inputMode="numeric"
+                        maxLength={4}
+                        placeholder="1234"
+                        value={v.cardLast4}
+                        onChange={(e) => set("cardLast4", e.target.value.replace(/\D/g, "").slice(0, 4))}
+                      />
+                    </FieldRow>
+                  )}
+                  <FieldRow label="Return by" htmlFor="returnBy">
+                    <input id="returnBy" type="date" className={`${fieldInput} max-w-48`} value={v.returnBy} onChange={(e) => set("returnBy", e.target.value)} />
+                  </FieldRow>
+                  <div className="px-4 py-2.5">
+                    <label htmlFor="notes" className="mb-1.5 block text-body">
+                      Notes
+                    </label>
+                    <textarea id="notes" rows={2} className={`${fieldInput} text-left`} value={v.notes} onChange={(e) => set("notes", e.target.value)} />
+                  </div>
+                </Group>
+              </>
+            ) : (
+              <>
+                <Group title="Details" id="g-details">
+                  <Row label="Category" flag={flag("categoryId")}>
+                    {category ? (
+                      <span className="inline-flex items-center gap-2">
+                        <CategoryIcon icon={category.icon} color={category.color} size="sm" />
+                        {category.name}
+                      </span>
+                    ) : (
+                      "None"
+                    )}
+                  </Row>
+                  <Row label="Whose">{people.find((p) => p.id === v.ownerId)?.name ?? "—"}</Row>
+                  <Row label="Tax deductible">{v.taxType ? (TAX_TYPES[v.taxType as keyof typeof TAX_TYPES]?.label ?? v.taxType) : "No"}</Row>
+                  {(v.paymentMethod || v.cardLast4) && (
+                    <Row label="Paid with">
+                      {PAYMENT[v.paymentMethod] ?? v.paymentMethod}
+                      {v.cardLast4 && <span className="tnum"> ···· {v.cardLast4}</span>}
+                    </Row>
+                  )}
+                  {v.returnBy && <Row label="Return by">{formatDate(v.returnBy)}</Row>}
+                </Group>
+
+                <Group title="Amounts" id="g-amounts">
+                  {(
+                    [
+                      ["subtotal", "Subtotal"],
+                      ["tax", "Tax"],
+                      ["tip", "Tip"],
+                      ["discount", "Savings"],
+                    ] as const
+                  ).map(([k, label]) =>
+                    v[k] ? (
+                      <Row key={k} label={label} flag={flag(k)}>
+                        <span className="tnum">{money(cents(v[k]))}</span>
+                      </Row>
+                    ) : null,
+                  )}
+                  <Row label={<span className="font-semibold">Total</span>} flag={flag("total")}>
+                    <span className="tnum font-semibold text-ink">{money(total)}</span>
+                  </Row>
+                </Group>
+
+                {v.notes && (
+                  <Group title="Notes" id="g-notes">
+                    <p className="px-4 py-3 text-body whitespace-pre-line">{v.notes}</p>
+                  </Group>
+                )}
+              </>
+            )}
+
+            <Group
+              title={
+                <span className="flex items-center gap-1.5">
+                  Items{flag("items") && <span className="sr-only"> (check these)</span>}
+                </span>
+              }
+              id="g-items"
+              note={
+                v.items.length > 0 && (
+                  <span className={`tnum ${itemsOff ? "text-warn" : ""}`}>
+                    {itemsOff && target !== null ? `Items add up to ${money(itemsSum)}, not ${money(target)}` : `Items add up to ${money(itemsSum)}`}
+                  </span>
+                )
+              }
+            >
+              {v.items.length === 0 && !editing && <p className="px-4 py-3 text-body text-ink-3">No line items</p>}
+              {v.items.map((it, i) => {
+                const content = (
+                  <>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-body">{it.description || "Untitled item"}</span>
+                      {(it.quantity !== 1 || (it.normalizedName && it.normalizedName.toLowerCase() !== it.description.toLowerCase())) && (
+                        <span className="block truncate text-footnote text-ink-2">
+                          {it.quantity !== 1 && `${it.quantity} × `}
+                          {it.normalizedName && it.normalizedName.toLowerCase() !== it.description.toLowerCase() ? it.normalizedName : ""}
+                        </span>
+                      )}
+                    </span>
+                    <span className={`tnum shrink-0 text-body ${parseMoney(it.total) === null ? "text-bad" : "text-ink-2"}`}>{money(parseMoney(it.total))}</span>
+                  </>
+                );
+                return editing ? (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => openItem(i)}
+                    className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left hover:bg-surface-2 active:bg-surface-2"
+                    aria-label={`Edit ${it.description || "item"}, ${money(parseMoney(it.total))}`}
+                  >
+                    {content}
+                    <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
+                  </button>
+                ) : (
+                  <div key={i} className="flex min-h-12 items-center gap-3 px-4 py-2">
+                    {content}
+                  </div>
+                );
+              })}
+              {editing && (
+                <button type="button" onClick={() => openItem(null)} className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-body text-accent hover:bg-surface-2">
+                  <Plus size={20} aria-hidden /> Add item
+                </button>
+              )}
+            </Group>
+
+            {error && (
+              <p className="rounded-xl bg-bad-soft px-4 py-3 text-callout text-bad" role="alert">
+                {error}
+              </p>
+            )}
+
+            {editing && needsReview && (
+              <div className="space-y-2">
+                <button type="button" className="btn-primary w-full" onClick={() => save(true)} disabled={busy || invalid}>
+                  {filing ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <Check size={18} aria-hidden />} Looks right, file it
+                </button>
+                <p className="px-4 text-center text-footnote text-ink-2">Done saves your changes and keeps it in the list to check.</p>
+              </div>
+            )}
+
+            {!editing && editable && status !== "processing" && (
+              <Group>
+                <button type="button" onClick={() => setConfirm("reread")} className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-body text-accent hover:bg-surface-2">
+                  <Sparkles size={19} aria-hidden /> Read again with Claude
+                </button>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() =>
+                    start(async () => {
+                      const err = await deleteFromPage(initial.id, initial.merchantName);
+                      if (err) setError(err);
+                    })
+                  }
+                  className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-body text-bad hover:bg-bad-soft"
+                >
+                  <Trash2 size={19} aria-hidden /> Delete receipt
+                </button>
+              </Group>
+            )}
+
+            {!editing && children}
+          </div>
+        </div>
+      </PageBody>
+
+      <ItemSheet
+        key={itemSheet.key}
+        open={itemSheet.open}
+        isNew={itemSheet.index === null}
+        item={sheetItem}
+        categories={categories}
+        onClose={() => setItemSheet((s) => ({ ...s, open: false }))}
+        onSave={(item) => {
+          setV((s) => ({ ...s, items: itemSheet.index === null ? [...s.items, item] : s.items.map((x, j) => (j === itemSheet.index ? item : x)) }));
+          setItemSheet((s) => ({ ...s, open: false }));
+        }}
+        onRemove={() => {
+          setV((s) => ({ ...s, items: s.items.filter((_, j) => j !== itemSheet.index) }));
+          setItemSheet((s) => ({ ...s, open: false }));
+        }}
+      />
+
+      <Sheet
+        open={confirm !== null}
+        onClose={() => setConfirm(null)}
+        title={confirm === "reread" ? "Read it again?" : "Discard your changes?"}
+        description={
+          confirm === "reread" ? "Claude reads the photo again and replaces what's here, including your edits." : "What you changed on this receipt won't be saved."
+        }
+        footer={
+          <div className="flex gap-2">
+            <button type="button" className="btn-secondary flex-1" onClick={() => setConfirm(null)}>
+              {confirm === "reread" ? "Cancel" : "Keep editing"}
+            </button>
+            {confirm === "reread" ? (
+              <button
+                type="button"
+                className="btn-primary flex-1"
+                onClick={() => {
+                  setConfirm(null);
+                  start(async () => {
+                    const r = await rereadReceipt(initial.id);
+                    if (!r.ok) setError(r.error);
+                  });
+                }}
+              >
+                <Sparkles size={17} aria-hidden /> Read again
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn-primary flex-1 bg-bad"
+                onClick={() => {
+                  setConfirm(null);
+                  setV(JSON.parse(baseline) as SaveReceiptInput);
+                  setEditing(false);
+                }}
+              >
+                Discard
+              </button>
+            )}
+          </div>
+        }
+      >
+        {null}
+      </Sheet>
+    </>
+  );
+}
+
+function MoneyField({ id, value, onChange, strong }: { id: string; value: string; onChange: (v: string) => void; strong?: boolean }) {
+  const bad = value !== "" && parseMoney(value) === null;
+  return (
+    <span className="relative block w-full max-w-40">
+      <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" aria-hidden>
+        $
+      </span>
+      <input
+        id={id}
+        inputMode="decimal"
+        autoComplete="off"
+        placeholder="0.00"
+        className={`${fieldInput} tnum pl-6 ${strong ? "font-semibold" : ""}`}
+        value={value}
+        aria-invalid={bad || undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </span>
+  );
+}
