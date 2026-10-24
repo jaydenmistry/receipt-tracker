@@ -133,6 +133,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
             <ReceiptList
               me={user.id}
               canEdit={user.role !== "viewer"}
+              showOwner={!filters.person}
               groups={[...groups.entries()].map(([month, list]) => ({
                 key: month,
                 label: month === "undated" ? "No date yet" : formatMonth(month),

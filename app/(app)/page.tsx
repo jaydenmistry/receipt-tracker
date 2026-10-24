@@ -253,7 +253,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <ul className="card divide-y divide-line overflow-hidden">
               {recent.rows.map((r) => (
                 <li key={r.id}>
-                  <ReceiptListItem r={r} />
+                  <ReceiptListItem r={r} showOwner={!ownerId} />
                 </li>
               ))}
             </ul>

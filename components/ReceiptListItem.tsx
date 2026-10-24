@@ -6,7 +6,7 @@ import { formatDate, money } from "@/lib/format";
 import type { ReceiptRow } from "@/lib/receipts/queries";
 
 /** One receipt in a list: the photo (or its category's icon), store, category, date, amount. */
-export function ReceiptListItem({ r, className = "" }: { r: ReceiptRow; className?: string }) {
+export function ReceiptListItem({ r, className = "", showOwner = true }: { r: ReceiptRow; className?: string; showOwner?: boolean }) {
   return (
     <Link href={`/receipts/${r.id}`} data-nav="forward" draggable={false} className={`flex items-center gap-3 px-3 py-2.5 hover:bg-surface-2 sm:px-4 ${className}`}>
       {r.thumbId ? (
@@ -42,7 +42,7 @@ export function ReceiptListItem({ r, className = "" }: { r: ReceiptRow; classNam
         <span className="tnum text-[15px] font-semibold">{money(r.totalCents)}</span>
         <div className="flex items-center gap-1.5">
           <StatusBadge status={r.status} />
-          {r.ownerName && <Avatar name={r.ownerName} color={r.ownerColor ?? "#64748b"} size={20} />}
+          {showOwner && r.ownerName && <Avatar name={r.ownerName} color={r.ownerColor ?? "#64748b"} size={20} />}
         </div>
       </div>
     </Link>
