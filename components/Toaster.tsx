@@ -43,7 +43,12 @@ export function Toaster() {
     () => current,
     () => null,
   );
-  const [held, setHeld] = useState(false);
+  // Held while a pointer or focus is on it. Tied to the toast's id: a toast
+  // dismissed under the finger never sees pointerleave, and the next one
+  // must still time out.
+  const [heldId, setHeldId] = useState<number | null>(null);
+  const held = t !== null && heldId === t.id;
+  const setHeld = (on: boolean) => setHeldId(on && t ? t.id : null);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
