@@ -1,11 +1,14 @@
 "use client";
 
-import { Camera, Check, CloudOff, Copy, FileText, ImagePlus, Info, Loader2, Mail, Plus, TriangleAlert, Upload, X } from "lucide-react";
+import { Camera, CheckCircle2, ChevronRight, CloudOff, Copy, FileText, ImagePlus, Info, Loader2, Mail, Plus, RotateCcw, Trash2, TriangleAlert, Upload } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Badges";
+import { Group, Switch } from "@/components/Grouped";
+import { Sheet } from "@/components/Sheet";
 import { queueUpload } from "@/lib/client/upload-queue";
-import { plural } from "@/lib/format";
+import { money, plural } from "@/lib/format";
+import { receiptStatuses, type ReceiptStatus } from "../receipts/actions";
 
 interface Person {
   id: string;
@@ -21,30 +24,44 @@ interface Picked {
 
 type Result = { id?: string; duplicate?: boolean; error?: string; name?: string };
 
+/** A row in "Just added": what happened to each save, updated while Claude reads. */
+type Recent =
+  | { key: string; kind: "saved"; id: string; status: ReceiptStatus | null }
+  | { key: string; kind: "duplicate"; id: string }
+  | { key: string; kind: "failed"; error: string }
+  | { key: string; kind: "queued"; receipts: number };
+
 const ACCEPT = "image/*,application/pdf,.heic,.heif";
+const isPdf = (f: File) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf");
+const isHeic = (f: File) => /\.(heic|heif)$/i.test(f.name) || f.type === "image/heic" || f.type === "image/heif";
+let keySeq = 0;
 
-function isPdf(f: File) {
-  return f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf");
-}
-
-function isHeic(f: File) {
-  return /\.(heic|heif)$/i.test(f.name) || f.type === "image/heic" || f.type === "image/heif";
-}
-
+/**
+ * Adding receipts. The phone's own camera takes the picture; each shot lands
+ * in a sheet with a tray of pages (retake one, add the next part of a long
+ * receipt) and the few choices that matter, then uploads with progress. Saved
+ * receipts collect under "Just added", where Claude's reading shows up live.
+ */
 export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: { currentUserId: string; people: Person[]; aiNote: string | null; maxMb: number; forwardTo: string | null }) {
   const [picked, setPicked] = useState<Picked[]>([]);
+  const [selected, setSelected] = useState(0);
+  const [sheet, setSheet] = useState(false);
   const [mode, setMode] = useState<"pages" | "separate">("pages");
   const [source, setSource] = useState<"camera" | "upload">("camera");
   const [ownerId, setOwnerId] = useState(currentUserId);
   const [visibility, setVisibility] = useState<"household" | "private">("household");
   const [note, setNote] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
-  const [results, setResults] = useState<Result[] | null>(null);
-  const [queued, setQueued] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const cameraRef = useRef<HTMLInputElement>(null);
-  const filesRef = useRef<HTMLInputElement>(null);
+  const [recent, setRecent] = useState<Recent[]>([]);
+  // The page's pickers start a receipt; the sheet's own add pages and retake
+  // (a modal dialog makes everything outside it inert, pickers included).
+  const pageCamera = useRef<HTMLInputElement>(null);
+  const pageFiles = useRef<HTMLInputElement>(null);
+  const sheetCamera = useRef<HTMLInputElement>(null);
+  const sheetFiles = useRef<HTMLInputElement>(null);
+  const replacing = useRef<number | null>(null);
   const urls = useRef(new Set<string>());
 
   useEffect(() => {
@@ -83,6 +100,38 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Follow what Claude makes of the receipts just saved, until it's done.
+  const waiting = recent.filter((r): r is Extract<Recent, { kind: "saved" }> => r.kind === "saved" && (!r.status || r.status.status === "processing")).map((r) => r.id);
+  const waitingKey = waiting.join(",");
+  useEffect(() => {
+    if (!waitingKey) return;
+    const ids = waitingKey.split(",");
+    const started = Date.now();
+    const timer = setInterval(async () => {
+      if (Date.now() - started > 5 * 60_000) return clearInterval(timer);
+      try {
+        const found = await receiptStatuses(ids);
+        const by = new Map(found.map((f) => [f.id, f]));
+        setRecent((list) => list.map((r) => (r.kind === "saved" && by.has(r.id) ? { ...r, status: by.get(r.id)! } : r)));
+      } catch {
+        // Offline or signed out: try again next tick.
+      }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [waitingKey]);
+
+  function urlFor(file: File) {
+    const url = !isPdf(file) && !isHeic(file) ? URL.createObjectURL(file) : null;
+    if (url) urls.current.add(url);
+    return url;
+  }
+  function drop(p: Picked) {
+    if (p.url) {
+      URL.revokeObjectURL(p.url);
+      urls.current.delete(p.url);
+    }
+  }
+
   function add(files: FileList | File[] | null, from: "camera" | "upload") {
     if (!files || files.length === 0) return;
     setError(null);
@@ -90,69 +139,75 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: 
     const tooBig = list.find((f) => f.size > maxMb * 1_048_576);
     if (tooBig) {
       setError(`${tooBig.name} is over ${maxMb} MB.`);
+      setSheet(true);
       return;
     }
-    const next = list.map((file) => {
-      const url = !isPdf(file) && !isHeic(file) ? URL.createObjectURL(file) : null;
-      if (url) urls.current.add(url);
-      return { key: `${file.name}-${file.size}-${file.lastModified}-${Math.random()}`, file, url };
-    });
-    setPicked((p) => {
-      const all = [...p, ...next];
-      // Several files picked at once are usually several receipts; camera shots of one long receipt are pages.
-      if (p.length === 0) {
-        setSource(from);
-        setMode(from === "upload" && list.length > 1 ? "separate" : "pages");
-      }
-      if (all.some((x) => isPdf(x.file)) && all.length > 1) setMode("separate");
-      return all;
-    });
+    // Called from pickers' change events, so `picked` here is current.
+    const at = replacing.current;
+    replacing.current = null;
+    if (at !== null && list[0] && picked[at]) {
+      drop(picked[at]);
+      const fresh = { key: `p${++keySeq}`, file: list[0], url: urlFor(list[0]) };
+      setPicked(picked.map((x, i) => (i === at ? fresh : x)));
+      setSelected(at);
+      return;
+    }
+    const all = [...picked, ...list.map((file) => ({ key: `p${++keySeq}`, file, url: urlFor(file) }))];
+    // Several files picked at once are usually several receipts; camera shots of one long receipt are pages.
+    if (picked.length === 0) {
+      setSource(from);
+      setMode(from === "upload" && list.length > 1 ? "separate" : "pages");
+    }
+    if (all.some((x) => isPdf(x.file)) && all.length > 1) setMode("separate");
+    setPicked(all);
+    setSelected(all.length - 1);
+    setSheet(true);
   }
 
-  function remove(key: string) {
-    setPicked((p) => {
-      const gone = p.find((x) => x.key === key);
-      if (gone?.url) {
-        URL.revokeObjectURL(gone.url);
-        urls.current.delete(gone.url);
-      }
-      return p.filter((x) => x.key !== key);
-    });
+  function remove(index: number) {
+    const gone = picked[index];
+    if (gone) drop(gone);
+    const rest = picked.filter((_, i) => i !== index);
+    setPicked(rest);
+    setSelected((s) => Math.max(0, Math.min(s >= index ? s - 1 : s, rest.length - 1)));
+    if (rest.length === 0) setSheet(false);
   }
 
-  function reset() {
-    picked.forEach((p) => p.url && URL.revokeObjectURL(p.url));
-    urls.current.clear();
+  function clear() {
+    picked.forEach(drop);
     setPicked([]);
-    setResults(null);
-    setQueued(false);
+    setSelected(0);
     setProgress(null);
     setNote("");
     setError(null);
   }
 
+  const count = picked.length;
+  const asPages = count <= 1 || mode === "pages";
+  const receiptsCount = asPages ? 1 : count;
+
   /** No connection: keep it on the phone; components/UploadQueue sends it later. */
   async function saveForLater() {
-    const fields: Record<string, string> = { mode: picked.length === 1 ? "pages" : mode, source, ownerId, visibility };
+    const fields: Record<string, string> = { mode: asPages ? "pages" : "separate", source, ownerId, visibility };
     if (note.trim()) fields.note = note.trim();
     try {
       await queueUpload({ userId: currentUserId, files: picked.map((p) => p.file), fields });
-      setQueued(true);
+      setRecent((r) => [{ key: `r${++keySeq}`, kind: "queued", receipts: receiptsCount }, ...r]);
+      clear();
+      setSheet(false);
     } catch {
+      setProgress(null);
       setError("No connection, and this phone couldn't save the receipt for later. Try again when you're online.");
     }
   }
 
   function upload() {
-    if (picked.length === 0) return;
+    if (count === 0) return;
     setError(null);
-    if (!navigator.onLine) {
-      void saveForLater();
-      return;
-    }
+    if (!navigator.onLine) return void saveForLater();
     const form = new FormData();
     for (const p of picked) form.append("files", p.file, p.file.name);
-    form.set("mode", picked.length === 1 ? "pages" : mode);
+    form.set("mode", asPages ? "pages" : "separate");
     form.set("source", source);
     form.set("ownerId", ownerId);
     form.set("visibility", visibility);
@@ -164,15 +219,26 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: 
     xhr.responseType = "json";
     xhr.upload.onprogress = (e) => e.lengthComputable && setProgress(Math.round((e.loaded / e.total) * 100));
     xhr.onload = () => {
-      setProgress(null);
       const body = xhr.response as { receipts?: Result[]; error?: string } | null;
-      if (xhr.status >= 200 && xhr.status < 300 && body?.receipts) setResults(body.receipts);
-      else if (xhr.status === 422 && body?.receipts) setError(body.receipts.map((r) => r.error).join(" "));
+      if (xhr.status >= 200 && xhr.status < 300 && body?.receipts) {
+        const rows: Recent[] = body.receipts.map((r) =>
+          r.error
+            ? { key: `r${++keySeq}`, kind: "failed", error: r.error }
+            : r.duplicate
+              ? { key: `r${++keySeq}`, kind: "duplicate", id: r.id! }
+              : { key: `r${++keySeq}`, kind: "saved", id: r.id!, status: null },
+        );
+        setRecent((list) => [...rows, ...list]);
+        clear();
+        setSheet(false);
+        return;
+      }
+      setProgress(null);
+      if (xhr.status === 422 && body?.receipts) setError(body.receipts.map((r) => r.error).join(" "));
       else if (xhr.status === 401) setError("You've been signed out. Sign in again and retry.");
       else setError(body?.error ?? `Upload failed (${xhr.status}).`);
     };
     xhr.onerror = () => {
-      setProgress(null);
       // The connection dropped: same as offline. An upload that did arrive is
       // caught as a duplicate when the queue retries it.
       void saveForLater();
@@ -181,28 +247,49 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: 
     xhr.send(form);
   }
 
-  if (results) return <Done results={results} onAgain={reset} />;
-  if (queued) return <SavedOffline count={picked.length} pages={picked.length === 1 || mode === "pages"} onAgain={reset} />;
-
   const uploading = progress !== null;
-  const count = picked.length;
-  const receiptsCount = count <= 1 || mode === "pages" ? 1 : count;
+  const current = picked[selected];
+  const camera = source === "camera";
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
+    <div className="mx-auto max-w-xl space-y-6">
       {aiNote && (
-        <div className="flex gap-3 rounded-2xl bg-warn-soft px-4 py-3 text-sm text-warn">
-          <Info size={18} className="mt-0.5 shrink-0" />
+        <div className="flex gap-3 rounded-2xl bg-warn-soft px-4 py-3 text-callout text-warn">
+          <Info size={18} className="mt-0.5 shrink-0" aria-hidden />
           <p>{aiNote}</p>
         </div>
       )}
 
-      <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => (add(e.target.files, "camera"), (e.target.value = ""))} />
-      <input ref={filesRef} type="file" accept={ACCEPT} multiple className="hidden" onChange={(e) => (add(e.target.files, "upload"), (e.target.value = ""))} />
+      <input ref={pageCamera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => (add(e.target.files, "camera"), (e.target.value = ""))} />
+      <input ref={pageFiles} type="file" accept={ACCEPT} multiple className="hidden" onChange={(e) => (add(e.target.files, "upload"), (e.target.value = ""))} />
 
-      {count === 0 ? (
+      {count > 0 && !sheet ? (
+        <div className="card space-y-3 p-3">
+          <div className="flex items-center gap-3">
+            {picked[0]?.url ? (
+              <img src={picked[0].url} alt="" className="h-14 w-11 shrink-0 rounded-lg object-cover" />
+            ) : (
+              <span className="flex h-14 w-11 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-ink-2">
+                <FileText size={20} aria-hidden />
+              </span>
+            )}
+            <p className="min-w-0 flex-1">
+              <span className="block text-body font-medium">Not saved yet</span>
+              <span className="block text-callout text-ink-2">{asPages ? plural(count, "page") : plural(count, "receipt")} waiting</span>
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="btn-secondary text-bad" onClick={clear}>
+              Discard
+            </button>
+            <button type="button" className="btn-primary" onClick={() => setSheet(true)}>
+              Continue
+            </button>
+          </div>
+        </div>
+      ) : (
         <div
-          className={`card flex flex-col items-center gap-5 px-6 py-10 text-center transition ${dragging ? "border-accent bg-accent-soft" : ""}`}
+          className={`card flex flex-col items-center gap-5 px-6 py-10 text-center transition-colors ${dragging ? "border-accent bg-accent-soft" : ""}`}
           onDragOver={(e) => {
             e.preventDefault();
             setDragging(true);
@@ -215,96 +302,174 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: 
           }}
         >
           <div className="flex size-16 items-center justify-center rounded-3xl bg-accent-soft text-accent">
-            <Camera size={30} />
+            <Camera size={30} aria-hidden />
           </div>
           <div>
-            <h2 className="text-lg font-semibold">Photograph a receipt</h2>
-            <p className="mt-1 text-sm text-ink-2">Lay it flat in good light. Long receipts can be shot in several pages.</p>
+            <h2 className="text-title">Photograph a receipt</h2>
+            <p className="mt-1 text-callout text-ink-2">Lay it flat in good light. A long receipt can go in as several pages.</p>
           </div>
           <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
-            <button type="button" className="btn-primary h-12 sm:min-w-44" onClick={() => cameraRef.current?.click()}>
-              <Camera size={18} /> Take photo
+            <button type="button" className="btn-primary h-12 sm:min-w-44" onClick={() => pageCamera.current?.click()}>
+              <Camera size={18} aria-hidden /> Take photo
             </button>
-            <button type="button" className="btn-secondary h-12 sm:min-w-44" onClick={() => filesRef.current?.click()}>
-              <Upload size={18} /> Upload files
+            <button type="button" className="btn-secondary h-12 sm:min-w-44" onClick={() => pageFiles.current?.click()}>
+              <Upload size={18} aria-hidden /> Upload files
             </button>
           </div>
-          <p className="text-xs text-ink-3">Photos, HEIC or PDF, up to {maxMb} MB each. You can also drop files here.</p>
+          <p className="text-footnote text-ink-3">Photos, HEIC or PDF, up to {maxMb} MB each. You can also drop files here.</p>
           {forwardTo && (
-            <p className="flex items-center justify-center gap-1.5 text-xs text-ink-3">
-              <Mail size={13} aria-hidden /> Email receipts: forward them to <span className="select-all font-medium text-ink-2">{forwardTo}</span>
+            <p className="flex flex-wrap items-center justify-center gap-1.5 text-footnote text-ink-3">
+              <Mail size={13} aria-hidden /> Or forward emailed receipts to <span className="font-medium text-ink-2 select-all">{forwardTo}</span>
             </p>
           )}
         </div>
-      ) : (
-        <>
-          <div className="card p-3">
-            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {picked.map((p, i) => (
-                <li key={p.key} className="relative aspect-[3/4] overflow-hidden rounded-xl bg-surface-2">
-                  {p.url ? (
-                    <img src={p.url} alt={`Page ${i + 1}`} className="size-full object-cover" />
-                  ) : (
-                    <div className="flex size-full flex-col items-center justify-center gap-1 p-2 text-ink-2">
-                      {isPdf(p.file) ? <FileText size={26} /> : <ImagePlus size={26} />}
-                      <span className="line-clamp-2 text-center text-[11px] break-all">{p.file.name}</span>
-                    </div>
-                  )}
-                  <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/55 px-1.5 text-[11px] font-medium text-white">{i + 1}</span>
-                  {!uploading && (
-                    <button
-                      type="button"
-                      onClick={() => remove(p.key)}
-                      className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-full bg-black/55 text-white"
-                      aria-label={`Remove ${p.file.name}`}
-                    >
-                      <X size={15} />
-                    </button>
-                  )}
-                </li>
-              ))}
-              {!uploading && (
-                <li className="aspect-[3/4]">
-                  <button
-                    type="button"
-                    onClick={() => (source === "camera" ? cameraRef : filesRef).current?.click()}
-                    className="flex size-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-line text-ink-2 hover:border-accent hover:text-accent"
-                  >
-                    <Plus size={22} />
-                    <span className="text-xs font-medium">{source === "camera" ? "Add page" : "Add file"}</span>
-                  </button>
-                </li>
-              )}
-            </ul>
+      )}
 
-            {count > 1 && (
-              <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1 text-sm font-medium" role="radiogroup" aria-label="How to file these">
-                {(
-                  [
-                    ["pages", `One receipt, ${count} pages`],
-                    ["separate", `${count} separate receipts`],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={mode === value}
-                    disabled={value === "pages" && picked.some((p) => isPdf(p.file))}
-                    onClick={() => setMode(value)}
-                    className={`min-h-10 rounded-lg px-2 transition disabled:opacity-40 ${mode === value ? "bg-surface text-ink shadow-sm" : "text-ink-2"}`}
-                  >
-                    {label}
-                  </button>
-                ))}
+      {error && !sheet && (
+        <p className="flex gap-2 rounded-xl bg-bad-soft px-4 py-3 text-callout text-bad" role="alert">
+          <TriangleAlert size={18} className="shrink-0" aria-hidden /> {error}
+        </p>
+      )}
+
+      {recent.length > 0 && (
+        <Group title="Just added" id="g-recent">
+          {recent.map((r) => (
+            <RecentRow key={r.key} r={r} />
+          ))}
+        </Group>
+      )}
+
+      <Sheet
+        open={sheet}
+        onClose={() => !uploading && setSheet(false)}
+        title={count <= 1 ? "New receipt" : asPages ? `One receipt, ${count} pages` : `${count} receipts`}
+        description={camera ? "A long receipt? Add a page for each part." : undefined}
+        footer={
+          <div className="space-y-2">
+            {uploading && (
+              <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="Uploading" aria-valuenow={progress ?? 0} aria-valuemin={0} aria-valuemax={100}>
+                <div className="h-full rounded-full bg-accent transition-[width] duration-200" style={{ width: `${progress}%` }} />
               </div>
             )}
+            <button type="button" className="btn-primary h-12 w-full text-[16px]" disabled={uploading || count === 0} onClick={upload}>
+              {uploading ? (
+                <>
+                  <Loader2 size={18} className="animate-spin" aria-hidden /> Uploading… {progress}%
+                </>
+              ) : (
+                <>Save {receiptsCount === 1 ? "receipt" : plural(receiptsCount, "receipt")}</>
+              )}
+            </button>
           </div>
+        }
+      >
+        <input ref={sheetCamera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => (add(e.target.files, "camera"), (e.target.value = ""))} />
+        <input ref={sheetFiles} type="file" accept={ACCEPT} multiple className="hidden" onChange={(e) => (add(e.target.files, "upload"), (e.target.value = ""))} />
 
-          <div className="card space-y-4 p-4">
+        <div className="space-y-4">
+          {current && (
+            <div className="relative overflow-hidden rounded-2xl bg-surface-2">
+              {current.url ? (
+                <img src={current.url} alt={`Page ${selected + 1}`} className="mx-auto max-h-[38dvh] w-auto object-contain" />
+              ) : (
+                <div className="flex h-40 flex-col items-center justify-center gap-2 p-4 text-ink-2">
+                  {isPdf(current.file) ? <FileText size={30} aria-hidden /> : <ImagePlus size={30} aria-hidden />}
+                  <span className="line-clamp-2 text-center text-footnote break-all">{current.file.name}</span>
+                </div>
+              )}
+              {!uploading && (
+                <div className="absolute right-2 bottom-2 flex gap-2">
+                  {camera && (
+                    <button
+                      type="button"
+                      className="pressable flex min-h-10 items-center gap-1.5 rounded-full bg-black/55 px-3.5 text-callout font-medium text-white backdrop-blur-md"
+                      onClick={() => {
+                        replacing.current = selected;
+                        sheetCamera.current?.click();
+                      }}
+                    >
+                      <RotateCcw size={16} aria-hidden /> Retake
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${asPages ? "page" : "file"} ${selected + 1}`}
+                    className="pressable flex size-10 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-md"
+                    onClick={() => remove(selected)}
+                  >
+                    <Trash2 size={17} aria-hidden />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* The page tray. */}
+          <ul className="flex gap-2 overflow-x-auto pb-1" aria-label={asPages ? "Pages" : "Files"}>
+            {picked.map((p, i) => (
+              <li key={p.key} className="shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSelected(i)}
+                  aria-label={`${asPages ? "Page" : "File"} ${i + 1}`}
+                  aria-current={i === selected}
+                  className={`pressable relative block h-[4.5rem] w-14 overflow-hidden rounded-xl border-2 bg-surface-2 ${i === selected ? "border-accent" : "border-transparent"}`}
+                >
+                  {p.url ? (
+                    <img src={p.url} alt="" className={`size-full object-cover ${uploading ? "opacity-60" : ""}`} />
+                  ) : (
+                    <FileText size={20} className="mx-auto text-ink-2" aria-hidden />
+                  )}
+                  <span className="tnum absolute bottom-1 left-1 rounded-md bg-black/55 px-1 text-[11px] font-medium text-white">{i + 1}</span>
+                </button>
+              </li>
+            ))}
+            {!uploading && (
+              <li className="shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    // A retake the camera was closed on mustn't turn this into a replace.
+                    replacing.current = null;
+                    (camera ? sheetCamera : sheetFiles).current?.click();
+                  }}
+                  className="pressable flex h-[4.5rem] w-14 flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-dashed border-line text-ink-2 hover:border-accent hover:text-accent"
+                >
+                  <Plus size={20} aria-hidden />
+                  <span className="text-[11px] font-medium">{camera ? "Page" : "File"}</span>
+                  <span className="sr-only">Add {camera ? "a page" : "a file"}</span>
+                </button>
+              </li>
+            )}
+          </ul>
+
+          {count > 1 && (
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1 text-callout font-medium" role="radiogroup" aria-label="How to file these">
+              {(
+                [
+                  ["pages", `One receipt, ${count} pages`],
+                  ["separate", `${count} separate receipts`],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === value}
+                  disabled={uploading || (value === "pages" && picked.some((p) => isPdf(p.file)))}
+                  onClick={() => setMode(value)}
+                  className={`min-h-10 rounded-lg px-2 transition-colors disabled:opacity-40 ${mode === value ? "bg-surface text-ink shadow-[var(--shadow-card)]" : "text-ink-2"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
             {people.length > 1 && (
-              <div>
-                <span className="label">Whose purchase?</span>
+              <div className="px-4 py-3">
+                <span className="mb-2 block text-footnote font-semibold text-ink-2">Whose purchase?</span>
                 <div className="flex flex-wrap gap-2">
                   {people.map((p) => (
                     <button
@@ -312,7 +477,8 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: 
                       type="button"
                       onClick={() => setOwnerId(p.id)}
                       aria-pressed={ownerId === p.id}
-                      className={`flex min-h-10 items-center gap-2 rounded-full border py-1 pr-3.5 pl-1 text-sm transition ${ownerId === p.id ? "border-accent bg-accent-soft text-ink" : "border-line text-ink-2"}`}
+                      disabled={uploading}
+                      className={`pressable flex min-h-10 items-center gap-2 rounded-full border py-1 pr-3.5 pl-1 text-callout ${ownerId === p.id ? "border-accent bg-accent-soft text-ink" : "border-line bg-surface text-ink-2"}`}
                     >
                       <Avatar name={p.name} color={p.color} size={28} />
                       {p.id === currentUserId ? "Me" : p.name.split(" ")[0]}
@@ -321,123 +487,71 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: 
                 </div>
               </div>
             )}
-            <label className="flex items-start gap-3">
-              <input
-                type="checkbox"
-                className="mt-1 size-5 accent-[var(--accent)]"
-                checked={visibility === "private"}
-                onChange={(e) => setVisibility(e.target.checked ? "private" : "household")}
-              />
-              <span>
-                <span className="block text-[15px] font-medium">Keep private</span>
-                <span className="block text-sm text-ink-2">Only the owner sees it, and it stays out of household totals for others.</span>
-              </span>
-            </label>
-            <div>
-              <label className="label" htmlFor="note">
-                Note <span className="font-normal text-ink-3">(optional, helps Claude)</span>
+            <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
+              <label htmlFor="scan-private" className="min-w-0">
+                <span className="block text-body">Private</span>
+                <span className="block text-footnote text-ink-2">Only the owner sees it</span>
               </label>
-              <input id="note" className="input" maxLength={500} placeholder="e.g. Birthday gift for Mom" value={note} onChange={(e) => setNote(e.target.value)} />
+              <Switch id="scan-private" checked={visibility === "private"} disabled={uploading} onChange={(on) => setVisibility(on ? "private" : "household")} />
+            </div>
+            <div className="px-4 py-3">
+              <label className="mb-1.5 block text-footnote font-semibold text-ink-2" htmlFor="note">
+                Note for Claude <span className="font-normal">(optional)</span>
+              </label>
+              <input id="note" className="input bg-surface" maxLength={500} placeholder="e.g. Birthday gift for Mom" value={note} disabled={uploading} onChange={(e) => setNote(e.target.value)} />
             </div>
           </div>
 
           {error && (
-            <p className="flex gap-2 rounded-xl bg-bad-soft px-4 py-3 text-sm text-bad" role="alert">
-              <TriangleAlert size={18} className="shrink-0" /> {error}
+            <p className="flex gap-2 rounded-xl bg-bad-soft px-4 py-3 text-callout text-bad" role="alert">
+              <TriangleAlert size={18} className="shrink-0" aria-hidden /> {error}
             </p>
           )}
-
-          <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-10 lg:bottom-4">
-            <button type="button" className="btn-primary h-13 w-full text-base shadow-lg" disabled={uploading} onClick={upload}>
-              {uploading ? (
-                <>
-                  <Loader2 size={18} className="animate-spin" /> Uploading… {progress}%
-                </>
-              ) : (
-                <>Save {receiptsCount === 1 ? "receipt" : plural(receiptsCount, "receipt")}</>
-              )}
-            </button>
-            {uploading && (
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${progress}%` }} />
-              </div>
-            )}
-          </div>
-        </>
-      )}
+        </div>
+      </Sheet>
     </div>
   );
 }
 
-function SavedOffline({ count, pages, onAgain }: { count: number; pages: boolean; onAgain: () => void }) {
-  const receipts = pages ? 1 : count;
+function RecentRow({ r }: { r: Recent }) {
+  const row = "flex min-h-14 items-center gap-3 px-4 py-2.5";
+  if (r.kind === "queued") {
+    return (
+      <div className={row}>
+        <CloudOff size={20} className="shrink-0 text-warn" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block text-body">Saved on this phone</span>
+          <span className="block text-footnote text-ink-2">{r.receipts === 1 ? "Uploads" : `${plural(r.receipts, "receipt")} upload`} when you&apos;re back online</span>
+        </span>
+      </div>
+    );
+  }
+  if (r.kind === "failed") {
+    return (
+      <div className={`${row} text-bad`}>
+        <TriangleAlert size={20} className="shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1 text-body">{r.error}</span>
+      </div>
+    );
+  }
+  const s = r.kind === "saved" ? r.status : null;
+  const reading = r.kind === "saved" && (!s || s.status === "processing");
+  const [icon, title, detail] =
+    r.kind === "duplicate"
+      ? [<Copy key="i" size={20} className="shrink-0 text-warn" aria-hidden />, "Already saved earlier", "Opens the one you have"]
+      : reading
+        ? [<Loader2 key="i" size={20} className="shrink-0 animate-spin text-accent" aria-hidden />, "Reading receipt…", "Claude usually takes under a minute"]
+        : s?.status === "filed"
+          ? [<CheckCircle2 key="i" size={20} className="shrink-0 text-good" aria-hidden />, s.merchantName ?? "Receipt", `Filed · ${money(s.totalCents)}`]
+          : [<TriangleAlert key="i" size={20} className="shrink-0 text-warn" aria-hidden />, s?.merchantName ?? "Receipt", s?.status === "failed" ? "Couldn't be read" : "Needs a quick check"];
   return (
-    <div className="mx-auto max-w-xl space-y-4">
-      <div className="card flex flex-col items-center gap-3 px-6 py-8 text-center">
-        <div className="flex size-14 items-center justify-center rounded-full bg-warn-soft text-warn">
-          <CloudOff size={26} />
-        </div>
-        <h2 className="text-lg font-semibold">Saved on this phone</h2>
-        <p className="text-sm text-ink-2">
-          No connection right now. {receipts === 1 ? "It uploads" : `${plural(receipts, "receipt")} upload`} automatically the next time the app is open and online.
-        </p>
-      </div>
-      <button type="button" className="btn-primary w-full" onClick={onAgain}>
-        <Camera size={18} /> Scan another
-      </button>
-    </div>
-  );
-}
-
-function Done({ results, onAgain }: { results: Result[]; onAgain: () => void }) {
-  const saved = results.filter((r) => r.id && !r.duplicate);
-  const dupes = results.filter((r) => r.duplicate);
-  const failed = results.filter((r) => r.error);
-  return (
-    <div className="mx-auto max-w-xl space-y-4">
-      <div className="card flex flex-col items-center gap-3 px-6 py-8 text-center">
-        <div className="flex size-14 items-center justify-center rounded-full bg-good-soft text-good">
-          <Check size={28} />
-        </div>
-        <h2 className="text-lg font-semibold">{saved.length ? `${saved.length === 1 ? "Receipt" : plural(saved.length, "receipt")} saved` : "Nothing new saved"}</h2>
-        {saved.length > 0 && <p className="text-sm text-ink-2">Claude is reading {saved.length === 1 ? "it" : "them"} now. It usually takes under a minute.</p>}
-      </div>
-
-      <ul className="card divide-y divide-line">
-        {saved.map((r) => (
-          <li key={r.id}>
-            <Link href={`/receipts/${r.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
-              <Loader2 size={18} className="animate-spin text-accent" />
-              <span className="flex-1 text-[15px]">Reading receipt…</span>
-              <span className="text-sm font-medium text-accent">View</span>
-            </Link>
-          </li>
-        ))}
-        {dupes.map((r) => (
-          <li key={`d-${r.id}`}>
-            <Link href={`/receipts/${r.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
-              <Copy size={18} className="text-warn" />
-              <span className="flex-1 text-[15px]">Already saved earlier</span>
-              <span className="text-sm font-medium text-accent">View</span>
-            </Link>
-          </li>
-        ))}
-        {failed.map((r, i) => (
-          <li key={`f-${i}`} className="flex items-center gap-3 px-4 py-3 text-bad">
-            <TriangleAlert size={18} />
-            <span className="flex-1 text-[15px]">{r.error}</span>
-          </li>
-        ))}
-      </ul>
-
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" className="btn-primary" onClick={onAgain}>
-          <Camera size={18} /> Scan another
-        </button>
-        <Link href="/receipts" className="btn-secondary">
-          All receipts
-        </Link>
-      </div>
-    </div>
+    <Link href={`/receipts/${r.id}`} data-nav="forward" className={`${row} hover:bg-surface-2`}>
+      {icon}
+      <span className="min-w-0 flex-1" aria-live="polite">
+        <span className="block truncate text-body">{title}</span>
+        <span className="block text-footnote text-ink-2">{detail}</span>
+      </span>
+      <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
+    </Link>
   );
 }

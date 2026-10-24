@@ -1,6 +1,6 @@
 "use server";
 
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -8,7 +8,7 @@ import { db, schema } from "@/lib/db";
 import { parseMoney } from "@/lib/format";
 import { enqueue } from "@/lib/jobs";
 import { merchantKey, tidyMerchantName } from "@/lib/merchants";
-import { canEdit } from "@/lib/receipts/access";
+import { canEdit, visibleTo } from "@/lib/receipts/access";
 import { buildSearchText, upsertMerchant } from "@/lib/receipts/extract";
 import { assertUser, AuthError } from "@/lib/session";
 import { TAX_TYPES } from "@/lib/taxes";
@@ -300,4 +300,23 @@ export async function setReceiptVisibility(id: string, visibility: "household" |
   } catch (err) {
     return fail(err);
   }
+}
+
+export interface ReceiptStatus {
+  id: string;
+  status: string;
+  merchantName: string | null;
+  totalCents: number | null;
+}
+
+/** Where receipts just added stand (the "Just added" list while Claude reads them). */
+export async function receiptStatuses(ids: string[]): Promise<ReceiptStatus[]> {
+  const user = await assertUser("viewer");
+  const list = z.array(uuid).max(50).parse(ids);
+  if (list.length === 0) return [];
+  const r = schema.receipts;
+  return db
+    .select({ id: r.id, status: r.status, merchantName: r.merchantName, totalCents: r.totalCents })
+    .from(r)
+    .where(and(inArray(r.id, list), visibleTo(user.id)));
 }

@@ -33,6 +33,7 @@ export function Sheet({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const descId = useId();
   const wide = useMediaQuery("(min-width: 640px)");
@@ -58,7 +59,12 @@ export function Sheet({
     const p = panel.current;
     if (!d || !p) return;
     if (open) {
-      if (!d.open) d.showModal();
+      if (!d.open) {
+        d.showModal();
+        // Start on the title rather than Close, the first control: screen
+        // readers announce the sheet, and no ring lands on a button nobody chose.
+        heading.current?.focus({ preventScroll: true });
+      }
       height.current = p.offsetHeight || 800;
       if (slides) {
         if (y.get() === 0 && fade.get() === 0) y.set(height.current);
@@ -172,7 +178,7 @@ export function Sheet({
             <div aria-hidden className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-line sm:hidden" />
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1 pt-1.5">
-                <h2 id={titleId} className="text-headline">
+                <h2 ref={heading} id={titleId} tabIndex={-1} className="text-headline outline-none">
                   {title}
                 </h2>
                 {description && (
