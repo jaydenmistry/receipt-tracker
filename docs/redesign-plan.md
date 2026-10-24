@@ -185,6 +185,29 @@ From UI/UX Pro Max's pre-delivery checklist, adapted for a web app:
 - **Changed from the plan:** `Pressable` became a CSS utility (it needs no JavaScript to answer on press). Motion and the `Sheet` primitive move to round 2,
   where the first sheets are built, so nothing ships unused.
 
+### Round 2: receipt detail and list (done)
+
+- **Motion** (`motion` 15) loads after first paint through `LazyMotion`, with Reduce Motion honoured app-wide. Nothing uses `AnimatePresence`'s `popLayout`, which
+  would inject a `<style>` the nonce CSP blocks.
+- **Sheet:** a `<dialog>` (focus trap, Escape, focus return, inert page) that is a bottom sheet on phones and a centred dialog from 640px. It follows the finger from its
+  grabber, rubber-bands upward, and settles or closes from the projected end of the throw, carrying the finger's speed. Only a tap that starts on the scrim closes it,
+  so lifting the finger after a long press doesn't. The page behind can't scroll.
+- **List:** Filter sheet with removable chips; sticky month headers under the compact title; category icon tiles when there's no photo; avatars hidden when the list is
+  already one person's; "N to check" row at the top, and the count badge on the Receipts tab.
+- **Swipe actions:** left to delete, right to make private (or share again). Touch only, with 10px of slop before a direction is picked. A short swipe opens the row,
+  a long or fast one acts. Long-press gives the same actions in a sheet. Mouse and keyboard get buttons on hover and focus.
+- **Undo instead of confirm** for every delete, including the receipt's own page (which goes back to the list in the same round trip, so it never renders a deleted
+  receipt). The server takes an undo within 10 minutes. Toasts sit above the tab bar, hold while touched or focused, and time out after 4 s (7 s with an action).
+- **Receipt page:** read mode as grouped lists; Edit turns the same rows into fields, Done saves, Cancel asks before discarding. Line items edit in a sheet. Needs-check
+  receipts open in edit mode with the doubtful fields tinted and flagged by an icon and "(check this)" for screen readers, and "Looks right, file it" below.
+  "Read again with Claude" asks first, since it replaces edits.
+- **Photo viewer:** grows out of the photo on the page and shrinks back into it. Pinch about the fingers' midpoint, double-tap to zoom at that spot, pan with
+  momentum inside the edges, swipe down to close, swipe sideways between pages, tap to hide the controls. Wheel, drag and keys (arrows, +, −, 0, Esc) on desktop.
+- **Thumbnail morph:** the list thumbnail and the receipt photo share a view-transition name, so opening a receipt grows one into the other above the sliding pages.
+- **Privacy rule:** only the person a receipt belongs to (or who added it) can make it private, in the swipe action and in the editor, checked on the server.
+- **Changed from the plan:** switching between read and edit swaps instantly instead of with a spring (left for the polish round). Swipe-right is offered only on
+  receipts the person may make private. Motion's drag is not used: sheets and rows track Pointer Events directly, which also keeps the smaller feature bundle.
+
 ## Notes on the skills
 
 - Both skills were downloaded and read in full, and their scripts checked (no network calls; files are written only when asked), then installed in `~/.claude/skills`.
