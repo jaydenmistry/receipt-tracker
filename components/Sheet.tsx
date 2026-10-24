@@ -87,6 +87,8 @@ export function Sheet({
     const d = dialog.current;
     if (!d) return;
     const cancel = (e: Event) => {
+      // A file picker inside that was dismissed fires a bubbling "cancel" too: not ours.
+      if (e.target !== d) return;
       e.preventDefault();
       latest.current.onClose();
     };
