@@ -15,6 +15,24 @@ export const REVIEW_REASON_LABELS: Record<string, string> = {
   foreign_currency: "Not in US dollars",
 };
 
+/** Fields a reason casts doubt on, so the editor and the review stack can point at them. */
+export type ReviewField = "merchantName" | "purchaseDate" | "subtotal" | "tax" | "total" | "items" | "categoryId";
+
+const REASON_FIELDS: Record<string, ReviewField[]> = {
+  missing_total: ["total"],
+  missing_date: ["purchaseDate"],
+  future_date: ["purchaseDate"],
+  old_date: ["purchaseDate"],
+  totals_mismatch: ["subtotal", "tax", "total"],
+  items_mismatch: ["items"],
+  unknown_category: ["categoryId"],
+  ocr_only: ["merchantName", "purchaseDate", "subtotal", "tax", "total"],
+};
+
+export function doubtedFields(reasons: readonly string[]): ReadonlySet<string> {
+  return new Set(reasons.flatMap((r) => REASON_FIELDS[r] ?? []));
+}
+
 export function reasonLabel(r: string): string {
   return REVIEW_REASON_LABELS[r] ?? r.replace(/_/g, " ");
 }

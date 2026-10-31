@@ -11,6 +11,7 @@ import { PageBody } from "@/components/PageHeader";
 import { Sheet } from "@/components/Sheet";
 import type { ViewerPage } from "@/components/PhotoViewer";
 import { formatDate, money, parseMoney } from "@/lib/format";
+import { doubtedFields } from "@/lib/review";
 import { TAX_TYPES } from "@/lib/taxes";
 import { rereadReceipt, saveReceipt, type SaveReceiptInput } from "../actions";
 import { deleteFromPage } from "./delete-from-page";
@@ -28,18 +29,6 @@ const PAYMENT: Record<string, string> = {
   gift_card: "Gift card",
   check: "Check",
   other: "Other",
-};
-
-/** Which fields each review reason casts doubt on, so editing can point at them. */
-const DOUBTS: Record<string, Field[]> = {
-  missing_total: ["total"],
-  missing_date: ["purchaseDate"],
-  future_date: ["purchaseDate"],
-  old_date: ["purchaseDate"],
-  totals_mismatch: ["subtotal", "tax", "total"],
-  items_mismatch: ["items"],
-  unknown_category: ["categoryId"],
-  ocr_only: ["merchantName", "purchaseDate", "subtotal", "tax", "total"],
 };
 
 const cents = (v: string) => (v === "" ? null : parseMoney(v));
@@ -86,7 +75,7 @@ export function ReceiptView({
   const [confirm, setConfirm] = useState<"discard" | "reread" | null>(null);
 
   const dirty = JSON.stringify(v) !== baseline;
-  const doubted = new Set(reviewReasons.flatMap((r) => DOUBTS[r] ?? []));
+  const doubted = doubtedFields(reviewReasons);
   const flag = (f: Field) => needsReview && doubted.has(f);
   const set = <K extends keyof SaveReceiptInput>(k: K, val: SaveReceiptInput[K]) => setV((s) => ({ ...s, [k]: val }));
 
