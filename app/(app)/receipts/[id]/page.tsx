@@ -20,6 +20,7 @@ const EVENT_TEXT: Record<string, string> = {
   ocr_fallback: "Read with local OCR",
   edited: "Edited",
   reviewed: "Checked and filed",
+  unreviewed: "Put back to check",
   reread: "Sent back to Claude",
   not_duplicate: "Marked as not a duplicate",
   deleted: "Deleted",

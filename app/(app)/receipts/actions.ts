@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -205,7 +205,8 @@ export async function approveReceipt(id: string): Promise<ActionResult> {
       .update(schema.receipts)
       .set({ status: "filed", reviewReasons: [], reviewedById: user.id, reviewedAt: new Date(), updatedAt: new Date() })
       .where(eq(schema.receipts.id, id));
-    await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "reviewed", data: { quick: true } });
+    // What it was, so "Undo" can put it back exactly.
+    await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "reviewed", data: { quick: true, from: receipt.status, reasons: receipt.reviewReasons } });
     const month = receipt.purchaseDate.slice(0, 7);
     await enqueue("budget-check", { month }, { dedupeKey: `budget-check:${month}`, runAt: new Date(Date.now() + 60_000) });
     refresh();
@@ -295,6 +296,34 @@ export async function setReceiptVisibility(id: string, visibility: "household" |
       await db.update(schema.receipts).set({ visibility: next, updatedAt: new Date() }).where(eq(schema.receipts.id, id));
       await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "edited", data: { changed: ["visibility"] } });
     }
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Undo a "Looks right": back to checking, with the reasons it had. */
+export async function unapproveReceipt(id: string): Promise<ActionResult> {
+  try {
+    const { user, receipt } = await editable(id);
+    if (receipt.status !== "filed" || receipt.reviewedById !== user.id || !receipt.reviewedAt || Date.now() - receipt.reviewedAt.getTime() > UNDO_WINDOW_MS) {
+      return { ok: false, error: "It's too late to undo that. Open the receipt to change it." };
+    }
+    const e = schema.receiptEvents;
+    const [last] = await db
+      .select({ data: e.data })
+      .from(e)
+      .where(and(eq(e.receiptId, id), eq(e.type, "reviewed")))
+      .orderBy(desc(e.createdAt))
+      .limit(1);
+    const was = (last?.data ?? {}) as { from?: unknown; reasons?: unknown };
+    const reasons = Array.isArray(was.reasons) ? was.reasons.filter((r): r is string => typeof r === "string") : [];
+    await db
+      .update(schema.receipts)
+      .set({ status: was.from === "failed" ? "failed" : "needs_review", reviewReasons: reasons, reviewedAt: null, reviewedById: null, updatedAt: new Date() })
+      .where(eq(schema.receipts.id, id));
+    await db.insert(e).values({ receiptId: id, userId: user.id, type: "unreviewed" });
     refresh();
     return { ok: true };
   } catch (err) {
