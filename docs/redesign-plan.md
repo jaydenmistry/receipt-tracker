@@ -208,6 +208,22 @@ From UI/UX Pro Max's pre-delivery checklist, adapted for a web app:
 - **Changed from the plan:** switching between read and edit swaps instantly instead of with a spring (left for the polish round). Swipe-right is offered only on
   receipts the person may make private. Motion's drag is not used: sheets and rows track Pointer Events directly, which also keeps the smaller feature bundle.
 
+### Round 3: capture and review (done)
+
+- **Capture sheet:** the phone's camera (or the file picker) hands each photo to a sheet with the photo large, a page tray under it (tap a page to see it),
+  Retake and Remove on the photo, "+ Page" for the next part of a long receipt, then whose it is, Private and a note for Claude. Save uploads with a progress bar
+  in the sheet's footer. Closing the sheet keeps the photos ("Not saved yet", with Continue or Discard).
+- **Just added:** each save lands in a list under the capture card that follows Claude live: "Reading receipt…", then the store and total once filed, or
+  "Needs a quick check". Duplicates say so and open the copy already saved; offline saves say they're on the phone.
+- **Review stack:** one receipt at a time, the photo (tap for the full-screen viewer), the reasons in words, and the rows Claude doubted marked by icon and text.
+  "Looks right" files it with Undo; "Edit" opens it in edit mode; "Later" moves it to the back. Receipts missing a total or date can't be filed from here: their only
+  button says what to add. Ones Claude couldn't read offer "Read again" or "Fill it in". On touch, a throw right files and left defers; a short drag springs back.
+  On desktop the photo and the fields sit side by side.
+- **Sheets** put focus on their title when they open instead of on Close, so screen readers announce them and no focus ring appears on a button nobody chose.
+- **Changed from the plan:** "Skip" is called "Later", since nothing is skipped. Throws use a snappier momentum rate than scrolling (0.99 instead of 0.998), so
+  filing takes a deliberate flick: a slow 60px drag used to file a receipt in testing. The gesture maths now lives in one module (`lib/client/gesture.ts`); the
+  sheet, swipe rows and photo viewer still carry their own copies until the polish round.
+
 ## Notes on the skills
 
 - Both skills were downloaded and read in full, and their scripts checked (no network calls; files are written only when asked), then installed in `~/.claude/skills`.
