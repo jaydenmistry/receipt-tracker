@@ -9,7 +9,7 @@ import { todayIso } from "@/lib/receipts/extract";
 import { requireUser } from "@/lib/session";
 import { loadAllocations, loadCategoryTree, monthEnd, shiftMonth, spentInCategory, sumBy } from "@/lib/spending";
 import { monthlyCost, type Cadence } from "@/lib/spending/recurring";
-import { BudgetAmount, DismissSeries } from "./BudgetControls";
+import { AddBudget, BudgetEdit, DismissSeries } from "./BudgetControls";
 
 export const metadata = { title: "Budgets" };
 
@@ -47,6 +47,7 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
     .map(([id, cents]) => ({ id, cents, cat: id ? tree.byId.get(id) : null }))
     .sort((a, b) => b.cents - a.cents);
   const budgetTotal = catBudgets.reduce((s, x) => s + x.budget.amountCents, 0);
+  const monthLabel = formatMonth(month);
   const topLevel = tree.cats.filter((c) => !c.parentId && !c.archived && !budgetedIds.has(c.id)).sort((a, b) => a.sortOrder - b.sortOrder);
 
   const active = series.filter((s) => !s.dismissed);
@@ -74,7 +75,7 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
             <section className="card p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-semibold">Overall</h2>
-                {editable && <BudgetAmount categoryId={null} cents={overall?.amountCents ?? null} label="overall" />}
+                {editable && <BudgetEdit categoryId={null} cents={overall?.amountCents ?? null} label="overall" spent={total} monthLabel={monthLabel} />}
               </div>
               {overall ? (
                 <MeterList rows={[{ key: "all", name: "Everything", icon: "receipt-text", color: "var(--color-accent)", cents: total, budgetCents: overall.amountCents }]} emptyText="" />
@@ -100,11 +101,16 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
                   cents: spent,
                   budgetCents: budget.amountCents,
                   href: `/receipts?category=${cat!.id}&from=${month}-01&to=${monthEnd(month)}`,
-                  aside: editable ? <BudgetAmount compact categoryId={cat!.id} cents={budget.amountCents} label={cat!.name} /> : undefined,
+                  aside: editable ? <BudgetEdit compact categoryId={cat!.id} cents={budget.amountCents} label={cat!.name} spent={spent} monthLabel={monthLabel} /> : undefined,
                 }))}
                 emptyText=""
               />
-              {editable && topLevel.length > 0 && <AddBudget categories={topLevel.map((c) => ({ id: c.id, name: c.name }))} />}
+              {editable && topLevel.length > 0 && (
+                <AddBudget
+                  monthLabel={monthLabel}
+                  categories={topLevel.map((c) => ({ categoryId: c.id, label: c.name, cents: null, spent: spentInCategory(allocs, c.id, tree.top), icon: c.icon, color: c.color }))}
+                />
+              )}
             </section>
           </div>
 
@@ -118,7 +124,7 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
                     <li key={u.id ?? "none"} className="flex flex-wrap items-center gap-2 py-2">
                       <span className="min-w-0 flex-1 truncate text-[15px]">{u.cat?.name ?? "Uncategorized"}</span>
                       <span className="tnum font-medium">{money(u.cents, { whole: true })}</span>
-                      {editable && u.id && <BudgetAmount categoryId={u.id} cents={null} label={u.cat?.name ?? ""} />}
+                      {editable && u.id && <BudgetEdit categoryId={u.id} cents={null} label={u.cat?.name ?? ""} spent={u.cents} monthLabel={monthLabel} />}
                     </li>
                   ))}
                 </ul>
@@ -176,21 +182,5 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
         </div>
       </PageBody>
     </>
-  );
-}
-
-function AddBudget({ categories }: { categories: { id: string; name: string }[] }) {
-  return (
-    <details className="mt-4 border-t border-line pt-3">
-      <summary className="cursor-pointer text-sm font-medium text-accent">Add a category budget</summary>
-      <ul className="mt-2 divide-y divide-line">
-        {categories.map((c) => (
-          <li key={c.id} className="flex flex-wrap items-center gap-2 py-1.5">
-            <span className="min-w-0 flex-1 text-sm">{c.name}</span>
-            <BudgetAmount categoryId={c.id} cents={null} label={c.name} />
-          </li>
-        ))}
-      </ul>
-    </details>
   );
 }
