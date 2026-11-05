@@ -224,6 +224,23 @@ From UI/UX Pro Max's pre-delivery checklist, adapted for a web app:
   filing takes a deliberate flick: a slow 60px drag used to file a receipt in testing. The gesture maths now lives in one module (`lib/client/gesture.ts`); the
   sheet, swipe rows and photo viewer still carry their own copies until the polish round.
 
+### Round 4: Home, budgets, insights (done)
+
+- **Home** has its title, the person switch under it, then the hero card: `‹ December 2026 ›`, the month's total, the change from last month, and the overall
+  budget as a ring with the percentage inside and "$2,482 left of $3,500" in words. Swiping the card pages between months (the figures follow the finger out
+  and the next month slides in from that side); the buttons do the same, and the neighbouring months are prefetched. There is nothing after the current month,
+  so that way rubber-bands.
+- **Coming up** sits right under the hero, above the chart.
+- **Chart:** a tap pins a column's tooltip on touch (tap again or anywhere else to let go); hover and keyboard focus show it on desktop. The Table toggle is a
+  44px target, and a sentence gives screen readers the highest, the lowest and the current month.
+- **Budget sheet:** every Edit / Set budget opens a sheet with a large dollar field, four quick amounts rounded near what's being spent, the month's spending
+  for reference, Save, and Remove (with Undo). "Add a category budget" is a full-width button that opens a list of categories with this month's spending,
+  then the same amount entry, with a way back.
+- **Insights:** the report is a reading surface (17px type in full ink, at most 65 characters a line, roomier padding). On desktop the figures sit in a column
+  beside it. Tapping a category opens that month's receipts in it.
+- **Changed from the plan:** "tap-to-inspect" for Insights' categories became a link to their receipts, which answers "what was that?" better than a tooltip.
+  The Budgets page keeps its plain month switcher; only Home pages by swipe.
+
 ## Notes on the skills
 
 - Both skills were downloaded and read in full, and their scripts checked (no network calls; files are written only when asked), then installed in `~/.claude/skills`.
