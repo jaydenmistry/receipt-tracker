@@ -154,7 +154,7 @@ export function Aliases({ userId, aliases }: { userId: string; aliases: string[]
             });
           }}
         >
-          <input type="email" className="input min-h-9 max-w-64 py-1 text-sm" placeholder="other@address.com" aria-label="Other email address" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+          <input type="email" className="input max-w-64 text-callout" placeholder="other@address.com" aria-label="Other email address" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
           <button type="submit" className="btn-secondary min-h-9 px-3 text-sm" disabled={pending}>
             Add
           </button>

@@ -47,7 +47,7 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
               key={y}
               href={y === current ? "/taxes" : `/taxes?year=${y}`}
               aria-current={y === year}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${y === year ? "bg-accent text-accent-ink" : "bg-surface-2 text-ink-2"}`}
+              className={`pressable flex min-h-11 items-center rounded-lg px-3.5 text-callout font-medium ${y === year ? "bg-accent text-accent-ink" : "bg-surface-2 text-ink-2"}`}
             >
               {y}
             </Link>

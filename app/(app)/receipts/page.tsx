@@ -93,7 +93,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
               ))}
               {chips.length > 1 && (
                 <li>
-                  <Link href={filters.q ? `/receipts?q=${encodeURIComponent(filters.q)}` : "/receipts"} scroll={false} className="inline-flex min-h-9 items-center px-2 text-callout text-ink-2">
+                  <Link href={filters.q ? `/receipts?q=${encodeURIComponent(filters.q)}` : "/receipts"} scroll={false} className="hit inline-flex min-h-9 items-center px-2 text-callout text-ink-2">
                     Clear all
                   </Link>
                 </li>

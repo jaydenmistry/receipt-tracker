@@ -79,7 +79,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         {people.length > 1 && (
           <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
             <div className="inline-flex gap-1 rounded-xl bg-surface-2 p-1" role="group" aria-label="Whose spending">
-              <Link href={href({ person: null })} aria-current={!ownerId} className={`flex min-h-9 items-center rounded-lg px-3 text-callout font-medium ${!ownerId ? "bg-surface shadow-[var(--shadow-card)]" : "text-ink-2"}`}>
+              <Link href={href({ person: null })} aria-current={!ownerId} className={`hit flex min-h-9 items-center rounded-lg px-3 text-callout font-medium ${!ownerId ? "bg-surface shadow-[var(--shadow-card)]" : "text-ink-2"}`}>
                 Everyone
               </Link>
               {people.map((p) => (
@@ -87,7 +87,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                   key={p.id}
                   href={href({ person: p.id })}
                   aria-current={ownerId === p.id}
-                  className={`flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-callout font-medium whitespace-nowrap ${ownerId === p.id ? "bg-surface shadow-[var(--shadow-card)]" : "text-ink-2"}`}
+                  className={`hit flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-callout font-medium whitespace-nowrap ${ownerId === p.id ? "bg-surface shadow-[var(--shadow-card)]" : "text-ink-2"}`}
                 >
                   <Avatar name={p.name} color={p.color} size={20} />
                   {p.id === user.id ? "Me" : p.name.split(" ")[0]}
@@ -189,7 +189,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 </ul>
               )}
               {subs.count > 0 && (
-                <Link href="/budgets#recurring" className="mt-2 flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2 text-sm">
+                <Link href="/budgets#recurring" className="mt-2 flex min-h-11 items-center justify-between rounded-xl bg-surface-2 px-3 text-callout">
                   <span className="text-ink-2">{plural(subs.count, "subscription")}</span>
                   <span className="tnum font-medium">{money(subs.cents)}/mo</span>
                 </Link>
@@ -201,7 +201,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <section className="card p-4">
               <div className="mb-3 flex items-baseline justify-between">
                 <h2 className="font-semibold">Where it went</h2>
-                <Link href="/budgets" className="text-sm font-medium text-accent">
+                <Link href="/budgets" className="hit text-callout font-medium text-accent">
                   Budgets
                 </Link>
               </div>
@@ -252,7 +252,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <section>
               <div className="mb-2 flex items-baseline justify-between px-1">
                 <h2 className="font-semibold">Recent</h2>
-                <Link href="/receipts" className="text-sm font-medium text-accent">
+                <Link href="/receipts" className="hit text-callout font-medium text-accent">
                   All receipts
                 </Link>
               </div>

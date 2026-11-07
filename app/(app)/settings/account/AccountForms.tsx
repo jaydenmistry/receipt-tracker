@@ -51,7 +51,7 @@ export function ProfileForm({ name: initialName, color: initialColor, colors }: 
               aria-label={`Color ${c}`}
               aria-pressed={c === color}
               onClick={() => setColor(c)}
-              className="flex size-10 items-center justify-center rounded-full ring-offset-2 ring-offset-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-pressed:ring-2 aria-pressed:ring-ink"
+              className="flex size-11 items-center justify-center rounded-full ring-offset-2 ring-offset-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-pressed:ring-2 aria-pressed:ring-ink"
               style={{ background: c }}
             >
               {c === color && <Check size={18} className="text-white" />}

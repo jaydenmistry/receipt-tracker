@@ -210,7 +210,7 @@ export function DismissSeries({ id, dismissed }: { id: string; dismissed: boolea
   return (
     <button
       type="button"
-      className="pressable -my-2 flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-footnote text-ink-2"
+      className="pressable -my-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-footnote text-ink-2"
       disabled={pending}
       title={dismissed ? "Show again" : "Not a recurring charge"}
       onClick={() => start(async () => void (await setSeriesDismissed(id, !dismissed)))}

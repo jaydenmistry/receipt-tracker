@@ -10,7 +10,7 @@ export function RuleCategorySelect({ id, categoryId, options, label }: { id: str
   return (
     <div>
       <select
-        className="input min-h-9 py-1 text-sm"
+        className="input text-callout"
         aria-label={label}
         defaultValue={categoryId}
         disabled={pending}
