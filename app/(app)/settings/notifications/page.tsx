@@ -1,4 +1,5 @@
 import { desc, eq } from "drizzle-orm";
+import { Group } from "@/components/Grouped";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { db, schema } from "@/lib/db";
 import { deviceName } from "@/lib/device";
@@ -39,34 +40,33 @@ export default async function NotificationsPage() {
   return (
     <>
       <PageHeader title="Notifications" back={{ href: "/settings", label: "Settings" }} />
-      <PageBody>
-        <div className="max-w-2xl space-y-4">
-          <section className="card p-4">
-            <h2 className="mb-3 font-semibold">This device</h2>
+      <PageBody className="max-w-2xl space-y-6">
+        <Group title="This device" id="g-device">
+          <div className="p-4">
             <ThisDevice publicKey={keys.publicKey} />
-          </section>
+          </div>
+        </Group>
 
-          <section className="card px-4 pt-3 pb-1">
-            <h2 className="font-semibold">What to send</h2>
+        <Group title="What to send" id="g-prefs">
+          <div className="px-4 py-1">
             <PrefSwitches rows={rows} />
-          </section>
+          </div>
+        </Group>
 
-          {devices.length > 0 && (
-            <section className="card px-4 pt-3 pb-1">
-              <h2 className="font-semibold">Your devices</h2>
-              <ul className="divide-y divide-line">
-                {devices.map((d) => (
-                  <DeviceRow
-                    key={d.id}
-                    id={d.id}
-                    label={deviceName(d.userAgent)}
-                    detail={[`Added ${day(d.createdAt)}`, d.lastSuccessAt && `last delivered ${day(d.lastSuccessAt)}`, d.failures > 0 && `${d.failures} failed`].filter(Boolean).join(" · ")}
-                  />
-                ))}
-              </ul>
-            </section>
-          )}
-        </div>
+        {devices.length > 0 && (
+          <Group title="Your devices" id="g-devices">
+            <ul className="divide-y divide-line px-4">
+              {devices.map((d) => (
+                <DeviceRow
+                  key={d.id}
+                  id={d.id}
+                  label={deviceName(d.userAgent)}
+                  detail={[`Added ${day(d.createdAt)}`, d.lastSuccessAt && `last delivered ${day(d.lastSuccessAt)}`, d.failures > 0 && `${d.failures} failed`].filter(Boolean).join(" · ")}
+                />
+              ))}
+            </ul>
+          </Group>
+        )}
       </PageBody>
     </>
   );

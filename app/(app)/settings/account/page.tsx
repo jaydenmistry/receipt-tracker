@@ -1,5 +1,6 @@
 import { and, desc, eq, gt } from "drizzle-orm";
 import { headers } from "next/headers";
+import { Group } from "@/components/Grouped";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { getAuth } from "@/lib/auth";
 import { db, schema } from "@/lib/db";
@@ -34,39 +35,41 @@ export default async function AccountPage() {
   return (
     <>
       <PageHeader title="Your account" subtitle={user.email} back={{ href: "/settings", label: "Settings" }} />
-      <PageBody>
-        <div className="max-w-2xl space-y-4">
-          <section className="card p-4">
-            <h2 className="mb-3 font-semibold">Profile</h2>
+      <PageBody className="max-w-2xl space-y-6">
+        <Group title="Profile" id="g-profile">
+          <div className="p-4">
             <ProfileForm name={user.name} color={user.color} colors={PERSON_COLORS} />
-          </section>
+          </div>
+        </Group>
 
-          <section className="card p-4">
-            <h2 className="mb-1 font-semibold">Appearance</h2>
-            <p className="mb-3 text-sm text-ink-2">System matches your phone or computer. Saved for you on every device.</p>
+        <Group title="Appearance" id="g-appearance" note="System matches your phone or computer. Saved for you on every device.">
+          <div className="p-4">
             <AppearancePicker value={user.appearance} />
-          </section>
+          </div>
+        </Group>
 
-          <section className="card p-4">
-            <h2 className="mb-1 font-semibold">Face ID &amp; passkeys</h2>
-            <p className="mb-3 text-sm text-ink-2">Sign in with your face or fingerprint instead of typing a password. Add one on each phone or computer you use.</p>
+        <Group title="Face ID & passkeys" id="g-passkeys" note="Sign in with your face or fingerprint instead of typing a password. Add one on each phone or computer you use.">
+          <div className="p-4">
             <Passkeys passkeys={passkeys.map((p) => ({ id: p.id, name: p.name ?? "Passkey", added: day(p.createdAt), synced: p.backedUp }))} />
-          </section>
+          </div>
+        </Group>
 
-          {env.google && (
-            <section className="card p-4">
-              <h2 className="mb-3 font-semibold">Google</h2>
+        {env.google && (
+          <Group title="Google" id="g-google">
+            <div className="p-4">
               <GoogleLink accountId={googleAccount} canUnlink={hasPassword || passkeys.length > 0} />
-            </section>
-          )}
+            </div>
+          </Group>
+        )}
 
-          <section className="card p-4">
-            <h2 className="mb-3 font-semibold">Password</h2>
+        <Group title="Password" id="g-password">
+          <div className="p-4">
             <PasswordForm hasPassword={hasPassword} />
-          </section>
+          </div>
+        </Group>
 
-          <section className="card p-4">
-            <h2 className="mb-1 font-semibold">Signed in on</h2>
+        <Group title="Signed in on" id="g-sessions">
+          <div className="px-4 py-2">
             <Sessions
               sessions={sessions.map((s) => ({
                 id: s.id,
@@ -75,8 +78,8 @@ export default async function AccountPage() {
                 current: s.id === current?.session.id,
               }))}
             />
-          </section>
-        </div>
+          </div>
+        </Group>
       </PageBody>
     </>
   );
