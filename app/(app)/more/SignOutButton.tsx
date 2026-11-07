@@ -11,7 +11,7 @@ export function SignOutButton() {
   return (
     <button
       type="button"
-      className="btn-secondary w-full text-bad"
+      className="flex min-h-12 w-full items-center justify-center gap-2 px-4 text-body text-bad hover:bg-surface-2 active:bg-surface-2 disabled:opacity-60"
       disabled={pending}
       onClick={async () => {
         setPending(true);
@@ -22,7 +22,7 @@ export function SignOutButton() {
         router.refresh();
       }}
     >
-      {pending ? <Loader2 size={18} className="animate-spin" /> : <LogOut size={18} />} Sign out
+      {pending ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <LogOut size={18} aria-hidden />} Sign out
     </button>
   );
 }
