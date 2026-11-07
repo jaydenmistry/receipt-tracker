@@ -1,4 +1,5 @@
-import { TriangleAlert } from "lucide-react";
+import { ChevronRight, type LucideIcon, TriangleAlert } from "lucide-react";
+import Link from "next/link";
 
 /** An inset grouped list (iOS Settings style): a small heading, rows in one card, an optional note under it. */
 export function Group({ title, note, children, id }: { title?: React.ReactNode; note?: React.ReactNode; children: React.ReactNode; id?: string }) {
@@ -78,5 +79,66 @@ export function Switch({ id, checked, onChange, disabled, label }: { id?: string
         className="absolute top-[2px] left-[2px] size-[27px] rounded-full bg-white shadow-[0_2px_6px_rgb(0_0_0/0.18)] transition-transform duration-200 ease-(--ease-out-quick) peer-checked:translate-x-5"
       />
     </span>
+  );
+}
+
+/** Icon tiles stay saturated in both themes, like iOS Settings; each keeps a white glyph above 4.5:1. */
+const TILE = {
+  blue: "bg-[#2563eb]",
+  indigo: "bg-[#4f46e5]",
+  teal: "bg-[#0f766e]",
+  green: "bg-[#15803d]",
+  orange: "bg-[#c2410c]",
+  purple: "bg-[#7e22ce]",
+  pink: "bg-[#be185d]",
+  gray: "bg-[#6b7280]",
+} as const;
+export type Tile = keyof typeof TILE;
+
+/** A row that opens another screen: icon tile, label (and a line of detail), a short value, a chevron. */
+export function NavRow({
+  href,
+  icon: Icon,
+  tile = "blue",
+  label,
+  detail,
+  value,
+  tone,
+  badge,
+}: {
+  href: string;
+  icon?: LucideIcon;
+  tile?: Tile;
+  label: string;
+  detail?: React.ReactNode;
+  value?: React.ReactNode;
+  tone?: "warn" | "bad" | null;
+  badge?: number;
+}) {
+  return (
+    <Link href={href} data-nav="forward" className="flex min-h-12 items-center gap-3 px-4 py-2 hover:bg-surface-2 active:bg-surface-2">
+      {Icon && (
+        <span className={`flex size-[30px] shrink-0 items-center justify-center rounded-lg text-white ${TILE[tile]}`}>
+          <Icon size={18} strokeWidth={2.25} aria-hidden />
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block text-body">{label}</span>
+        {detail && (
+          <span className={`flex items-center gap-1 truncate text-footnote ${tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : "text-ink-2"}`}>
+            {tone && <TriangleAlert size={13} className="shrink-0" aria-hidden />}
+            {detail}
+          </span>
+        )}
+      </span>
+      {value !== undefined && <span className="tnum shrink-0 text-body text-ink-2">{value}</span>}
+      {badge ? (
+        <span className="chip tnum shrink-0 bg-warn-soft text-warn">
+          {badge}
+          <span className="sr-only"> to check</span>
+        </span>
+      ) : null}
+      <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
+    </Link>
   );
 }
