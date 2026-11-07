@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { animate, m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
+import { animate, m, useMotionValue, useTransform } from "motion/react";
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 
 /**
@@ -37,7 +37,9 @@ export function Sheet({
   const titleId = useId();
   const descId = useId();
   const wide = useMediaQuery("(min-width: 640px)");
-  const reduce = useReducedMotion() ?? false;
+  // Not Motion's useReducedMotion: it reads the real value on the client's first
+  // render, so the panel's style would differ from the server's and fail hydration.
+  const reduce = useMediaQuery("(prefers-reduced-motion: reduce)");
 
   // Phone: y slides the sheet. Wide or reduced motion: a fade (and a small
   // scale on wide screens). The scrim follows whichever is in play.
