@@ -1,14 +1,11 @@
 "use client";
 
-import { Check, Copy, Loader2, Mail, Plus, Send, X } from "lucide-react";
+import { Check, ChevronRight, Copy, Loader2, Mail, Plus, Send, X } from "lucide-react";
 import { useState, useTransition } from "react";
+import { Avatar } from "@/components/Badges";
+import { Sheet } from "@/components/Sheet";
+import { toast } from "@/components/Toaster";
 import { addAlias, inviteSomeone, removeAlias, revokeInvite, setDisabled, setRole } from "./actions";
-
-const ROLE_HELP: Record<string, string> = {
-  admin: "Admin: everything, plus people and settings",
-  member: "Member: add and edit receipts",
-  viewer: "Viewer: look, don't touch",
-};
 
 function useAction() {
   const [pending, start] = useTransition();
@@ -22,32 +19,108 @@ function useAction() {
   return { pending, error, run };
 }
 
-export function PersonControls({ id, role, disabled, isMe }: { id: string; role: string; disabled: boolean; isMe: boolean }) {
+const ROLES = [
+  ["admin", "Admin", "Everything, plus people and settings"],
+  ["member", "Member", "Adds and edits receipts"],
+  ["viewer", "Viewer", "Looks, doesn't touch"],
+] as const;
+
+interface Person {
+  id: string;
+  name: string;
+  email: string;
+  color: string;
+  role: string;
+  disabled: boolean;
+  isMe: boolean;
+  joined: string;
+  aliases: string[] | null;
+}
+
+/** A person in the list; tapping opens their details, with disabling kept apart at the bottom, in red. */
+export function PersonRow({ person: p }: { person: Person }) {
+  const [open, setOpen] = useState(false);
   const { pending, error, run } = useAction();
+  const first = p.name.split(" ")[0];
+  const role = ROLES.find(([v]) => v === p.role)?.[1] ?? p.role;
   return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <select
-          className="input min-h-9 w-auto py-1 text-sm"
-          aria-label="Role"
-          value={role}
-          disabled={pending || disabled}
-          onChange={(e) => run(() => setRole(id, e.target.value))}
-          title={ROLE_HELP[role]}
-        >
-          <option value="admin">Admin</option>
-          <option value="member">Member</option>
-          <option value="viewer">Viewer</option>
-        </select>
-        {!isMe && (
-          <button type="button" className={`btn-ghost min-h-9 px-2 text-sm ${disabled ? "text-accent" : "text-bad"}`} disabled={pending} onClick={() => run(() => setDisabled(id, !disabled))}>
-            {pending && <Loader2 size={14} className="animate-spin" />}
-            {disabled ? "Enable" : "Disable"}
-          </button>
-        )}
-      </div>
-      {error && <p className="text-xs text-bad">{error}</p>}
-    </div>
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={`flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2 active:bg-surface-2 ${p.disabled ? "opacity-60" : ""}`}>
+        <Avatar name={p.name} color={p.color} size={36} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-body">
+            {p.name}
+            {p.isMe && <span className="text-ink-3"> (you)</span>}
+          </span>
+          <span className="block truncate text-footnote text-ink-2">{p.email}</span>
+        </span>
+        <span className="shrink-0 text-body text-ink-2">{p.disabled ? "Disabled" : role}</span>
+        <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
+      </button>
+
+      <Sheet open={open} onClose={() => setOpen(false)} title={p.name} description={`${p.email} · joined ${p.joined}`}>
+        <div className="space-y-6">
+          <fieldset disabled={pending || p.disabled}>
+            <legend className="px-4 pb-1.5 text-footnote font-semibold text-ink-2">Role</legend>
+            <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
+              {ROLES.map(([value, label, help]) => (
+                <label key={value} className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2 has-disabled:cursor-default has-disabled:opacity-60">
+                  <input type="radio" name={`role-${p.id}`} value={value} checked={p.role === value} onChange={() => run(() => setRole(p.id, value))} className="peer sr-only" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-body">{label}</span>
+                    <span className="block text-footnote text-ink-2">{help}</span>
+                  </span>
+                  <Check size={20} className="shrink-0 text-accent opacity-0 peer-checked:opacity-100" aria-hidden />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          {p.aliases && (
+            <section>
+              <h3 className="px-4 pb-1.5 text-footnote font-semibold text-ink-2">Forwards receipts from</h3>
+              <div className="rounded-2xl bg-surface-2 px-4 py-2">
+                <p className="flex items-center gap-2 py-1 text-callout">
+                  <Mail size={14} className="shrink-0 text-ink-3" aria-hidden />
+                  {p.email}
+                </p>
+                <Aliases userId={p.id} aliases={p.aliases} />
+              </div>
+            </section>
+          )}
+
+          {error && (
+            <p className="px-4 text-callout text-bad" role="alert">
+              {error}
+            </p>
+          )}
+
+          {!p.isMe && (
+            <div className="overflow-hidden rounded-2xl bg-surface-2">
+              <button
+                type="button"
+                disabled={pending}
+                className={`flex min-h-12 w-full items-center justify-center gap-2 px-4 text-body ${p.disabled ? "text-accent" : "text-bad"} hover:brightness-95 disabled:opacity-60`}
+                onClick={() =>
+                  run(async () => {
+                    const r = await setDisabled(p.id, !p.disabled);
+                    if (r.ok && !p.disabled) {
+                      setOpen(false);
+                      toast({ message: `${first} can't sign in now`, action: { label: "Undo", run: async () => void (await setDisabled(p.id, false)) } });
+                    }
+                    return r;
+                  })
+                }
+              >
+                {pending && <Loader2 size={16} className="animate-spin" aria-hidden />}
+                {p.disabled ? `Let ${first} sign in again` : `Disable ${first}'s account`}
+              </button>
+            </div>
+          )}
+          {!p.isMe && !p.disabled && <p className="-mt-4 px-4 text-footnote text-ink-2">They&apos;re signed out and can&apos;t sign in. Their receipts stay.</p>}
+        </div>
+      </Sheet>
+    </>
   );
 }
 
@@ -184,7 +257,11 @@ export function InviteForm() {
           </select>
         </div>
       </div>
-      <p className="text-xs text-ink-2">{ROLE_HELP[role]}. They sign up with this address, by password or Google.</p>
+      <p className="text-xs text-ink-2">{(() => {
+          const r = ROLES.find(([v]) => v === role);
+          return r ? `${r[1]}: ${r[2].toLowerCase()}` : role;
+        })()}
+        . They sign up with this address, by password or Google.</p>
       {error && <p className="text-sm text-bad">{error}</p>}
       <button type="submit" className="btn-primary" disabled={pending || !email}>
         {pending && <Loader2 size={16} className="animate-spin" />} Create invite link
@@ -196,8 +273,8 @@ export function InviteForm() {
 export function RevokeInvite({ id }: { id: string }) {
   const { pending, run } = useAction();
   return (
-    <button type="button" className="btn-ghost min-h-8 px-2 text-xs text-bad" disabled={pending} onClick={() => run(() => revokeInvite(id))}>
-      {pending && <Loader2 size={12} className="animate-spin" />} Revoke
+    <button type="button" className="pressable -my-2 flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-callout text-bad" disabled={pending} onClick={() => run(() => revokeInvite(id))}>
+      {pending && <Loader2 size={14} className="animate-spin" aria-hidden />} Revoke
     </button>
   );
 }
