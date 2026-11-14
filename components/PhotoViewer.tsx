@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight, Download, X, ZoomIn, ZoomOut } from "lucide-react";
 import { animate, m, useMotionValue, useReducedMotion, type MotionValue } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { project, releaseVelocity, rubberband as rubber } from "@/lib/client/gesture";
 
 export interface ViewerPage {
   id: string;
@@ -13,10 +14,9 @@ export interface ViewerPage {
 
 const MAX = 5;
 const DOUBLE_TAP_ZOOM = 2.5;
+/** Smaller than the shared slop: a zoomed photo should start panning sooner. */
 const SLOP = 8;
 const spring = (velocity = 0, duration = 0.4) => ({ type: "spring" as const, bounce: 0, duration, velocity });
-const project = (v: number) => ((v / 1000) * 0.998) / (1 - 0.998);
-const rubber = (over: number, dim: number) => Math.sign(over) * ((Math.abs(over) * dim * 0.55) / (dim + 0.55 * Math.abs(over)));
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /**
@@ -288,11 +288,8 @@ export function PhotoViewer({
   };
 
   const velocity = (st: NonNullable<typeof g.current>, now: number) => {
-    const recent = st.samples.filter((p) => now - p.t < 120);
-    const a = recent[0];
-    const b = st.samples[st.samples.length - 1];
-    if (!a || !b || b.t - a.t < 24) return { x: 0, y: 0 };
-    return { x: ((b.x - a.x) / (b.t - a.t)) * 1000, y: ((b.y - a.y) / (b.t - a.t)) * 1000 };
+    const along = (k: "x" | "y") => releaseVelocity(st.samples.map((p) => ({ t: p.t, v: p[k] })), now);
+    return { x: along("x"), y: along("y") };
   };
 
   const onPointerEnd = (e: React.PointerEvent) => {

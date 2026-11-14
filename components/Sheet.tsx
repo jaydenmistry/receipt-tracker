@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { animate, m, useMotionValue, useTransform } from "motion/react";
+import { project, releaseVelocity, rubberband, type Sample } from "@/lib/client/gesture";
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 
 /**
@@ -107,19 +108,19 @@ export function Sheet({
   // Dragging from the grabber/header: 1:1 with the finger from where it
   // grabbed, rubber-banding above the open position, with a short history of
   // samples for the release velocity.
-  const dragging = useRef<{ id: number; startY: number; from: number; samples: { t: number; y: number }[] } | null>(null);
+  const dragging = useRef<{ id: number; startY: number; from: number; samples: Sample[] } | null>(null);
   const onPointerDown = (e: React.PointerEvent) => {
     if (!slides || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     y.stop();
-    dragging.current = { id: e.pointerId, startY: e.clientY, from: y.get(), samples: [{ t: e.timeStamp, y: e.clientY }] };
+    dragging.current = { id: e.pointerId, startY: e.clientY, from: y.get(), samples: [{ t: e.timeStamp, v: e.clientY }] };
   };
   const onPointerMove = (e: React.PointerEvent) => {
     const d = dragging.current;
     if (!d || e.pointerId !== d.id) return;
     const next = d.from + (e.clientY - d.startY);
     y.set(next >= 0 ? next : rubberband(next, height.current));
-    d.samples.push({ t: e.timeStamp, y: e.clientY });
+    d.samples.push({ t: e.timeStamp, v: e.clientY });
     if (d.samples.length > 6) d.samples.shift();
   };
   const onPointerEnd = (e: React.PointerEvent) => {
@@ -129,15 +130,9 @@ export function Sheet({
     // A cancelled pointer (the browser took the gesture) isn't a throw: settle
     // by position alone. A release carries its speed, measured over the last
     // ~100ms so one jittery sample can't fling the sheet.
-    let v = 0;
-    if (e.type === "pointerup") {
-      const recent = d.samples.filter((p) => e.timeStamp - p.t < 120);
-      const first = recent[0];
-      const last = d.samples[d.samples.length - 1];
-      if (first && last && last.t - first.t >= 24) v = ((last.y - first.y) / (last.t - first.t)) * 1000;
-    }
+    const v = e.type === "pointerup" ? releaseVelocity(d.samples, e.timeStamp) : 0;
     // Where the sheet would come to rest if let go: Apple's momentum projection.
-    const projected = y.get() + ((v / 1000) * 0.998) / (1 - 0.998);
+    const projected = y.get() + project(v);
     if (projected > height.current * 0.5) {
       animate(y, height.current, { type: "spring", bounce: 0, duration: 0.3, velocity: v });
       latest.current.onClose();
@@ -209,12 +204,6 @@ export function Sheet({
       </div>
     </dialog>
   );
-}
-
-/** Past the edge the sheet follows less and less: resistance, not a wall. */
-function rubberband(over: number, dimension: number, k = 0.55): number {
-  const a = Math.abs(over);
-  return -((a * dimension * k) / (dimension + k * a));
 }
 
 function useMediaQuery(query: string): boolean {
