@@ -29,12 +29,13 @@ export function CheckFlag() {
 /** A read-only row: label on the left, value on the right. */
 export function Row({ label, children, flag }: { label: React.ReactNode; children: React.ReactNode; flag?: boolean }) {
   return (
-    <div className="flex min-h-12 items-center justify-between gap-4 px-4 py-2.5">
+    // Wraps at large text sizes: the value drops under its label instead of running off the card.
+    <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-4 py-2.5">
       <span className="flex shrink-0 items-center gap-1.5 text-body">
         {label}
         {flag && <CheckFlag />}
       </span>
-      <span className="min-w-0 text-right text-body text-ink-2">{children}</span>
+      <span className="ml-auto min-w-0 text-right text-body text-ink-2">{children}</span>
     </div>
   );
 }

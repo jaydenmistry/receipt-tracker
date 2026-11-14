@@ -57,7 +57,8 @@ export default async function WarrantiesPage() {
   const editable = user.role !== "viewer";
 
   const item = (r: Row, date: string, kind: "return" | "warranty") => (
-    <li key={`${kind}-${r.id}`} className="flex items-start gap-3 py-3">
+    // A container query in rem: when large text makes the row cramped, the chip and Done move under the name.
+    <li key={`${kind}-${r.id}`} className="@container flex flex-wrap items-start gap-x-3 gap-y-2 py-3">
       <span className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl ${kind === "return" ? "bg-warn-soft text-warn" : "bg-accent-soft text-accent"}`}>
         {kind === "return" ? <RotateCcw size={17} /> : <ShieldCheck size={17} />}
       </span>
@@ -68,7 +69,7 @@ export default async function WarrantiesPage() {
           <span className="hidden sm:inline"> · bought {formatDate(r.purchaseDate)}</span> · {kind === "return" ? "return by" : "covered until"} {formatDate(date)}
         </span>
       </Link>
-      <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2">
+      <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2 @max-[18rem]:basis-full @max-[18rem]:flex-row @max-[18rem]:items-center @max-[18rem]:justify-between @max-[18rem]:pl-12">
         <DaysChip days={relativeDays(today, date)} />
         {editable && <WarrantyToggle id={r.id} closed={false} part={kind === "return" ? "return" : "all"} />}
       </div>

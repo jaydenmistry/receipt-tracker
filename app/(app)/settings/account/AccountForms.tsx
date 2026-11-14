@@ -317,10 +317,10 @@ export function Sessions({ sessions }: { sessions: { id: string; device: string;
           <li key={s.id} className="flex items-center gap-3 py-2.5">
             <Monitor size={18} className="shrink-0 text-ink-3" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-callout">
-                {s.device}
-                {s.current && <span className="ml-2 chip bg-accent-soft text-accent">This device</span>}
-              </p>
+              <div className="flex min-w-0 items-center gap-2">
+                <p className="truncate text-callout">{s.device}</p>
+                {s.current && <span className="chip shrink-0 bg-accent-soft text-accent">This device</span>}
+              </div>
               <p className="text-footnote text-ink-3">{s.detail}</p>
             </div>
           </li>
