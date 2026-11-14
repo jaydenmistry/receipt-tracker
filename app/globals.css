@@ -247,7 +247,7 @@ body {
 }
 
 @utility input {
-  @apply min-h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-[16px] text-ink outline-none transition placeholder:text-ink-3 focus:border-accent focus:ring-4 focus:ring-accent/15;
+  @apply min-h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-[max(16px,1rem)] text-ink outline-none transition placeholder:text-ink-3 focus:border-accent focus:ring-4 focus:ring-accent/15;
 }
 
 /* A slimmer chevron than the native one, so short selects (the receipt
@@ -298,7 +298,7 @@ select.field {
 }
 
 @utility chip {
-  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-footnote font-medium;
+  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-footnote font-medium whitespace-nowrap;
 }
 
 /*

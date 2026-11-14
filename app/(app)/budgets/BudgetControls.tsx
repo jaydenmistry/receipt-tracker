@@ -141,7 +141,7 @@ function AmountSheet({ open, onClose, onBack, target, monthLabel }: { open: bool
               Remove
             </button>
           )}
-          <button type="submit" form={`${id}-form`} className="btn-primary h-12 flex-[2] text-[16px]" disabled={pending || invalid || cents === null || cents === target.cents}>
+          <button type="submit" form={`${id}-form`} className="btn-primary h-12 flex-[2] text-body" disabled={pending || invalid || cents === null || cents === target.cents}>
             {pending && <Loader2 size={17} className="animate-spin" aria-hidden />} Save
           </button>
         </div>

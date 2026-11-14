@@ -351,7 +351,7 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: 
                 <div className="h-full rounded-full bg-accent transition-[width] duration-200" style={{ width: `${progress}%` }} />
               </div>
             )}
-            <button type="button" className="btn-primary h-12 w-full text-[16px]" disabled={uploading || count === 0} onClick={upload}>
+            <button type="button" className="btn-primary h-12 w-full text-body" disabled={uploading || count === 0} onClick={upload}>
               {uploading ? (
                 <>
                   <Loader2 size={18} className="animate-spin" aria-hidden /> Uploading… {progress}%
