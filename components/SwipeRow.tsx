@@ -3,6 +3,7 @@
 import type { LucideIcon } from "lucide-react";
 import { animate, m, useMotionValue, useTransform, type MotionValue } from "motion/react";
 import { useEffect, useRef } from "react";
+import { project, releaseVelocity, rubberband, SLOP, type Sample } from "@/lib/client/gesture";
 
 export interface SwipeAction {
   label: string;
@@ -13,18 +14,12 @@ export interface SwipeAction {
   removes?: boolean;
 }
 
-const SLOP = 10; // px before a touch counts as a swipe, either way
 const OPEN = 88; // width of a revealed action
 const LONG_PRESS = 480;
 
 // Only one row stays open: opening another closes it.
 let closeOpenRow: (() => void) | null = null;
 
-const project = (v: number) => ((v / 1000) * 0.998) / (1 - 0.998);
-const rubberband = (over: number, dim: number) => {
-  const a = Math.abs(over);
-  return Math.sign(over) * ((a * dim * 0.55) / (dim + 0.55 * a));
-};
 
 /**
  * A list row with iOS-style swipe actions, for touch: swipe right for
@@ -58,16 +53,36 @@ export function SwipeRow({
     y0: number;
     from: number;
     mode: "pending" | "swipe" | "scroll";
-    samples: { t: number; x: number }[];
+    samples: Sample[];
     armed: boolean;
   } | null>(null);
   const suppressClick = useRef(false);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const close = () => animate(x, 0, { type: "spring", bounce: 0, duration: 0.3 });
+  // While open, like Mail: a tap anywhere else or a scroll closes the row.
+  const unwatch = useRef<(() => void) | null>(null);
+  const close = () => {
+    unwatch.current?.();
+    return animate(x, 0, { type: "spring", bounce: 0, duration: 0.3 });
+  };
+  const watchOutside = () => {
+    if (unwatch.current) return;
+    const onDown = (ev: PointerEvent) => {
+      if (!row.current?.contains(ev.target as Node)) close();
+    };
+    const onScroll = () => close();
+    document.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    unwatch.current = () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("scroll", onScroll, true);
+      unwatch.current = null;
+    };
+  };
   useEffect(
     () => () => {
       if (pressTimer.current) clearTimeout(pressTimer.current);
+      unwatch.current?.();
     },
     [],
   );
@@ -76,7 +91,8 @@ export function SwipeRow({
     if (target !== 0) {
       if (closeOpenRow && closeOpenRow !== close) closeOpenRow();
       closeOpenRow = close;
-    }
+      watchOutside();
+    } else unwatch.current?.();
     return animate(x, target, { type: "spring", bounce, duration: 0.35, velocity });
   };
 
@@ -93,7 +109,7 @@ export function SwipeRow({
     if (e.pointerType === "mouse" || !e.isPrimary) return;
     x.stop();
     suppressClick.current = false;
-    g.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, from: x.get(), mode: "pending", samples: [{ t: e.timeStamp, x: e.clientX }], armed: false };
+    g.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, from: x.get(), mode: "pending", samples: [{ t: e.timeStamp, v: e.clientX }], armed: false };
     if (onMenu) {
       pressTimer.current = setTimeout(() => {
         if (g.current?.mode !== "pending") return;
@@ -128,7 +144,7 @@ export function SwipeRow({
     if (next > 0 && !leading) next = rubberband(next, width);
     if (next < 0 && !trailing) next = rubberband(next, width);
     x.set(next);
-    s.samples.push({ t: e.timeStamp, x: e.clientX });
+    s.samples.push({ t: e.timeStamp, v: e.clientX });
     if (s.samples.length > 6) s.samples.shift();
     const armed = Math.abs(next) > width * 0.55;
     if (armed !== s.armed) {
@@ -144,13 +160,7 @@ export function SwipeRow({
     g.current = null;
     if (s.mode !== "swipe") return;
     suppressClick.current = true;
-    let v = 0;
-    if (e.type === "pointerup") {
-      const recent = s.samples.filter((p) => e.timeStamp - p.t < 120);
-      const first = recent[0];
-      const last = s.samples[s.samples.length - 1];
-      if (first && last && last.t - first.t >= 24) v = ((last.x - first.x) / (last.t - first.t)) * 1000;
-    }
+    const v = e.type === "pointerup" ? releaseVelocity(s.samples, e.timeStamp) : 0;
     const width = row.current?.offsetWidth ?? 400;
     const at = x.get();
     const projected = at + project(v);
