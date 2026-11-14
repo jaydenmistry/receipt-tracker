@@ -79,7 +79,7 @@ export function MonthColumns({ data, highlight, title }: { data: MonthPoint[]; h
       <p className="sr-only">{summary}</p>
 
       {table ? (
-        <table className="w-full text-sm">
+        <table className="w-full text-callout">
           <thead>
             <tr className="text-left text-ink-2">
               <th className="py-1 font-medium">Month</th>
@@ -133,7 +133,7 @@ export function MonthColumns({ data, highlight, title }: { data: MonthPoint[]; h
                         style={{ height: `${h}%`, minHeight: d.cents > 0 ? 2 : 0 }}
                       />
                       {hl && shown !== i && d.cents > 0 && (
-                        <span className="tnum absolute text-xs font-semibold whitespace-nowrap text-ink" style={{ bottom: `calc(${h}% + 4px)` }}>
+                        <span className="tnum absolute text-caption font-semibold whitespace-nowrap text-ink" style={{ bottom: `calc(${h}% + 4px)` }}>
                           {money(d.cents, { whole: true })}
                         </span>
                       )}
@@ -143,8 +143,8 @@ export function MonthColumns({ data, highlight, title }: { data: MonthPoint[]; h
                           className="card pointer-events-none absolute z-10 px-2.5 py-1.5 text-left whitespace-nowrap"
                           style={{ bottom: `calc(${Math.min(h, 70)}% + 6px)` }}
                         >
-                          <span className="tnum block text-sm font-semibold text-ink">{money(d.cents)}</span>
-                          <span className="block text-xs text-ink-2">{formatMonth(d.month)}</span>
+                          <span className="tnum block text-callout font-semibold text-ink">{money(d.cents)}</span>
+                          <span className="block text-caption text-ink-2">{formatMonth(d.month)}</span>
                         </span>
                       )}
                     </button>

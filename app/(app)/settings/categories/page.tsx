@@ -52,7 +52,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
             <AddCategory parentId={null} taxOptions={taxOptions} label="New category" />
           </div>
           {archivedCount > 0 && (
-            <Link href={showArchived ? "/settings/categories" : "/settings/categories?archived=1"} className="block px-1 text-sm text-accent">
+            <Link href={showArchived ? "/settings/categories" : "/settings/categories?archived=1"} className="block px-1 text-callout text-accent">
               {showArchived ? "Hide archived" : `Show ${archivedCount} archived`}
             </Link>
           )}

@@ -56,7 +56,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <div className="flex size-16 items-center justify-center rounded-3xl bg-accent-soft text-accent">
             <Camera size={30} />
           </div>
-          <h1 className="text-2xl font-semibold">Welcome, {firstName}</h1>
+          <h1 className="text-title">Welcome, {firstName}</h1>
           <p className="text-ink-2">Snap your first receipt. Claude reads it, files it, and this page fills up with where the money goes.</p>
           {user.role !== "viewer" && (
             <Link href="/scan" className="btn-primary">
@@ -148,7 +148,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <section className="card p-4">
               <h2 className="mb-2 text-headline">Coming up</h2>
               {soon.items.length === 0 && soon.charges.length === 0 ? (
-                <p className="py-2 text-sm text-ink-3">No return deadlines or expected charges in the next couple of weeks.</p>
+                <p className="py-2 text-callout text-ink-3">No return deadlines or expected charges in the next couple of weeks.</p>
               ) : (
                 <ul className="divide-y divide-line">
                   {soon.items.map((x) => {
@@ -160,12 +160,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                             {x.kind === "return" ? <RotateCcw size={16} /> : <ShieldCheck size={16} />}
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[15px]">{x.title}</span>
-                            <span className="block text-xs text-ink-2">{x.detail}</span>
+                            <span className="block truncate text-callout">{x.title}</span>
+                            <span className="block text-footnote text-ink-2">{x.detail}</span>
                           </span>
-                          <span className="shrink-0 text-right text-sm">
+                          <span className="shrink-0 text-right text-callout">
                             <span className="block font-medium">{days === 0 ? "Today" : days === 1 ? "Tomorrow" : `${days} days`}</span>
-                            <span className="block text-xs text-ink-3">{formatDate(x.date)}</span>
+                            <span className="block text-footnote text-ink-3">{formatDate(x.date)}</span>
                           </span>
                         </Link>
                       </li>
@@ -177,12 +177,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                         <Repeat size={16} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px]">{c.name}</span>
-                        <span className="block text-xs text-ink-2">Expected {c.subscription ? "subscription" : "charge"}</span>
+                        <span className="block truncate text-callout">{c.name}</span>
+                        <span className="block text-footnote text-ink-2">Expected {c.subscription ? "subscription" : "charge"}</span>
                       </span>
-                      <span className="shrink-0 text-right text-sm">
+                      <span className="shrink-0 text-right text-callout">
                         <span className="tnum block font-medium">~{money(c.cents)}</span>
-                        <span className="block text-xs text-ink-3">{formatDate(c.date)}</span>
+                        <span className="block text-footnote text-ink-3">{formatDate(c.date)}</span>
                       </span>
                     </li>
                   ))}
@@ -233,7 +233,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                         <Link href={href({ person: p.id })} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-1 hover:bg-surface-2">
                           <Avatar name={p.name} color={p.color} />
                           <div className="min-w-0 flex-1">
-                            <div className="flex justify-between gap-2 text-[15px]">
+                            <div className="flex justify-between gap-2 text-callout">
                               <span className="truncate">{p.id === user.id ? `${p.name} (me)` : p.name}</span>
                               <span className="tnum font-medium">{money(p.cents, { whole: true })}</span>
                             </div>

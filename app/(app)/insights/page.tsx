@@ -44,10 +44,10 @@ function Body({ text }: { text: string }) {
 function Change({ now, before }: { now: number; before: number }) {
   const d = now - before;
   if (before === 0 && now === 0) return null;
-  if (Math.abs(d) < 100) return <span className="text-xs text-ink-3">same as last month</span>;
+  if (Math.abs(d) < 100) return <span className="text-footnote text-ink-3">same as last month</span>;
   const Icon = d > 0 ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className="inline-flex items-center gap-0.5 text-xs text-ink-3">
+    <span className="inline-flex items-center gap-0.5 text-footnote text-ink-3">
       <Icon size={13} aria-hidden />
       {money(Math.abs(d))} {d > 0 ? "more" : "less"}
     </span>
@@ -69,7 +69,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
         <PageHeader title="Insights" subtitle="A short report on the 1st of each month." />
         <PageBody>
           <div className="card max-w-2xl space-y-3 p-6">
-            <p className="text-[15px] text-ink-2">
+            <p className="text-callout text-ink-2">
               The first report arrives on the 1st. Claude looks at the month&apos;s shared receipts and notes how spending compared with the month before and your budgets, anything bigger than
               usual, and bills or subscriptions that changed.
             </p>
@@ -153,7 +153,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
                 <h2 id="by-category" className="text-headline whitespace-nowrap">
                   By category
                 </h2>
-                <p className="text-sm text-ink-2">
+                <p className="text-callout text-ink-2">
                   <span className="font-semibold text-ink tabular-nums">{money(stats.totalCents)}</span>
                   {stats.prevTotalCents > 0 && (
                     <span className="text-ink-3">
@@ -171,8 +171,8 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
                       <CategoryIcon icon={c.icon} color={c.color} size="sm" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="truncate text-sm font-medium">{c.name}</span>
-                          <span className="shrink-0 text-sm tabular-nums">{money(c.cents)}</span>
+                          <span className="truncate text-callout font-medium">{c.name}</span>
+                          <span className="shrink-0 text-callout tabular-nums">{money(c.cents)}</span>
                         </div>
                         <div className="relative mt-1 h-1.5 rounded-full bg-surface-2" aria-hidden>
                           <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(c.cents / maxCents) * 100}%`, background: categoryInk(c.color) }} />
@@ -181,7 +181,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
                         <div className="mt-0.5 flex justify-between gap-2">
                           <Change now={c.cents} before={c.prevCents} />
                           {c.budgetCents !== null && (
-                            <span className={`text-xs ${over ? "font-medium text-bad" : "text-ink-3"}`}>
+                            <span className={`text-footnote ${over ? "font-medium text-bad" : "text-ink-3"}`}>
                               {over ? `${money(c.cents - c.budgetCents)} over` : `${Math.round((c.cents / c.budgetCents) * 100)}%`} of {money(c.budgetCents, { whole: true })}
                             </span>
                           )}
@@ -208,7 +208,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
                   );
                 })}
               </ul>
-              {stats.categories.some((c) => c.budgetCents !== null) && <p className="mt-3 text-xs text-ink-3">The tick on a bar marks its budget.</p>}
+              {stats.categories.some((c) => c.budgetCents !== null) && <p className="mt-3 text-footnote text-ink-3">The tick on a bar marks its budget.</p>}
             </section>
 
             {stats.unusual.length > 0 && (
@@ -221,13 +221,13 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
                     <li key={u.receiptId}>
                       <Link href={`/receipts/${u.receiptId}`} className="flex items-center justify-between gap-3 py-2.5">
                         <span className="min-w-0">
-                          <span className="block truncate text-[15px]">{u.merchant}</span>
-                          <span className="block truncate text-xs text-ink-3">
+                          <span className="block truncate text-callout">{u.merchant}</span>
+                          <span className="block truncate text-footnote text-ink-3">
                             {formatDate(u.date)} · usually about {money(u.typicalCents)}
                             {u.basis === "category" && u.categoryName ? ` for ${u.categoryName}` : ""}
                           </span>
                         </span>
-                        <span className="shrink-0 text-[15px] font-medium tabular-nums">{money(u.cents)}</span>
+                        <span className="shrink-0 text-callout font-medium tabular-nums">{money(u.cents)}</span>
                       </Link>
                     </li>
                   ))}
@@ -244,10 +244,10 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
                   {stats.billChanges.map((b) => (
                     <li key={b.merchant} className="flex items-center justify-between gap-3 py-2.5">
                       <span className="min-w-0">
-                        <span className="block truncate text-[15px]">{b.merchant}</span>
-                        <span className="block truncate text-xs text-ink-3">{b.kind === "changed" ? `was ${money(b.fromCents)}` : `no charge this month · usually ${money(b.fromCents)}`}</span>
+                        <span className="block truncate text-callout">{b.merchant}</span>
+                        <span className="block truncate text-footnote text-ink-3">{b.kind === "changed" ? `was ${money(b.fromCents)}` : `no charge this month · usually ${money(b.fromCents)}`}</span>
                       </span>
-                      {b.kind === "changed" && <span className="shrink-0 text-[15px] font-medium tabular-nums">{money(b.toCents)}</span>}
+                      {b.kind === "changed" && <span className="shrink-0 text-callout font-medium tabular-nums">{money(b.toCents)}</span>}
                     </li>
                   ))}
                 </ul>

@@ -29,7 +29,7 @@ export function RuleCategorySelect({ id, categoryId, options, label }: { id: str
           </option>
         ))}
       </select>
-      {error && <p className="mt-1 text-xs text-bad">{error}</p>}
+      {error && <p className="mt-1 text-footnote text-bad">{error}</p>}
     </div>
   );
 }

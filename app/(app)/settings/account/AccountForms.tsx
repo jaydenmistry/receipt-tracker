@@ -11,7 +11,7 @@ import { setAppearance, updateProfile } from "./actions";
 function Note({ note }: { note: { ok: boolean; text: string } | null }) {
   if (!note) return null;
   return (
-    <p role="status" className={`text-sm ${note.ok ? "text-good" : "text-bad"}`}>
+    <p role="status" className={`text-callout ${note.ok ? "text-good" : "text-bad"}`}>
       {note.text}
     </p>
   );
@@ -42,7 +42,7 @@ export function ProfileForm({ name: initialName, color: initialColor, colors }: 
       </div>
       <fieldset>
         <legend className="label">Your color</legend>
-        <p className="-mt-1 mb-2 text-xs text-ink-2">Marks your receipts and your share of the spending.</p>
+        <p className="-mt-1 mb-2 text-footnote text-ink-2">Marks your receipts and your share of the spending.</p>
         <div className="flex flex-wrap gap-2">
           {colors.map((c) => (
             <button
@@ -109,7 +109,7 @@ export function AppearancePicker({ value: initial }: { value: Appearance }) {
         {APPEARANCE_OPTIONS.map((o) => (
           <label key={o.value}>
             <input type="radio" name="appearance" value={o.value} checked={value === o.value} onChange={() => choose(o.value)} className="peer sr-only" />
-            <span className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-[15px] text-ink-2 transition-colors peer-checked:bg-surface peer-checked:font-medium peer-checked:text-ink peer-checked:shadow-[var(--shadow-card)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
+            <span className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-callout text-ink-2 transition-colors peer-checked:bg-surface peer-checked:font-medium peer-checked:text-ink peer-checked:shadow-[var(--shadow-card)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
               <o.icon size={16} aria-hidden />
               {o.label}
             </span>
@@ -117,7 +117,7 @@ export function AppearancePicker({ value: initial }: { value: Appearance }) {
         ))}
       </div>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-bad">
+        <p role="alert" className="mt-2 text-callout text-bad">
           {error}
         </p>
       )}
@@ -131,7 +131,7 @@ export function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
   const [confirm, setConfirm] = useState("");
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
-  if (!hasPassword) return <p className="text-sm text-ink-2">You sign in with Google or a passkey, so there&apos;s no password to change.</p>;
+  if (!hasPassword) return <p className="text-callout text-ink-2">You sign in with Google or a passkey, so there&apos;s no password to change.</p>;
   return (
     <form
       className="space-y-3"
@@ -207,8 +207,8 @@ export function Passkeys({ passkeys }: { passkeys: { id: string; name: string; a
             <li key={p.id} className="flex items-center gap-3 py-2.5">
               <Fingerprint size={18} className="shrink-0 text-accent" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm">{p.name}</p>
-                <p className="text-xs text-ink-3">
+                <p className="truncate text-callout">{p.name}</p>
+                <p className="text-footnote text-ink-3">
                   Added {p.added}
                   {p.synced ? " · synced across your devices" : ""}
                 </p>
@@ -268,12 +268,12 @@ export function GoogleLink({ accountId, canUnlink }: { accountId: string | null;
   return (
     <div className="flex flex-wrap items-center gap-3">
       <GoogleIcon className="size-5" />
-      <p className="min-w-0 flex-1 text-sm">{linked ? "Linked: you can sign in with Google." : "Not linked."}</p>
+      <p className="min-w-0 flex-1 text-callout">{linked ? "Linked: you can sign in with Google." : "Not linked."}</p>
       {linked ? (
         canUnlink && (
           <button
             type="button"
-            className="btn-ghost text-sm"
+            className="btn-ghost text-callout"
             disabled={pending}
             onClick={() =>
               start(async () => {
@@ -289,7 +289,7 @@ export function GoogleLink({ accountId, canUnlink }: { accountId: string | null;
       ) : (
         <button
           type="button"
-          className="btn-secondary text-sm"
+          className="btn-secondary text-callout"
           disabled={pending}
           onClick={() =>
             start(async () => {
@@ -317,11 +317,11 @@ export function Sessions({ sessions }: { sessions: { id: string; device: string;
           <li key={s.id} className="flex items-center gap-3 py-2.5">
             <Monitor size={18} className="shrink-0 text-ink-3" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm">
+              <p className="truncate text-callout">
                 {s.device}
                 {s.current && <span className="ml-2 chip bg-accent-soft text-accent">This device</span>}
               </p>
-              <p className="text-xs text-ink-3">{s.detail}</p>
+              <p className="text-footnote text-ink-3">{s.detail}</p>
             </div>
           </li>
         ))}
@@ -329,7 +329,7 @@ export function Sessions({ sessions }: { sessions: { id: string; device: string;
       {others > 0 && (
         <button
           type="button"
-          className="btn-secondary text-sm"
+          className="btn-secondary text-callout"
           disabled={pending}
           onClick={() =>
             start(async () => {

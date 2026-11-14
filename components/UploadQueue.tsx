@@ -58,7 +58,7 @@ export function UploadQueue({ userId }: { userId: string }) {
 
   return (
     <div role="status" className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5rem)] z-30 mx-auto max-w-md lg:bottom-6 lg:left-auto lg:right-6 lg:mx-0">
-      <div className="card flex items-start gap-3 p-3 text-sm shadow-lg">
+      <div className="card flex items-start gap-3 p-3 text-callout shadow-lg">
         {busy ? (
           <Loader2 size={18} className="mt-0.5 shrink-0 animate-spin text-accent" />
         ) : waiting > 0 ? (

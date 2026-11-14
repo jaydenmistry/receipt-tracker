@@ -100,7 +100,7 @@ export function LoginForm({ next, googleEnabled }: { next: string; googleEnabled
           />
         </div>
         {error && (
-          <p role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
+          <p role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-callout text-bad">
             {error}
           </p>
         )}
@@ -110,7 +110,7 @@ export function LoginForm({ next, googleEnabled }: { next: string; googleEnabled
         </button>
       </form>
 
-      <div className="my-5 flex items-center gap-3 text-xs text-ink-3">
+      <div className="my-5 flex items-center gap-3 text-footnote text-ink-3">
         <span className="h-px flex-1 bg-line" />
         or
         <span className="h-px flex-1 bg-line" />

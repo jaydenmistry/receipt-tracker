@@ -11,7 +11,7 @@ export function WarrantyToggle({ id, closed, part = "all" }: { id: string; close
   return (
     <button
       type="button"
-      className="btn-ghost min-h-8 px-2 text-xs"
+      className="btn-ghost min-h-8 px-2 text-footnote"
       disabled={pending}
       onClick={() => start(async () => void (await (closed ? reopenTracking(id) : closeTracking(id, part))))}
       title={title}
@@ -33,7 +33,7 @@ export function TrackPurchaseForm({ receiptId, defaultName, defaultReturnBy }: {
 
   if (!open) {
     return (
-      <button type="button" className="btn-ghost -ml-2 text-sm text-accent" onClick={() => setOpen(true)}>
+      <button type="button" className="btn-ghost -ml-2 text-callout text-accent" onClick={() => setOpen(true)}>
         <Plus size={16} /> Track a return or warranty
       </button>
     );
@@ -71,7 +71,7 @@ export function TrackPurchaseForm({ receiptId, defaultName, defaultReturnBy }: {
           <input id="tw-warranty" type="date" className="input" value={warrantyUntil} onChange={(e) => setWarrantyUntil(e.target.value)} />
         </div>
       </div>
-      {error && <p className="text-sm text-bad">{error}</p>}
+      {error && <p className="text-callout text-bad">{error}</p>}
       <div className="flex gap-2">
         <button type="submit" className="btn-primary" disabled={pending}>
           {pending && <Loader2 size={16} className="animate-spin" />} Start tracking
@@ -80,7 +80,7 @@ export function TrackPurchaseForm({ receiptId, defaultName, defaultReturnBy }: {
           Cancel
         </button>
       </div>
-      <p className="text-xs text-ink-3">You&apos;ll get a reminder a week and two days before a return window closes, and a month before a warranty ends.</p>
+      <p className="text-footnote text-ink-3">You&apos;ll get a reminder a week and two days before a return window closes, and a month before a warranty ends.</p>
     </form>
   );
 }

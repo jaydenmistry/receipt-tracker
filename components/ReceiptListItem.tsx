@@ -25,10 +25,10 @@ export function ReceiptListItem({ r, className = "", showOwner = true }: { r: Re
       )}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="truncate text-[15px] font-medium">{r.merchantName ?? (r.status === "processing" ? "Reading…" : "Unknown store")}</span>
+          <span className="truncate text-callout font-medium">{r.merchantName ?? (r.status === "processing" ? "Reading…" : "Unknown store")}</span>
           {r.visibility === "private" && <PrivateBadge />}
         </div>
-        <div className="mt-0.5 flex items-center gap-2 text-[13px] text-ink-2">
+        <div className="mt-0.5 flex items-center gap-2 text-footnote text-ink-2">
           {r.categoryName && (
             <span className="flex min-w-0 items-center gap-1.5">
               {r.thumbId && <CategoryIcon icon={r.categoryIcon} color={r.categoryColor} size="sm" />}
@@ -39,7 +39,7 @@ export function ReceiptListItem({ r, className = "", showOwner = true }: { r: Re
         </div>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
-        <span className="tnum text-[15px] font-semibold">{money(r.totalCents)}</span>
+        <span className="tnum text-callout font-semibold">{money(r.totalCents)}</span>
         <div className="flex items-center gap-1.5">
           <StatusBadge status={r.status} />
           {showOwner && r.ownerName && <Avatar name={r.ownerName} color={r.ownerColor ?? "#64748b"} size={20} />}

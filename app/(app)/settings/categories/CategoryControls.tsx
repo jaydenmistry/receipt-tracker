@@ -63,7 +63,7 @@ function Editor({
         </div>
       </div>
       <fieldset>
-        <legend className="mb-1.5 text-xs font-medium text-ink-2">Icon</legend>
+        <legend className="mb-1.5 text-footnote font-medium text-ink-2">Icon</legend>
         <div className="flex flex-wrap gap-1.5">
           {CATEGORY_ICON_NAMES.map((n) => {
             const Icon = CATEGORY_ICONS[n]!;
@@ -84,7 +84,7 @@ function Editor({
       </fieldset>
       {!isChild && (
         <fieldset>
-          <legend className="mb-1.5 text-xs font-medium text-ink-2">Color</legend>
+          <legend className="mb-1.5 text-footnote font-medium text-ink-2">Color</legend>
           <div className="flex flex-wrap gap-1.5">
             {CATEGORY_COLORS.map((c) => (
               <button
@@ -103,7 +103,7 @@ function Editor({
         </fieldset>
       )}
       <div>
-        <label className="mb-1.5 block text-xs font-medium text-ink-2" htmlFor={`cat-tax-${initial?.id ?? parentId ?? "new"}`}>
+        <label className="mb-1.5 block text-footnote font-medium text-ink-2" htmlFor={`cat-tax-${initial?.id ?? parentId ?? "new"}`}>
           Tax treatment for things filed here
         </label>
         <select id={`cat-tax-${initial?.id ?? parentId ?? "new"}`} className="input" value={taxType} onChange={(e) => setTaxType(e.target.value)}>
@@ -115,7 +115,7 @@ function Editor({
           ))}
         </select>
       </div>
-      {error && <p className="text-sm text-bad">{error}</p>}
+      {error && <p className="text-callout text-bad">{error}</p>}
       <div className="flex gap-2">
         <button type="submit" className="btn-primary" disabled={pending || !name.trim()}>
           {pending && <Loader2 size={16} className="animate-spin" />} {initial ? "Save" : "Add"}
@@ -137,13 +137,13 @@ export function CategoryRow({ cat, parentColor, count, taxLabel, taxOptions }: {
     <div className={`flex items-center gap-3 py-2 ${cat.archived ? "opacity-55" : ""}`}>
       <CategoryIcon icon={cat.icon} color={parentColor ?? cat.color} size={cat.parentId ? "sm" : "md"} />
       <div className="min-w-0 flex-1">
-        <p className={`truncate ${cat.parentId ? "text-sm" : "text-[15px] font-medium"}`}>{cat.name}</p>
-        <p className="truncate text-xs text-ink-3">
+        <p className={`truncate ${cat.parentId ? "text-callout" : "text-callout font-medium"}`}>{cat.name}</p>
+        <p className="truncate text-footnote text-ink-3">
           {count === 1 ? "1 receipt" : `${count} receipts`}
           {taxLabel && ` · ${taxLabel}`}
           {cat.archived && " · archived"}
         </p>
-        {error && <p className="text-xs text-bad">{error}</p>}
+        {error && <p className="text-footnote text-bad">{error}</p>}
       </div>
       {!cat.archived && (
         <button type="button" className="btn-ghost size-9 min-h-9 p-0 text-ink-3" aria-label={`Edit ${cat.name}`} onClick={() => setEditing(true)}>
@@ -174,7 +174,7 @@ export function AddCategory({ parentId, parentColor, taxOptions, label }: { pare
   const [open, setOpen] = useState(false);
   if (open) return <Editor parentId={parentId} parentColor={parentColor} taxOptions={taxOptions} onDone={() => setOpen(false)} />;
   return (
-    <button type="button" className={`btn-ghost -ml-2 text-accent ${parentId ? "min-h-8 px-2 text-xs" : "text-sm"}`} onClick={() => setOpen(true)}>
+    <button type="button" className={`btn-ghost -ml-2 text-accent ${parentId ? "min-h-8 px-2 text-footnote" : "text-callout"}`} onClick={() => setOpen(true)}>
       <Plus size={parentId ? 14 : 16} /> {label}
     </button>
   );

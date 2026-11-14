@@ -34,20 +34,20 @@ export function ProviderSwitch({ choice, apiKeyAvailable, locked }: { choice: "s
                 }
               />
               <span className="min-w-0">
-                <span className="block text-[15px] font-medium">{o.label}</span>
-                <span className="block text-sm text-ink-2">{o.hint}</span>
+                <span className="block text-callout font-medium">{o.label}</span>
+                <span className="block text-callout text-ink-2">{o.hint}</span>
               </span>
             </label>
           );
         })}
       </div>
-      {locked && <p className="mt-2 text-xs text-ink-3">{locked}</p>}
+      {locked && <p className="mt-2 text-footnote text-ink-3">{locked}</p>}
       {pending && (
-        <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-3">
+        <p className="mt-2 flex items-center gap-1.5 text-footnote text-ink-3">
           <Loader2 size={12} className="animate-spin" /> Switching…
         </p>
       )}
-      {error && <p className="mt-2 text-sm text-bad">{error}</p>}
+      {error && <p className="mt-2 text-callout text-bad">{error}</p>}
     </fieldset>
   );
 }
@@ -59,7 +59,7 @@ export function RetryFailed({ count }: { count: number }) {
     <div>
       <button
         type="button"
-        className="btn-ghost -ml-2 text-sm text-accent"
+        className="btn-ghost -ml-2 text-callout text-accent"
         disabled={pending}
         onClick={() =>
           start(async () => {
@@ -70,7 +70,7 @@ export function RetryFailed({ count }: { count: number }) {
       >
         {pending ? <Loader2 size={15} className="animate-spin" /> : <RotateCw size={15} />} Read {count === 1 ? "it" : `all ${count}`} again
       </button>
-      {note && <p className={`text-sm ${note.ok ? "text-ink-2" : "text-bad"}`}>{note.text}</p>}
+      {note && <p className={`text-callout ${note.ok ? "text-ink-2" : "text-bad"}`}>{note.text}</p>}
     </div>
   );
 }

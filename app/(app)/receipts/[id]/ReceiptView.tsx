@@ -110,7 +110,7 @@ export function ReceiptView({
   const cancel = () => (dirty ? setConfirm("discard") : setEditing(false));
 
   // --- Header actions (also shown in the compact bar once scrolled) ---------
-  const navButton = "pressable inline-flex min-h-11 items-center rounded-lg px-2 text-[17px] text-accent disabled:text-ink-3";
+  const navButton = "pressable inline-flex min-h-11 items-center rounded-lg px-2 text-body text-accent disabled:text-ink-3";
   const cancelButton = (
     <button type="button" className={navButton} onClick={cancel} disabled={busy}>
       Cancel

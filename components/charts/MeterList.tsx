@@ -30,7 +30,7 @@ function tone(pct: number) {
 }
 
 export function MeterList({ rows, emptyText }: { rows: MeterRow[]; emptyText: string }) {
-  if (rows.length === 0) return <p className="py-4 text-sm text-ink-3">{emptyText}</p>;
+  if (rows.length === 0) return <p className="py-4 text-callout text-ink-3">{emptyText}</p>;
   const max = Math.max(1, ...rows.map((r) => Math.abs(r.cents)));
   return (
     <ul className="space-y-3">
@@ -44,14 +44,14 @@ export function MeterList({ rows, emptyText }: { rows: MeterRow[]; emptyText: st
             <CategoryIcon icon={r.icon} color={r.color} size="sm" />
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-3">
-                <span className="truncate text-[15px]">{r.name}</span>
-                <span className="tnum shrink-0 text-[15px] font-medium">{money(r.cents, { whole: true })}</span>
+                <span className="truncate text-callout">{r.name}</span>
+                <span className="tnum shrink-0 text-callout font-medium">{money(r.cents, { whole: true })}</span>
               </div>
               <div className={`mt-1.5 h-2 overflow-hidden rounded-full ${t.track}`}>
                 <div className={`h-full rounded-full ${t.fill}`} style={{ width: `${Math.min(100, Math.max(pct, r.cents > 0 ? 2 : 0))}%` }} />
               </div>
               {budgeted && (
-                <p className={`mt-1 text-xs ${t.text}`}>
+                <p className={`mt-1 text-footnote ${t.text}`}>
                   {pct > 100 ? `${money(r.cents - r.budgetCents!, { whole: true })} over` : `${money(r.budgetCents! - r.cents, { whole: true })} left`} of {money(r.budgetCents, { whole: true })}
                 </p>
               )}

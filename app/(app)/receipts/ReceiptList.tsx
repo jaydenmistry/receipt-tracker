@@ -157,7 +157,7 @@ export function ReceiptList({ groups, me, canEdit, showOwner }: { groups: Receip
         {menuRow && menu && (
           <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
             <li>
-              <Link href={`/receipts/${menuRow.id}`} data-nav="forward" className="flex min-h-12 items-center gap-3 px-4 text-[17px] active:bg-line" onClick={() => setMenuOpen(false)}>
+              <Link href={`/receipts/${menuRow.id}`} data-nav="forward" className="flex min-h-12 items-center gap-3 px-4 text-body active:bg-line" onClick={() => setMenuOpen(false)}>
                 <ExternalLink size={19} className="text-ink-2" aria-hidden /> Open
               </Link>
             </li>
@@ -165,7 +165,7 @@ export function ReceiptList({ groups, me, canEdit, showOwner }: { groups: Receip
               <li>
                 <button
                   type="button"
-                  className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-[17px] active:bg-line"
+                  className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-body active:bg-line"
                   onClick={() => {
                     setMenuOpen(false);
                     menu.leading?.run();
@@ -179,7 +179,7 @@ export function ReceiptList({ groups, me, canEdit, showOwner }: { groups: Receip
             <li>
               <button
                 type="button"
-                className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-[17px] text-bad active:bg-line"
+                className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-body text-bad active:bg-line"
                 onClick={() => {
                   setMenuOpen(false);
                   menu.trailing.run();

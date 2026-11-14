@@ -45,8 +45,8 @@ function Section({ title, tone, status, children }: { title: string; tone: Tone;
       <div className="mb-3 flex items-start gap-3">
         <Icon size={20} className={`mt-0.5 shrink-0 ${cls}`} aria-hidden />
         <div className="min-w-0">
-          <h2 className="text-[17px] font-semibold">{title}</h2>
-          <p className="text-sm text-ink-2">{status}</p>
+          <h2 className="text-body font-semibold">{title}</h2>
+          <p className="text-callout text-ink-2">{status}</p>
         </div>
       </div>
       <div className="space-y-3 pl-8">{children}</div>
@@ -56,7 +56,7 @@ function Section({ title, tone, status, children }: { title: string; tone: Tone;
 
 function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-callout">
       {rows.map(([k, v]) => (
         <div key={k} className="contents">
           <dt className="text-ink-3">{k}</dt>
@@ -173,18 +173,18 @@ export default async function SystemPage() {
               />
             )}
             {env.imapAddress && (
-              <p className="text-xs text-ink-3">
+              <p className="text-footnote text-ink-3">
                 Only mail from household members&apos; addresses is filed. Add other addresses people send from under <Link href="/settings/household" className="text-accent">Household</Link>.
               </p>
             )}
             {email.notFiled.length > 0 && (
               <div>
-                <h3 className="mb-1 text-sm font-medium">Recently not filed</h3>
-                <ul className="divide-y divide-line text-sm">
+                <h3 className="mb-1 text-callout font-medium">Recently not filed</h3>
+                <ul className="divide-y divide-line text-callout">
                   {email.notFiled.slice(0, 8).map((m, i) => (
                     <li key={`${m.at}-${i}`} className="py-1.5">
                       <p className="truncate">{m.subject || "(no subject)"}</p>
-                      <p className="truncate text-xs text-ink-3">
+                      <p className="truncate text-footnote text-ink-3">
                         {m.from} · {when(m.at)} · {m.reason}
                       </p>
                     </li>
@@ -208,7 +208,7 @@ export default async function SystemPage() {
                 ]}
               />
             )}
-            {env.backupDir && <p className="text-xs text-ink-3">Nightly at 3:15 AM: 30 daily, 12 monthly and yearly copies, plus an offsite copy. The restore test runs weekly.</p>}
+            {env.backupDir && <p className="text-footnote text-ink-3">Nightly at 3:15 AM: 30 daily, 12 monthly and yearly copies, plus an offsite copy. The restore test runs weekly.</p>}
           </Section>
         </div>
       </PageBody>

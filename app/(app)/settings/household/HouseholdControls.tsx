@@ -129,7 +129,7 @@ export function Aliases({ userId, aliases }: { userId: string; aliases: string[]
   const [adding, setAdding] = useState(false);
   const [email, setEmail] = useState("");
   return (
-    <div className="mt-2 space-y-1.5 text-sm">
+    <div className="mt-2 space-y-1.5 text-callout">
       {aliases.map((a) => (
         <div key={a} className="flex items-center gap-2 text-ink-2">
           <Mail size={14} className="shrink-0" />
@@ -155,19 +155,19 @@ export function Aliases({ userId, aliases }: { userId: string; aliases: string[]
           }}
         >
           <input type="email" className="input max-w-64 text-callout" placeholder="other@address.com" aria-label="Other email address" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
-          <button type="submit" className="btn-secondary min-h-9 px-3 text-sm" disabled={pending}>
+          <button type="submit" className="btn-secondary min-h-9 px-3 text-callout" disabled={pending}>
             Add
           </button>
-          <button type="button" className="btn-ghost min-h-9 px-2 text-sm" onClick={() => setAdding(false)}>
+          <button type="button" className="btn-ghost min-h-9 px-2 text-callout" onClick={() => setAdding(false)}>
             Cancel
           </button>
         </form>
       ) : (
-        <button type="button" className="btn-ghost -ml-2 min-h-8 px-2 text-xs text-accent" onClick={() => setAdding(true)}>
+        <button type="button" className="btn-ghost -ml-2 min-h-8 px-2 text-footnote text-accent" onClick={() => setAdding(true)}>
           <Plus size={14} /> Another address they forward receipts from
         </button>
       )}
-      {error && <p className="text-xs text-bad">{error}</p>}
+      {error && <p className="text-footnote text-bad">{error}</p>}
     </div>
   );
 }
@@ -182,7 +182,7 @@ export function InviteForm() {
   if (result) {
     return (
       <div className="space-y-3">
-        <p className="text-sm">
+        <p className="text-callout">
           {result.emailed ? (
             <>
               Emailed to <span className="font-medium">{result.email}</span>. You can also send the link yourself.
@@ -195,7 +195,7 @@ export function InviteForm() {
           It works once and expires in {result.days} days, and won&apos;t be shown again.
         </p>
         <div className="flex gap-2">
-          <input readOnly className="input min-w-0 flex-1 font-mono text-xs" value={result.link} aria-label="Invite link" onFocus={(e) => e.target.select()} />
+          <input readOnly className="input min-w-0 flex-1 font-mono text-caption" value={result.link} aria-label="Invite link" onFocus={(e) => e.target.select()} />
           <button
             type="button"
             className="btn-primary shrink-0"
@@ -214,7 +214,7 @@ export function InviteForm() {
         )}
         <button
           type="button"
-          className="btn-ghost text-sm"
+          className="btn-ghost text-callout"
           onClick={() => {
             setResult(null);
             setEmail("");
@@ -257,12 +257,12 @@ export function InviteForm() {
           </select>
         </div>
       </div>
-      <p className="text-xs text-ink-2">{(() => {
+      <p className="text-footnote text-ink-2">{(() => {
           const r = ROLES.find(([v]) => v === role);
           return r ? `${r[1]}: ${r[2].toLowerCase()}` : role;
         })()}
         . They sign up with this address, by password or Google.</p>
-      {error && <p className="text-sm text-bad">{error}</p>}
+      {error && <p className="text-callout text-bad">{error}</p>}
       <button type="submit" className="btn-primary" disabled={pending || !email}>
         {pending && <Loader2 size={16} className="animate-spin" />} Create invite link
       </button>

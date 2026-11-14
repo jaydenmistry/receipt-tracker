@@ -30,7 +30,7 @@ export default async function RulesPage() {
       <PageBody>
         <div className="max-w-2xl">
           {rules.length === 0 ? (
-            <div className="card p-6 text-center text-sm text-ink-2">
+            <div className="card p-6 text-center text-callout text-ink-2">
               No rules yet. When you change a receipt&apos;s category, tick <span className="font-medium text-ink">Always file this store here</span> and Claude will follow it from then on.
             </div>
           ) : (
@@ -43,8 +43,8 @@ export default async function RulesPage() {
                   <li key={rule.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-ink-2">{rule.matchType === "merchant" ? <Store size={17} /> : <Tag size={17} />}</span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[15px] font-medium">{subject}</p>
-                      <p className="truncate text-xs text-ink-3">
+                      <p className="truncate text-callout font-medium">{subject}</p>
+                      <p className="truncate text-footnote text-ink-3">
                         {rule.hits ? `Used ${plural(rule.hits, "time")}` : "Not used yet"} · added {formatDate(rule.createdAt.toISOString().slice(0, 10))}
                         {rule.by && ` by ${rule.by.split(" ")[0]}`}
                       </p>

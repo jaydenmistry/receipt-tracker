@@ -123,7 +123,7 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex min-h-10 items-center gap-3 rounded-xl px-3 text-[15px] transition-colors ${
+                  className={`flex min-h-10 items-center gap-3 rounded-xl px-3 text-callout transition-colors ${
                     active ? "bg-accent-soft font-medium text-accent" : "text-ink-2 hover:bg-surface-2 hover:text-ink"
                   }`}
                 >
@@ -136,14 +136,14 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
           </nav>
           <Link href="/settings" className="mt-4 flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-surface-2">
             <span
-              className="flex size-8 items-center justify-center rounded-full text-xs font-semibold text-white"
+              className="flex size-8 items-center justify-center rounded-full text-caption font-semibold text-white"
               style={{ background: user.color }}
             >
               {initials(user.name)}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{user.name}</span>
-              <span className="block text-xs capitalize text-ink-3">{user.role}</span>
+              <span className="block truncate text-callout font-medium">{user.name}</span>
+              <span className="block text-footnote capitalize text-ink-3">{user.role}</span>
             </span>
           </Link>
         </aside>

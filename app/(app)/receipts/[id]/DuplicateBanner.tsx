@@ -18,7 +18,7 @@ export function DuplicateBanner({
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="mb-4 rounded-2xl bg-warn-soft px-4 py-3 text-sm text-warn">
+    <div className="mb-4 rounded-2xl bg-warn-soft px-4 py-3 text-callout text-warn">
       <p className="flex items-center gap-2 font-medium">
         <Copy size={16} /> This looks like a receipt you already have
       </p>
@@ -31,7 +31,7 @@ export function DuplicateBanner({
         <div className="mt-2 flex gap-2 pl-6">
           <button
             type="button"
-            className="btn-secondary min-h-9 px-3 text-sm"
+            className="btn-secondary min-h-9 px-3 text-callout"
             disabled={pending}
             onClick={() => {
               start(async () => {
@@ -44,7 +44,7 @@ export function DuplicateBanner({
           </button>
           <button
             type="button"
-            className="btn-ghost min-h-9 px-3 text-sm"
+            className="btn-ghost min-h-9 px-3 text-callout"
             disabled={pending}
             onClick={() =>
               start(async () => {

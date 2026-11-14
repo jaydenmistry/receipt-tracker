@@ -124,8 +124,8 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
                   <ClipboardCheck size={20} aria-hidden />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-medium">{plural(toCheck, "receipt")} to check</span>
-                  <span className="block text-[13px] text-ink-2">Claude wasn&apos;t sure about something</span>
+                  <span className="block text-callout font-medium">{plural(toCheck, "receipt")} to check</span>
+                  <span className="block text-footnote text-ink-2">Claude wasn&apos;t sure about something</span>
                 </span>
                 <ChevronRight size={20} className="text-ink-3" aria-hidden />
               </Link>

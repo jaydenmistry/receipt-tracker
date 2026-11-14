@@ -98,7 +98,7 @@ export function AcceptInviteForm({ token, email, googleEnabled }: { token: strin
           />
         </div>
         {error && (
-          <p role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
+          <p role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-callout text-bad">
             {error}
           </p>
         )}
@@ -109,7 +109,7 @@ export function AcceptInviteForm({ token, email, googleEnabled }: { token: strin
       </form>
       {googleEnabled && (
         <>
-          <div className="my-5 flex items-center gap-3 text-xs text-ink-3">
+          <div className="my-5 flex items-center gap-3 text-footnote text-ink-3">
             <span className="h-px flex-1 bg-line" />
             or
             <span className="h-px flex-1 bg-line" />
@@ -120,7 +120,7 @@ export function AcceptInviteForm({ token, email, googleEnabled }: { token: strin
           </button>
         </>
       )}
-      <p className="mt-4 text-center text-xs text-ink-3">You can add Face ID sign-in after you join.</p>
+      <p className="mt-4 text-center text-footnote text-ink-3">You can add Face ID sign-in after you join.</p>
     </div>
   );
 }

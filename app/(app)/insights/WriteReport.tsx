@@ -27,7 +27,7 @@ export function WriteReport({ month, label, since }: { month: string; label: str
     <div>
       <button
         type="button"
-        className="btn-ghost -ml-2 text-sm text-accent"
+        className="btn-ghost -ml-2 text-callout text-accent"
         disabled={pending || waiting}
         onClick={() =>
           start(async () => {
@@ -40,7 +40,7 @@ export function WriteReport({ month, label, since }: { month: string; label: str
       >
         {pending || waiting ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} {waiting ? "Claude is writing it…" : label}
       </button>
-      {error && <p className="text-sm text-bad">{error}</p>}
+      {error && <p className="text-callout text-bad">{error}</p>}
     </div>
   );
 }

@@ -20,11 +20,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5 pt-[calc(env(safe-area-inset-top)+2.5rem)] pb-10">
       <div className="mb-8 text-center">
         <img src="/icons/icon-192.png" alt="" width={64} height={64} className="mx-auto mb-4 rounded-2xl" />
-        <h1 className="text-2xl font-semibold tracking-tight">Receipts</h1>
-        <p className="mt-1 text-sm text-ink-2">The Mistry household receipt tracker</p>
+        <h1 className="text-title">Receipts</h1>
+        <p className="mt-1 text-callout text-ink-2">The Mistry household receipt tracker</p>
       </div>
       <LoginForm next={target} googleEnabled={env.google !== null} />
-      <p className="mt-8 text-center text-xs text-ink-3">Invite only. Ask a household admin for a link.</p>
+      <p className="mt-8 text-center text-footnote text-ink-3">Invite only. Ask a household admin for a link.</p>
     </main>
   );
 }

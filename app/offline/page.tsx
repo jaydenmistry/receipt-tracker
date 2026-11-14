@@ -14,7 +14,7 @@ export default function OfflinePage() {
       <span className="flex size-14 items-center justify-center rounded-2xl bg-surface-2 text-ink-2">
         <WifiOff size={26} />
       </span>
-      <h1 className="text-2xl font-semibold">You&apos;re offline</h1>
+      <h1 className="text-title">You&apos;re offline</h1>
       <p className="text-ink-2">
         Receipts need a connection to load. Anything you scan while offline is kept on this phone and uploads once you&apos;re back.
       </p>

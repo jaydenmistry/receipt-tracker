@@ -93,7 +93,7 @@ export function ThisDevice({ publicKey }: { publicKey: string }) {
   if (support === "checking") return <div className="h-16" />;
   if (support === "ios-install") {
     return (
-      <div className="flex gap-3 rounded-xl bg-surface-2 p-3 text-sm">
+      <div className="flex gap-3 rounded-xl bg-surface-2 p-3 text-callout">
         <Share size={18} className="mt-0.5 shrink-0 text-accent" />
         <p className="text-ink-2">
           On iPhone and iPad, notifications work once Receipts is on your Home Screen: tap <span className="font-medium text-ink">Share</span>, then{" "}
@@ -102,7 +102,7 @@ export function ThisDevice({ publicKey }: { publicKey: string }) {
       </div>
     );
   }
-  if (support === "unsupported") return <p className="text-sm text-ink-2">This browser can&apos;t receive notifications.</p>;
+  if (support === "unsupported") return <p className="text-callout text-ink-2">This browser can&apos;t receive notifications.</p>;
 
   return (
     <div className="space-y-3">
@@ -111,25 +111,25 @@ export function ThisDevice({ publicKey }: { publicKey: string }) {
           {subscribed ? <BellRing size={20} /> : <BellOff size={20} />}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-medium">{subscribed ? "On for this device" : "Off for this device"}</p>
-          <p className="text-xs text-ink-2">{denied ? "Blocked in this browser's site settings. Allow notifications there, then try again." : "Each phone or computer is turned on separately."}</p>
+          <p className="text-callout font-medium">{subscribed ? "On for this device" : "Off for this device"}</p>
+          <p className="text-footnote text-ink-2">{denied ? "Blocked in this browser's site settings. Allow notifications there, then try again." : "Each phone or computer is turned on separately."}</p>
         </div>
         {subscribed ? (
           <div className="flex gap-2">
-            <button type="button" className="btn-secondary min-h-10 text-sm" disabled={testing} onClick={() => startTest(async () => setNote(await sendTestNotification().then((r) => ({ ok: r.ok, text: r.message }))))}>
+            <button type="button" className="btn-secondary min-h-10 text-callout" disabled={testing} onClick={() => startTest(async () => setNote(await sendTestNotification().then((r) => ({ ok: r.ok, text: r.message }))))}>
               {testing ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Test
             </button>
-            <button type="button" className="btn-ghost min-h-10 text-sm" disabled={busy} onClick={disable}>
+            <button type="button" className="btn-ghost min-h-10 text-callout" disabled={busy} onClick={disable}>
               Turn off
             </button>
           </div>
         ) : (
-          <button type="button" className="btn-primary min-h-10 text-sm" disabled={busy || denied} onClick={enable}>
+          <button type="button" className="btn-primary min-h-10 text-callout" disabled={busy || denied} onClick={enable}>
             {busy && <Loader2 size={16} className="animate-spin" />} Turn on
           </button>
         )}
       </div>
-      {note && <p className={`text-sm ${note.ok ? "text-good" : "text-bad"}`}>{note.text}</p>}
+      {note && <p className={`text-callout ${note.ok ? "text-good" : "text-bad"}`}>{note.text}</p>}
     </div>
   );
 }
@@ -150,8 +150,8 @@ export function DeviceRow({ id, label, detail }: { id: string; label: string; de
     <li className="flex items-center gap-3 py-2.5">
       <Smartphone size={18} className="shrink-0 text-ink-3" />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm">{label}</p>
-        <p className="text-xs text-ink-3">{detail}</p>
+        <p className="truncate text-callout">{label}</p>
+        <p className="text-footnote text-ink-3">{detail}</p>
       </div>
       <button type="button" className="btn-ghost size-9 min-h-9 p-0 text-ink-3 hover:text-bad" aria-label={`Remove ${label}`} disabled={pending} onClick={() => start(async () => void (await removeDevice(id)))}>
         {pending ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}

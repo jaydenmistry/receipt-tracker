@@ -39,12 +39,12 @@ function Item({ icon: Icon, title, body, links }: { icon: LucideIcon; title: str
         <Icon size={19} aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <h2 className="text-[15px] font-semibold">{title}</h2>
-        <p className="text-sm text-ink-2">{body}</p>
+        <h2 className="text-callout font-semibold">{title}</h2>
+        <p className="text-callout text-ink-2">{body}</p>
       </div>
       <div className="flex w-full flex-wrap gap-2 pl-13 sm:w-auto sm:pl-0">
         {links.map((l) => (
-          <a key={l.href} href={l.href} download className="btn-secondary min-h-10 text-sm">
+          <a key={l.href} href={l.href} download className="btn-secondary min-h-10 text-callout">
             <Download size={15} aria-hidden /> {l.label}
           </a>
         ))}
@@ -65,7 +65,7 @@ export default async function ExportsPage({ searchParams }: { searchParams: Prom
       <>
         <PageHeader title="Exports" subtitle="Your receipts as a spreadsheet, PDFs or one big zip." />
         <PageBody>
-          <div className="card max-w-2xl p-6 text-[15px] text-ink-2">Nothing to export yet. Once a few receipts are filed, they can be downloaded here.</div>
+          <div className="card max-w-2xl p-6 text-callout text-ink-2">Nothing to export yet. Once a few receipts are filed, they can be downloaded here.</div>
         </PageBody>
       </>
     );
@@ -86,14 +86,14 @@ export default async function ExportsPage({ searchParams }: { searchParams: Prom
                   key={y}
                   href={`/exports?year=${y}`}
                   aria-current={y === year ? "page" : undefined}
-                  className="shrink-0 rounded-full border border-line px-3 py-1.5 text-sm text-ink-2 aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent"
+                  className="shrink-0 rounded-full border border-line px-3 py-1.5 text-callout text-ink-2 aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent"
                 >
                   {y}
                 </Link>
               ))}
             </nav>
           )}
-          <p className="px-1 text-sm text-ink-2">
+          <p className="px-1 text-callout text-ink-2">
             {year}: {plural(info.receipts, "receipt")}
             {year === thisYear ? " so far" : ""}. Exports include household receipts and your own private ones.
           </p>

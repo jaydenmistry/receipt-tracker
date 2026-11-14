@@ -80,18 +80,18 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
               {overall ? (
                 <MeterList rows={[{ key: "all", name: "Everything", icon: "receipt-text", color: "var(--color-accent)", cents: total, budgetCents: overall.amountCents }]} emptyText="" />
               ) : (
-                <p className="text-sm text-ink-2">
+                <p className="text-callout text-ink-2">
                   {money(total)} spent in {formatMonth(month)}. Set an overall budget to see how the month is tracking.
                 </p>
               )}
               {budgetTotal > 0 && overall && budgetTotal > overall.amountCents && (
-                <p className="mt-3 text-xs text-warn">Category budgets add up to {money(budgetTotal, { whole: true })}, more than the overall budget.</p>
+                <p className="mt-3 text-footnote text-warn">Category budgets add up to {money(budgetTotal, { whole: true })}, more than the overall budget.</p>
               )}
             </section>
 
             <section className="card p-4">
               <h2 className="mb-3 font-semibold">By category</h2>
-              {catBudgets.length === 0 && <p className="mb-3 text-sm text-ink-3">No category budgets yet.</p>}
+              {catBudgets.length === 0 && <p className="mb-3 text-callout text-ink-3">No category budgets yet.</p>}
               <MeterList
                 rows={catBudgets.map(({ budget, cat, spent }) => ({
                   key: budget.id,
@@ -118,11 +118,11 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
             {unbudgeted.length > 0 && (
               <section className="card p-4">
                 <h2 className="mb-1 font-semibold">Spending without a budget</h2>
-                <p className="mb-3 text-sm text-ink-2">This month, in categories with no limit set.</p>
+                <p className="mb-3 text-callout text-ink-2">This month, in categories with no limit set.</p>
                 <ul className="divide-y divide-line">
                   {unbudgeted.map((u) => (
                     <li key={u.id ?? "none"} className="flex flex-wrap items-center gap-2 py-2">
-                      <span className="min-w-0 flex-1 truncate text-[15px]">{u.cat?.name ?? "Uncategorized"}</span>
+                      <span className="min-w-0 flex-1 truncate text-callout">{u.cat?.name ?? "Uncategorized"}</span>
                       <span className="tnum font-medium">{money(u.cents, { whole: true })}</span>
                       {editable && u.id && <BudgetEdit categoryId={u.id} cents={null} label={u.cat?.name ?? ""} spent={u.cents} monthLabel={monthLabel} />}
                     </li>
@@ -133,23 +133,23 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
 
             <section id="recurring" className="card scroll-mt-6 p-4">
               <h2 className="mb-1 font-semibold">Recurring &amp; subscriptions</h2>
-              <p className="mb-3 text-sm text-ink-2">Found automatically from shared receipts that repeat on a schedule.</p>
+              <p className="mb-3 text-callout text-ink-2">Found automatically from shared receipts that repeat on a schedule.</p>
               {active.length === 0 ? (
-                <p className="py-2 text-sm text-ink-3">Nothing recurring spotted yet. It takes about three charges to notice one.</p>
+                <p className="py-2 text-callout text-ink-3">Nothing recurring spotted yet. It takes about three charges to notice one.</p>
               ) : (
                 <ul className="divide-y divide-line">
                   {active.map((s) => (
                     <li key={s.id} className="flex items-center gap-3 py-2.5">
                       <div className="min-w-0 flex-1">
-                        <p className="flex items-center gap-2 text-[15px]">
+                        <p className="flex items-center gap-2 text-callout">
                           <span className="truncate">{s.merchantName}</span>
                           {s.isSubscription && <span className="chip bg-accent-soft text-accent">Subscription</span>}
                         </p>
-                        <p className="text-xs text-ink-2">
+                        <p className="text-footnote text-ink-2">
                           {CADENCE[s.cadence] ?? s.cadence} · next around {formatDate(s.nextExpected)}
                         </p>
                       </div>
-                      <span className="tnum shrink-0 text-right text-sm font-medium">
+                      <span className="tnum shrink-0 text-right text-callout font-medium">
                         {s.isSubscription ? "" : "~"}
                         {money(s.avgAmountCents)}
                       </span>
@@ -159,13 +159,13 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
                 </ul>
               )}
               {subsMonthly > 0 && (
-                <div className="mt-2 flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2.5 text-sm">
+                <div className="mt-2 flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2.5 text-callout">
                   <span className="text-ink-2">Subscriptions add up to</span>
                   <span className="tnum font-medium">{money(subsMonthly)}/mo</span>
                 </div>
               )}
               {hidden.length > 0 && (
-                <details className="mt-2 text-sm">
+                <details className="mt-2 text-callout">
                   <summary className="cursor-pointer text-ink-2">Hidden ({hidden.length})</summary>
                   <ul className="mt-1 divide-y divide-line">
                     {hidden.map((s) => (

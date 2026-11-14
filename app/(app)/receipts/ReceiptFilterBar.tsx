@@ -66,7 +66,7 @@ export function ReceiptFilterBar({ filters, categories, people }: { filters: Rec
           <SlidersHorizontal size={17} aria-hidden />
           Filter
           {active > 0 && (
-            <span className="tnum -mr-1 min-w-5 rounded-full bg-accent px-1.5 text-xs leading-5 text-accent-ink">
+            <span className="tnum -mr-1 min-w-5 rounded-full bg-accent px-1.5 text-caption leading-5 text-accent-ink">
               {active}
               <span className="sr-only"> active</span>
             </span>
@@ -154,7 +154,7 @@ export function ReceiptFilterBar({ filters, categories, people }: { filters: Rec
               <input id="f-to" type="date" className="input" value={draft.to} onChange={(e) => set("to", e.target.value)} />
             </div>
           </div>
-          <label className="flex min-h-11 items-center gap-3 text-[15px]">
+          <label className="flex min-h-11 items-center gap-3 text-callout">
             <input type="checkbox" className="size-5 accent-[var(--accent)]" checked={draft.tax === "any"} onChange={(e) => set("tax", e.target.checked ? "any" : "")} />
             Only tax-deductible
           </label>
