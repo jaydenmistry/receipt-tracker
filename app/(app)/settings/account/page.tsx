@@ -35,7 +35,7 @@ export default async function AccountPage() {
   return (
     <>
       <PageHeader title="Your account" subtitle={user.email} back={{ href: "/settings", label: "Settings" }} />
-      <PageBody className="max-w-2xl space-y-6">
+      <PageBody narrow className="space-y-6">
         <Group title="Profile" id="g-profile">
           <div className="p-4">
             <ProfileForm name={user.name} color={user.color} colors={PERSON_COLORS} />

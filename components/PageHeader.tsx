@@ -31,6 +31,13 @@ export function PageHeader({
   );
 }
 
-export function PageBody({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+/** The page's content column. `narrow` keeps lists and forms to a readable width, left-aligned under the title. */
+export function PageBody({ children, className = "", narrow = false }: { children: React.ReactNode; className?: string; narrow?: boolean }) {
+  if (narrow)
+    return (
+      <div className="mx-auto max-w-5xl px-4 sm:px-6">
+        <div className={`max-w-2xl ${className}`}>{children}</div>
+      </div>
+    );
   return <div className={`mx-auto max-w-5xl px-4 sm:px-6 ${className}`}>{children}</div>;
 }

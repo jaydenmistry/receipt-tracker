@@ -38,7 +38,7 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" />
-      <PageBody className="max-w-2xl space-y-6">
+      <PageBody narrow className="space-y-6">
         <Group title="You" id="g-you">
           <NavRow href="/settings/account" icon={UserRound} tile="blue" label="Your account" detail="Name, appearance, password, Face ID" />
           <NavRow href="/settings/notifications" icon={Bell} tile="pink" label="Notifications" detail="Push alerts on your phone" />

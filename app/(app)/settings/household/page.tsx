@@ -28,7 +28,7 @@ export default async function HouseholdPage() {
   return (
     <>
       <PageHeader title="People" subtitle="Who can sign in, and what they can do." back={{ href: "/settings", label: "Settings" }} />
-      <PageBody className="max-w-2xl space-y-6">
+      <PageBody narrow className="space-y-6">
         <Group title="People" id="g-people" note="Tap someone to change their role or the addresses they forward receipts from.">
           {people.map((p) => (
             <PersonRow

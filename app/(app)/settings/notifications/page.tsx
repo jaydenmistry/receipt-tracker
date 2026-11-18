@@ -40,7 +40,7 @@ export default async function NotificationsPage() {
   return (
     <>
       <PageHeader title="Notifications" back={{ href: "/settings", label: "Settings" }} />
-      <PageBody className="max-w-2xl space-y-6">
+      <PageBody narrow className="space-y-6">
         <Group title="This device" id="g-device">
           <div className="p-4">
             <ThisDevice publicKey={keys.publicKey} />

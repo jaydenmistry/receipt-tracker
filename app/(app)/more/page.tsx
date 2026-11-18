@@ -16,7 +16,7 @@ export default async function MorePage() {
   return (
     <>
       <PageHeader title="More" />
-      <PageBody className="max-w-2xl space-y-6">
+      <PageBody narrow className="space-y-6">
         <Link href="/settings/account" data-nav="forward" className="card flex items-center gap-3 p-4 hover:bg-surface-2">
           <Avatar name={user.name} color={user.color} size={52} />
           <span className="min-w-0 flex-1">
