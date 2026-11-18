@@ -241,6 +241,32 @@ From UI/UX Pro Max's pre-delivery checklist, adapted for a web app:
 - **Changed from the plan:** "tap-to-inspect" for Insights' categories became a link to their receipts, which answers "what was that?" better than a tooltip.
   The Budgets page keeps its plain month switcher; only Home pages by swipe.
 
+### Round 5: Settings, desktop and polish (done)
+
+- **Settings** is a grouped list like iOS Settings: You (Your account, Notifications), Household (People, Categories and Filing rules, with their counts) and
+  System, whose detail line turns red with a warning icon when something needs attention. Each row has a coloured icon tile, a value and a chevron.
+- **People** opens a sheet per person: their role as a checked list that says what each role can do, the addresses they forward receipts from, and, apart at
+  the bottom in red, "Disable Sam's account" (with Undo). Inviting someone and the invites still waiting are groups of their own. Your own sheet has no
+  disable button.
+- **More** starts with your profile card, then grouped rows (Review shows how many are waiting), Settings on its own, and Sign out alone in red. Your account
+  and Notifications use the same grouped sections. On desktop these lists keep to a readable width, lined up under the title.
+- **Touch areas:** a `hit` utility gives a control a 44×44 touch area without changing how it looks, and every button has it. The person switch, the colour
+  swatches, the tax-year pills and the switches are now 44px targets too. (The row buttons that appear on hover stay 36px: they only show with a mouse.)
+- **Type:** the leftover pixel sizes and `text-sm`/`text-xs` are on the scale now (callout, footnote, caption, body, title). Secondary lines grew from 12 to
+  13px. Chips never wrap.
+- **Large text:** checked at 150% and 200% text size. Detail rows put the value under the label when both don't fit; warranty rows move the days chip and
+  Done under the item name (a container query in rem, so it follows the text size); inputs grow with the text but never drop below 16px (which would make
+  iOS zoom).
+- **Gestures:** the sheet, the swipe rows and the photo viewer share one set of gesture maths (`lib/client/gesture.ts`). An open swipe row now closes when you
+  tap anywhere else or scroll, as in Mail.
+- **Reduced motion:** sheets fade instead of sliding, the month pager and review cards don't slide, and nothing is lost. Turning it on no longer makes the
+  sheet's first render differ from the server's.
+- **Measured:** contrast on every screen in light and dark (no text under 4.5:1), no sideways scrolling at 375, 390, 844 (landscape) and 1280px, focus returns
+  to whatever opened a sheet, and no console errors. The security headers are unchanged.
+- **Changed from the plan:** on desktop, sheets stay centred dialogs (a fade and a slight scale) rather than popovers anchored to their buttons. It is one
+  component with one focus trap, and macOS presents tasks like these as centred sheets too. The read/edit switch keeps its cross-fade; a spring there added
+  motion without making anything clearer.
+
 ## Notes on the skills
 
 - Both skills were downloaded and read in full, and their scripts checked (no network calls; files are written only when asked), then installed in `~/.claude/skills`.
