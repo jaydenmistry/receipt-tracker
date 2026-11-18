@@ -25,38 +25,26 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
   return (
     <>
       <PageHeader title="Categories" subtitle="What receipts get filed under. Claude picks from these." back={{ href: "/settings", label: "Settings" }} />
-      <PageBody>
-        <div className="max-w-2xl space-y-3">
-          {parents.map((p) => {
-            const children = cats.filter((x) => x.parentId === p.id && (showArchived || !x.archived));
-            const total = (countOf.get(p.id) ?? 0) + children.reduce((s, ch) => s + (countOf.get(ch.id) ?? 0), 0);
-            return (
-              <section key={p.id} className="card px-4 py-2">
-                <CategoryRow cat={p} count={total} taxLabel={taxLabel(p.taxType)} taxOptions={taxOptions} />
-                {(children.length > 0 || !p.archived) && (
-                  <div className="ml-4 border-l border-line pl-4">
-                    {children.map((ch) => (
-                      <CategoryRow key={ch.id} cat={ch} parentColor={p.color} count={countOf.get(ch.id) ?? 0} taxLabel={taxLabel(ch.taxType)} taxOptions={taxOptions} />
-                    ))}
-                    {!p.archived && (
-                      <div className="py-1">
-                        <AddCategory parentId={p.id} parentColor={p.color} taxOptions={taxOptions} label={`Subcategory of ${p.name}`} />
-                      </div>
-                    )}
-                  </div>
-                )}
-              </section>
-            );
-          })}
-          <div className="card px-4 py-3">
-            <AddCategory parentId={null} taxOptions={taxOptions} label="New category" />
-          </div>
-          {archivedCount > 0 && (
-            <Link href={showArchived ? "/settings/categories" : "/settings/categories?archived=1"} className="block px-1 text-callout text-accent">
-              {showArchived ? "Hide archived" : `Show ${archivedCount} archived`}
-            </Link>
-          )}
-        </div>
+      <PageBody narrow className="space-y-4">
+        {parents.map((p) => {
+          const children = cats.filter((x) => x.parentId === p.id && (showArchived || !x.archived));
+          const total = (countOf.get(p.id) ?? 0) + children.reduce((s, ch) => s + (countOf.get(ch.id) ?? 0), 0);
+          return (
+            <section key={p.id} aria-label={p.name} className="card divide-y divide-line overflow-hidden">
+              <CategoryRow cat={p} count={total} taxLabel={taxLabel(p.taxType)} taxOptions={taxOptions} />
+              {children.map((ch) => (
+                <CategoryRow key={ch.id} cat={ch} parentName={p.name} parentColor={p.color} count={countOf.get(ch.id) ?? 0} taxLabel={taxLabel(ch.taxType)} taxOptions={taxOptions} />
+              ))}
+              {!p.archived && <AddCategory parentId={p.id} parentName={p.name} parentColor={p.color} taxOptions={taxOptions} />}
+            </section>
+          );
+        })}
+        <AddCategory parentId={null} taxOptions={taxOptions} />
+        {archivedCount > 0 && (
+          <Link href={showArchived ? "/settings/categories" : "/settings/categories?archived=1"} className="hit inline-block px-4 text-callout text-accent">
+            {showArchived ? "Hide archived" : `Show ${archivedCount} archived`}
+          </Link>
+        )}
       </PageBody>
     </>
   );
