@@ -405,6 +405,9 @@ export function ReceiptView({
               </div>
             )}
 
+            {!editing && children}
+
+            {/* Last on the screen, as in iOS: the delete sits below everything there is to read. */}
             {!editing && editable && status !== "processing" && (
               <Group>
                 <button type="button" onClick={() => setConfirm("reread")} className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-body text-accent hover:bg-surface-2">
@@ -425,8 +428,6 @@ export function ReceiptView({
                 </button>
               </Group>
             )}
-
-            {!editing && children}
           </div>
         </div>
       </PageBody>

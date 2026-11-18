@@ -14,6 +14,9 @@ import { TrackPurchaseForm, WarrantyToggle } from "../../warranties/WarrantyCont
 
 export const metadata = { title: "Receipt" };
 
+/** Activity entries shown before "Show N earlier". */
+const RECENT_EVENTS = 5;
+
 const EVENT_TEXT: Record<string, string> = {
   created: "Uploaded",
   extracted: "Read by Claude",
@@ -73,6 +76,26 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
       )}
     </>
   );
+
+  const eventItem = (e: (typeof events)[number]) => {
+    const d = (e.data ?? {}) as Record<string, unknown>;
+    const extra =
+      e.type === "extracted" && typeof d.confidence === "number"
+        ? ` · ${Math.round(d.confidence * 100)}% sure`
+        : e.type === "edited" && Array.isArray(d.changed) && d.changed.length
+          ? ` · ${d.changed.join(", ")}`
+          : e.type === "created" && typeof d.source === "string"
+            ? ` · ${d.source}`
+            : "";
+    return (
+      <li key={e.id} className="text-ink-2">
+        <span className="text-ink">{EVENT_TEXT[e.type] ?? e.type}</span>
+        {e.userName && <> by {e.userName}</>}
+        {extra}
+        <span className="ml-2 text-footnote text-ink-3">{when.format(e.createdAt)}</span>
+      </li>
+    );
+  };
 
   return (
     <ReceiptView
@@ -146,27 +169,17 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         <h2 id="g-activity" className="px-4 pb-1.5 text-footnote font-semibold text-ink-2">
           Activity
         </h2>
-        <ol className="ml-4 space-y-1.5 border-l border-line pl-4 text-callout">
-          {events.map((e) => {
-            const d = (e.data ?? {}) as Record<string, unknown>;
-            const extra =
-              e.type === "extracted" && typeof d.confidence === "number"
-                ? ` · ${Math.round(d.confidence * 100)}% sure`
-                : e.type === "edited" && Array.isArray(d.changed) && d.changed.length
-                  ? ` · ${d.changed.join(", ")}`
-                  : e.type === "created" && typeof d.source === "string"
-                    ? ` · ${d.source}`
-                    : "";
-            return (
-              <li key={e.id} className="text-ink-2">
-                <span className="text-ink">{EVENT_TEXT[e.type] ?? e.type}</span>
-                {e.userName && <> by {e.userName}</>}
-                {extra}
-                <span className="ml-2 text-footnote text-ink-3">{when.format(e.createdAt)}</span>
-              </li>
-            );
-          })}
-        </ol>
+        <ol className="ml-4 space-y-1.5 border-l border-line pl-4 text-callout">{events.slice(0, RECENT_EVENTS).map(eventItem)}</ol>
+        {events.length > RECENT_EVENTS && (
+          // The latest few, then the rest on request: a long history shouldn't push everything below it out of reach.
+          <details className="group">
+            <summary className="hit ml-4 inline-flex min-h-11 cursor-pointer list-none items-center gap-1 pl-4 text-callout text-accent [&::-webkit-details-marker]:hidden">
+              <span className="group-open:hidden">Show {events.length - RECENT_EVENTS} earlier</span>
+              <span className="hidden group-open:inline">Show fewer</span>
+            </summary>
+            <ol className="ml-4 space-y-1.5 border-l border-line pl-4 text-callout">{events.slice(RECENT_EVENTS).map(eventItem)}</ol>
+          </details>
+        )}
         {receipt.aiModel && (
           <p className="mt-3 px-4 text-footnote text-ink-3">
             Read by {receipt.aiModel} via {receipt.aiProvider === "api" ? "the API" : "your Claude plan"}.
