@@ -3,7 +3,7 @@ export type NavDirection = "forward" | "back" | "tab" | "none";
 /**
  * Which way a navigation should animate: "forward" slides the new page in from
  * the right (drilling in), "back" from the left (returning up the hierarchy),
- * "tab" cross-fades (switching sections from the tab bar or sidebar), "none"
+ * "tab" switches at once (sections in the tab bar or sidebar), "none"
  * when only the query string changes. A link can force one with data-nav.
  */
 export function navDirection(from: string, to: string, opts: { hint?: string; fromNav?: boolean } = {}): NavDirection {

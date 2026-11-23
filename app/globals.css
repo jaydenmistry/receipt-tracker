@@ -302,8 +302,9 @@ select.field {
 }
 
 /*
- * Page transitions (React <ViewTransition> in AppShell). Pages cross-fade by
- * default; html[data-nav] (set from the link clicked) adds a short slide:
+ * Page transitions (React <ViewTransition> in AppShell). Tabs switch
+ * without one (see AppShell); other pages cross-fade, and html[data-nav] (set
+ * from the link clicked) adds a short slide:
  * forward comes in from the right, back from the left, so a page leaves the
  * way it came. The tab bar and sidebar hold still above the moving page.
  */

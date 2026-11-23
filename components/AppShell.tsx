@@ -65,9 +65,9 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
     { href: "/more", label: "More", icon: Menu },
   ];
 
-  // Page transitions slide forward when drilling in, back when returning, and
-  // cross-fade between tabs. The direction is decided from the link clicked
-  // and read by the ::view-transition CSS in globals.css.
+  // Page transitions slide forward when drilling in and back when returning.
+  // Tabs switch at once, as on iOS. The direction is decided from the link
+  // clicked and read by the ::view-transition CSS in globals.css.
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -80,7 +80,20 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
       root.dataset.navTo = to.pathname;
     };
     document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
+    // For a tab switch, look like a browser without view transitions, so React
+    // swaps the page in directly. Giving <ViewTransition> the class "none"
+    // isn't enough: React still has the browser snapshot the whole page (long,
+    // with blurred bars) first, which stutters on phones.
+    const native = document.startViewTransition;
+    if (native)
+      Object.defineProperty(document, "startViewTransition", {
+        configurable: true,
+        get: () => (document.documentElement.dataset.nav === "tab" ? undefined : native),
+      });
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      Reflect.deleteProperty(document, "startViewTransition"); // back to the prototype's own
+    };
   }, []);
   useEffect(() => {
     // Once the tagged navigation has arrived and its transition has played,
