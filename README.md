@@ -41,7 +41,8 @@ npm run worker                                       # reading, reminders, repor
 npm run dev:seed                                     # optional: six months of demo receipts
 ```
 
-Checks: `npm run typecheck`, `npm run lint`, `npm test`.
+Checks: `npm run typecheck`, `npm run lint`, `npm test`. `npm run test:e2e` builds the app and drives it in a phone-sized browser. It needs Docker and
+the dev Postgres, and uses its own database, so your dev data stays as it is.
 
 The SF Pro font isn't in the repo (its licence doesn't allow redistribution). Build the subset once from your own copy with `scripts/subset-font.sh path/to/SF-Pro.ttf`; without it the system
 font is used.
@@ -72,7 +73,7 @@ Updates: a timer on the server runs the deploy script when `main` moves. It back
 
 ### Email receipts
 
-Forward receipts to the household's Gmail address and they're filed like photos. Only mail from a household member's address (or an alias added under Settings → Household) that passes
+Forward receipts to the household's Gmail address and they're filed like photos. Only mail from a household member's address (or an alias added under Settings → People) that passes
 Gmail's DKIM/DMARC checks is filed; everything else is moved to a "Not filed" folder and listed under Settings → System. To turn it on, create a Gmail
 [app password](https://myaccount.google.com/apppasswords) and set `RECEIPT_IMAP_PASSWORD` on the server. The same password sends invite emails.
 

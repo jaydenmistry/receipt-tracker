@@ -261,6 +261,10 @@ From UI/UX Pro Max's pre-delivery checklist, adapted for a web app:
   tap anywhere else or scroll, as in Mail.
 - **Reduced motion:** sheets fade instead of sliding, the month pager and review cards don't slide, and nothing is lost. Turning it on no longer makes the
   sheet's first render differ from the server's.
+- **Sheets for the rest:** categories are edited, and warranties tracked, in a sheet like everything else.
+- **End of a receipt:** Read again and Delete come last, and the activity list shows the latest five entries with the earlier ones folded.
+- **Tabs switch at once**, as on iOS, instead of cross-fading. The fade needed a snapshot of the whole page, blurred bars included, and stuttered on a phone.
+  Opening and leaving a receipt still slides.
 - **Measured:** contrast on every screen in light and dark (no text under 4.5:1), no sideways scrolling at 375, 390, 844 (landscape) and 1280px, focus returns
   to whatever opened a sheet, and no console errors. The security headers are unchanged.
 - **Changed from the plan:** on desktop, sheets stay centred dialogs (a fade and a slight scale) rather than popovers anchored to their buttons. It is one
