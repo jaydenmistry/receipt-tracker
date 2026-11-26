@@ -20,8 +20,8 @@ const base: Extraction = {
   category: "groceries",
   tax_type: null,
   line_items: [
-    { description: "BANANAS", name: null, quantity: null, unit_price: null, total: 1.99, category: "groceries", tax_type: null, warranty_months: null },
-    { description: "STUFF", name: null, quantity: 1, unit_price: null, total: 41.92, category: "groceries", tax_type: null, warranty_months: null },
+    { description: "BANANAS", name: null, product: null, size: null, size_unit: null, quantity: null, unit_price: null, total: 1.99, category: "groceries", tax_type: null, warranty_months: null },
+    { description: "STUFF", name: null, product: null, size: null, size_unit: null, quantity: 1, unit_price: null, total: 41.92, category: "groceries", tax_type: null, warranty_months: null },
   ],
   return_days: 30,
   return_by: null,

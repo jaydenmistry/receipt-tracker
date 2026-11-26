@@ -25,6 +25,10 @@ export interface DerivedItem {
   position: number;
   description: string;
   normalizedName: string | null;
+  /** What it is without store brand or size, for matching purchases across stores. */
+  product: string | null;
+  size: number | null;
+  unit: string | null;
   quantity: number;
   unitPriceCents: number | null;
   totalCents: number;
@@ -109,6 +113,9 @@ export function deriveExtraction(
       position: i,
       description: li.description.trim().slice(0, 300),
       normalizedName: li.name?.trim() || null,
+      product: li.product?.trim().slice(0, 120) || null,
+      size: li.size && li.size > 0 && li.size_unit ? li.size : null,
+      unit: li.size && li.size > 0 ? li.size_unit : null,
       quantity: li.quantity && li.quantity > 0 ? li.quantity : 1,
       unitPriceCents: toCents(li.unit_price),
       totalCents: toCents(li.total) ?? 0,

@@ -7,15 +7,17 @@ import { db, schema } from "@/lib/db";
 import type { Receipt, ReceiptFile } from "@/lib/db/schema";
 import { aiTiles, hammingHex } from "@/lib/images";
 import { deferAll, enqueue } from "@/lib/jobs";
-import { merchantKey, tidyMerchantName } from "@/lib/merchants";
+import { tidyMerchantName } from "@/lib/merchants";
 import { ocrImage } from "@/lib/ocr";
 import { parseOcrText } from "@/lib/ocr-parse";
+import { commonProducts, linkItems } from "@/lib/products/link";
 import { addMonths, deriveExtraction, statusFor, type Derived, type ReviewReason } from "@/lib/receipts/derive";
 import { applyRules, type Rule } from "@/lib/rules";
 import { env } from "@/lib/env";
 import { notifySystem } from "@/lib/notify";
 import { getSetting, setSetting } from "@/lib/settings";
 import { getFile } from "@/lib/storage";
+import { resolveStore } from "@/lib/stores";
 
 export type ExtractOutcome = { kind: "done" } | { kind: "retry"; error: string } | { kind: "defer"; until: Date; reason: string };
 
@@ -115,6 +117,7 @@ export async function runExtraction(receiptId: string, job: { force?: boolean; a
         const slug = cats.byId.get(r.categoryId)?.slug;
         return slug ? [{ matchType: r.matchType, pattern: r.pattern, categorySlug: slug }] : [];
       }),
+      products: await commonProducts(),
       pageCount: pages.length,
       tiles: images.length,
       hint: receipt.notes,
@@ -179,13 +182,6 @@ async function markFailed(receipt: Receipt, error: string) {
 
 type Cats = Awaited<ReturnType<typeof loadCategories>>;
 
-export async function upsertMerchant(name: string): Promise<{ id: string; key: string }> {
-  const key = merchantKey(name);
-  await db.insert(schema.merchants).values({ name, key }).onConflictDoNothing();
-  const row = await db.query.merchants.findFirst({ where: eq(schema.merchants.key, key) });
-  return { id: row!.id, key };
-}
-
 export async function findDuplicate(receipt: Pick<Receipt, "id" | "phash">, d: Pick<Derived, "totalCents" | "purchaseDate">, merchantId: string | null): Promise<string | null> {
   const r = schema.receipts;
   const sameAmountDay = d.totalCents !== null && d.purchaseDate !== null ? and(eq(r.totalCents, d.totalCents), eq(r.purchaseDate, d.purchaseDate)) : undefined;
@@ -226,8 +222,8 @@ async function saveExtraction(
   const d = deriveExtraction(x, { categoryIdBySlug: cats.idBySlug, today: todayIso(), confidenceThreshold: threshold });
   const reasons = new Set<ReviewReason>(d.reasons);
 
-  const name = d.merchantName ? tidyMerchantName(d.merchantName) : null;
-  const merchant = name ? await upsertMerchant(name) : null;
+  const merchant = d.merchantName ? await resolveStore(tidyMerchantName(d.merchantName)) : null;
+  const name = merchant?.name ?? null;
 
   // Household rules beat the model.
   const target = {
@@ -267,11 +263,12 @@ async function saveExtraction(
   await db.transaction(async (tx) => {
     await tx.delete(schema.warranties).where(eq(schema.warranties.receiptId, receipt.id));
     await tx.delete(schema.lineItems).where(eq(schema.lineItems.receiptId, receipt.id));
+    const productIds = await linkItems(tx, merchant?.id ?? null, d.items);
     const inserted = d.items.length
       ? await tx
           .insert(schema.lineItems)
           .values(
-            d.items.map((i) => ({
+            d.items.map((i, n) => ({
               receiptId: receipt.id,
               position: i.position,
               description: i.description,
@@ -282,6 +279,7 @@ async function saveExtraction(
               categoryId: i.categoryId,
               taxType: i.taxType,
               isWarrantyCandidate: i.warrantyMonths !== null,
+              productId: productIds[n],
             })),
           )
           .returning({ id: schema.lineItems.id, position: schema.lineItems.position })
@@ -397,8 +395,9 @@ async function ocrFallback(receipt: Receipt, pages: ReceiptFile[], reason: "ocr_
   if (total === null) reasons.add("missing_total");
   if (!date) reasons.add("missing_date");
 
-  const name = receipt.merchantName ?? (parsed.merchantName ? tidyMerchantName(parsed.merchantName) : null);
-  const merchant = name && !receipt.merchantId ? await upsertMerchant(name) : null;
+  const read = receipt.merchantName ?? (parsed.merchantName ? tidyMerchantName(parsed.merchantName) : null);
+  const merchant = read && !receipt.merchantId ? await resolveStore(read) : null;
+  const name = merchant?.name ?? read;
   const ocrText = [doc ? `[document text]\n${doc}` : null, ocr ? `[ocr]\n${ocr.slice(0, 20_000)}` : null].filter(Boolean).join("\n\n") || null;
 
   await db

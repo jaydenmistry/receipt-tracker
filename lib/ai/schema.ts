@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UNIT_KEYS } from "@/lib/products/match";
 
 /**
  * What Claude returns for one receipt. Amounts are in DOLLARS as printed (the
@@ -11,7 +12,13 @@ const money = z.number().nullable();
 export const LineItemSchema = z.object({
   description: z.string().describe("The line exactly as printed, e.g. 'GV 2% MLK GAL'"),
   name: z.string().nullable().describe("Plain-English product name, e.g. 'Great Value 2% milk, 1 gallon'"),
-  quantity: z.number().nullable(),
+  product: z
+    .string()
+    .nullable()
+    .describe("What it is, for comparing prices between stores: no store brand and no size, but keep national brands, e.g. '2% milk', 'Large eggs', 'Cheerios'"),
+  size: z.number().nullable().describe("Package size as a number, e.g. 1 for '1 gallon', 12 for '12 ct'; 1 for items sold by weight; null if not shown"),
+  size_unit: z.enum(UNIT_KEYS).nullable().describe("Unit of size; for items sold by weight, the unit of the weight (usually lb)"),
+  quantity: z.number().nullable().describe("How many packages, or the weight for items sold by weight"),
   unit_price: money,
   total: z.number().describe("Line total in dollars; negative for discounts/coupons on their own line"),
   category: z.string().nullable().describe("Category slug from the provided list"),

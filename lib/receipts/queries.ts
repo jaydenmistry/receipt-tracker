@@ -15,6 +15,7 @@ export interface ReceiptFilters {
   from?: string;
   to?: string;
   tax?: string;
+  store?: string; // merchant id
 }
 
 export interface ReceiptRow {
@@ -53,6 +54,7 @@ function filterSql(userId: string, f: ReceiptFilters): SQL {
     parts.push(or(eq(r.categoryId, f.category), inArray(r.categoryId, db.select({ id: c.id }).from(c).where(eq(c.parentId, f.category))))!);
   }
   if (f.person && f.person.length < 100) parts.push(eq(r.ownerId, f.person));
+  if (f.store && UUID.test(f.store)) parts.push(eq(r.merchantId, f.store));
   if (f.status && ["processing", "needs_review", "filed", "failed"].includes(f.status)) parts.push(eq(r.status, f.status));
   if (validDate(f.from)) parts.push(gte(r.purchaseDate, validDate(f.from)!));
   if (validDate(f.to)) parts.push(lte(r.purchaseDate, validDate(f.to)!));
@@ -134,6 +136,12 @@ export async function categoryOptions(): Promise<CategoryOption[]> {
     }
   }
   return out;
+}
+
+/** Every category's icon and color, archived ones too: old receipts still wear them. */
+export async function categoryLooks() {
+  const rows = await db.select({ id: c.id, icon: c.icon, color: c.color }).from(c);
+  return new Map(rows.map((x) => [x.id, x]));
 }
 
 export async function getReceiptDetail(userId: string, id: string) {

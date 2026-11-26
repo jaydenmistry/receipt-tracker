@@ -12,6 +12,7 @@ export type JobType =
   | "notify" // send a web push
   | "insights" // monthly AI report
   | "recurring" // detect recurring merchants
+  | "products" // link older items to products, for price history
   | "budget-check" // budget threshold alerts for a month
   | "reminders"; // return-window and warranty reminders
 

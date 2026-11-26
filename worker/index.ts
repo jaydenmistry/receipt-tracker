@@ -113,6 +113,8 @@ async function main() {
   const recovered = await recoverStuckJobs(0).catch(() => 0);
   if (recovered) log("recovered stuck jobs", { recovered });
 
+  await enqueue("products", {}, { dedupeKey: "products" }).catch(() => null);
+
   const unlisten = await listenForJobs(wakeAll);
   const health = startHealthServer();
   const tz = env.timezone;

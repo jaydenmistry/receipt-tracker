@@ -2,6 +2,7 @@ import type { Job } from "@/lib/db/schema";
 import type { JobType } from "@/lib/jobs";
 import { runBudgetCheck } from "@/lib/budgets";
 import { runInsights } from "@/lib/insights";
+import { linkOldItems } from "@/lib/products/link";
 import { runNotify } from "@/lib/notify";
 import { runExtraction, type ExtractOutcome } from "@/lib/receipts/extract";
 import { runRecurringDetection, runReminders } from "@/lib/scheduled";
@@ -23,6 +24,11 @@ export const handlers: Record<JobType, Handler> = {
     const month = str((job.payload as Record<string, unknown>).month);
     if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("bad month");
     await runBudgetCheck(month);
+    return { kind: "done" };
+  },
+  products: async () => {
+    const { linked } = await linkOldItems();
+    if (linked) console.log(JSON.stringify({ msg: "products linked", linked }));
     return { kind: "done" };
   },
   recurring: async () => {

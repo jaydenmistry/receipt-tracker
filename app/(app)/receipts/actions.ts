@@ -1,6 +1,6 @@
 "use server";
 
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -9,8 +9,10 @@ import { parseMoney } from "@/lib/format";
 import { enqueue } from "@/lib/jobs";
 import { merchantKey, tidyMerchantName } from "@/lib/merchants";
 import { canEdit, visibleTo } from "@/lib/receipts/access";
-import { buildSearchText, upsertMerchant } from "@/lib/receipts/extract";
+import { linkItems } from "@/lib/products/link";
+import { buildSearchText } from "@/lib/receipts/extract";
 import { assertUser, AuthError } from "@/lib/session";
+import { resolveStore } from "@/lib/stores";
 import { TAX_TYPES } from "@/lib/taxes";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -21,6 +23,8 @@ const taxType = z.enum(Object.keys(TAX_TYPES) as [string, ...string[]]).nullable
 const money = z.string().max(20);
 
 const ItemInput = z.object({
+  /** The saved line this is; left out for one just added. */
+  id: uuid.optional(),
   description: z.string().trim().min(1).max(300),
   normalizedName: z.string().trim().max(300).nullable(),
   quantity: z.number().positive().max(100_000),
@@ -99,8 +103,10 @@ export async function saveReceipt(raw: SaveReceiptInput): Promise<ActionResult> 
       ownerId = owner.id;
     }
 
-    const name = input.merchantName ? tidyMerchantName(input.merchantName) : null;
-    const merchant = name ? await upsertMerchant(name) : null;
+    const typed = input.merchantName ? tidyMerchantName(input.merchantName) : null;
+    const merchant = typed ? await resolveStore(typed) : null;
+    // A name the store used to have, or one merged into it, becomes the store's name; its own name can be retyped (capitals, say).
+    const name = merchant && typed && merchantKey(typed) !== merchantKey(merchant.name) ? merchant.name : typed;
     const category = input.categoryId ? await db.query.categories.findFirst({ where: eq(schema.categories.id, input.categoryId) }) : null;
     if (input.categoryId && !category) return { ok: false, error: "Unknown category." };
 
@@ -118,20 +124,28 @@ export async function saveReceipt(raw: SaveReceiptInput): Promise<ActionResult> 
     const now = new Date();
     const filing = input.markReviewed && receipt.status !== "filed";
     await db.transaction(async (tx) => {
-      await tx.delete(schema.lineItems).where(eq(schema.lineItems.receiptId, receipt.id));
-      if (items.length) {
-        await tx.insert(schema.lineItems).values(
-          items.map((it) => ({
-            receiptId: receipt.id,
-            position: it.position,
-            description: it.description,
-            normalizedName: it.normalizedName || null,
-            quantity: it.quantity,
-            totalCents: it.totalCents,
-            categoryId: it.categoryId ?? input.categoryId,
-            taxType: it.taxType,
-          })),
-        );
+      // Lines are updated in place, so each keeps its product and any warranty tracked on it.
+      const li = schema.lineItems;
+      const saved = new Map((await tx.select().from(li).where(eq(li.receiptId, receipt.id))).map((x) => [x.id, x]));
+      const kept = items.flatMap((it) => (it.id && saved.has(it.id) ? [it.id] : []));
+      await tx.delete(li).where(and(eq(li.receiptId, receipt.id), kept.length ? notInArray(li.id, kept) : undefined));
+      for (const it of items) {
+        const was = it.id ? saved.get(it.id) : undefined;
+        const same = was?.description === it.description;
+        const normalizedName = same ? it.normalizedName || null : null;
+        const values = {
+          position: it.position,
+          description: it.description,
+          normalizedName,
+          quantity: it.quantity,
+          totalCents: it.totalCents,
+          categoryId: it.categoryId ?? input.categoryId,
+          taxType: it.taxType,
+          unitPriceCents: was && was.quantity === it.quantity && was.totalCents === it.totalCents ? was.unitPriceCents : null,
+          productId: same && was.productId ? was.productId : (await linkItems(tx, merchant?.id ?? null, [{ ...it, normalizedName }]))[0],
+        };
+        if (was) await tx.update(li).set(values).where(eq(li.id, was.id));
+        else await tx.insert(li).values({ receiptId: receipt.id, ...values });
       }
       await tx
         .update(schema.receipts)
@@ -171,7 +185,7 @@ export async function saveReceipt(raw: SaveReceiptInput): Promise<ActionResult> 
       if (input.learnRule && merchant && input.categoryId) {
         await tx
           .insert(schema.categoryRules)
-          .values({ matchType: "merchant", pattern: merchantKey(name!), categoryId: input.categoryId, taxType: input.taxType, createdById: user.id })
+          .values({ matchType: "merchant", pattern: merchant.key, categoryId: input.categoryId, taxType: input.taxType, createdById: user.id })
           .onConflictDoUpdate({
             target: [schema.categoryRules.matchType, schema.categoryRules.pattern],
             set: { categoryId: input.categoryId, taxType: input.taxType },
