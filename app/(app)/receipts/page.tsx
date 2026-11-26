@@ -4,6 +4,7 @@ import { PageBody, PageHeader } from "@/components/PageHeader";
 import { formatDate, formatMonth, money, plural } from "@/lib/format";
 import { categoryOptions, householdPeople, listReceipts, reviewCount, type ReceiptFilters, type ReceiptRow } from "@/lib/receipts/queries";
 import { requireUser } from "@/lib/session";
+import { getStore } from "@/lib/stores";
 import { ReceiptFilterBar } from "./ReceiptFilterBar";
 import { ReceiptList } from "./ReceiptList";
 
@@ -23,6 +24,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
     from: one(sp.from),
     to: one(sp.to),
     tax: one(sp.tax),
+    store: one(sp.store),
   };
   const page = Math.max(1, Number.parseInt(one(sp.page) || "1", 10) || 1);
   const [{ rows, hasMore, count, sumCents }, cats, people, toCheck] = await Promise.all([
@@ -31,6 +33,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
     householdPeople(),
     user.role === "viewer" ? 0 : reviewCount(user.id),
   ]);
+  const store = filters.store ? await getStore(user.id, filters.store) : null;
   const filtered = Object.values(filters).some(Boolean);
 
   const groups = new Map<string, ReceiptRow[]>();
@@ -54,6 +57,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
   if (filters.status) chips.push(["status", STATUS_LABEL[filters.status] ?? filters.status]);
   if (filters.from) chips.push(["from", `From ${formatDate(filters.from)}`]);
   if (filters.to) chips.push(["to", `To ${formatDate(filters.to)}`]);
+  if (filters.store) chips.push(["store", store?.name ?? "Store"]);
   if (filters.tax) chips.push(["tax", "Tax-deductible"]);
 
   return (

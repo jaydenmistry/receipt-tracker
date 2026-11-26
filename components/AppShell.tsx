@@ -12,6 +12,7 @@ import {
   Receipt,
   Settings,
   ShieldCheck,
+  Store,
   Landmark,
   Download,
 } from "lucide-react";
@@ -51,6 +52,7 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
     { href: "/review", label: "Review", icon: ClipboardCheck, badge: reviewCount },
     { href: "/budgets", label: "Budgets", icon: PiggyBank },
     { href: "/insights", label: "Insights", icon: BarChart3 },
+    { href: "/stores", label: "Stores", icon: Store },
     { href: "/warranties", label: "Warranties", icon: ShieldCheck },
     { href: "/taxes", label: "Taxes", icon: Landmark },
     { href: "/exports", label: "Exports", icon: Download },

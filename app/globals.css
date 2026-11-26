@@ -100,6 +100,10 @@
   --bad-soft: #fdecec;
   /* charts: de-emphasis bars and meter tracks */
   --viz-muted: #d3d9e0;
+  /* lines told apart by colour: at most these three on one chart */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
   /* translucent chrome (tab bar, collapsed headers) and what sits under sheets */
   --material: rgb(250 251 252 / 0.74);
   --hairline: rgb(15 23 42 / 0.09);
@@ -133,6 +137,9 @@
   --warn-soft: #2a2110;
   --bad-soft: #2c1414;
   --viz-muted: #353c45;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
   --material: rgb(22 25 30 / 0.74);
   --hairline: rgb(255 255 255 / 0.08);
   --scrim: rgb(0 0 0 / 0.5);
@@ -162,6 +169,9 @@
     --warn-soft: #2a2110;
     --bad-soft: #2c1414;
     --viz-muted: #353c45;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
     --material: rgb(22 25 30 / 0.74);
     --hairline: rgb(255 255 255 / 0.08);
     --scrim: rgb(0 0 0 / 0.5);
