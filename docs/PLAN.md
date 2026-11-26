@@ -148,6 +148,8 @@ passkeys, Google sign-in, email forwarding via IMAP.
 Monthly insights, CSV/Excel export, PDF expense report, year-end ZIP archive, backup sidecar with
 tiered retention + health check, deploy script + systemd units, docs, handoff to homelab-home-2.
 
+**Next:** stores with price history, bank CSV matching, and splitting: see [next-features-plan.md](next-features-plan.md).
+
 ## 6. Security
 
 * Invite-only: sign-up is disabled; Google sign-in only for emails that already have an account.

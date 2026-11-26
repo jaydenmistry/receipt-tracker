@@ -1,0 +1,117 @@
+# Next features: stores, bank matching, splitting
+
+Status: planned December 22, 2026, not built. Built in this order, each phase live before the next starts.
+
+1. **Stores:** a page per store, with price history for things bought often.
+2. **Bank matching:** upload a bank or card CSV and find the charges with no receipt.
+3. **Splitting and paying back:** who paid, who it was for, and who owes whom.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Opening a store | Tap its name on a receipt, or More → Stores |
+| Price history | Items bought 3 or more times, compared across stores |
+| Price jumps | Only in the monthly report, no notification |
+| Bank files | Many different cards, so any CSV has to work, not a fixed list of banks |
+| Who sees charges | The whole household |
+| Charge with no receipt | You choose: add a photo, create a receipt without one, or ignore it |
+| Uploaded data | Keep the charges, never keep the file |
+| Ways to split | Evenly, by amount, or by item |
+| What splitting is for | Each person's spending, and paying back, with Settle up |
+| Who can be in a split | People with an account, and others by name (a friend, a relative without a login) |
+| Usual splits | Not saved. Every split is set on the receipt |
+
+## The idea that ties it together: paid by, and for
+
+A receipt has an owner today ("whose purchase this is") but nothing says who paid. Adding **paid by** covers the most common case without a split:
+
+- Paid by Alex, for Alex: nobody owes anything. This is the default, and how every existing receipt is treated.
+- Paid by Alex, for Sam: Sam owes Alex the whole amount. One tap, no split.
+- Paid by Alex, split between Sam and a friend: each owes Alex only their own share.
+
+The last case is why shares have names. For an $80 dinner on Alex's card, half for Sam and half for a friend, Sam owes $40 and never sees the friend's $40 as something to repay.
+
+Rules:
+
+- **Nobody owes anything unless someone says so.** Groceries for everyone stay with whoever they belong to, as now.
+- **Friends' shares aren't household spending.** They're left out of budgets, Home, reports and exports' totals. A relative in the household without a login does count.
+- **Existing receipts get paid by = owner**, so no old receipt turns into a debt.
+
+## Phase 1: Stores
+
+**Screens**
+- **Stores list:** search, sorted by spending this year; each row has visits and total. **Store page:** total and average, visits by month, last visit, usual category, its receipts, and *Often bought* with the latest price and the change since the time before.
+- **Item page:** a price chart over time, one line per store, plus a table of every purchase linking to its receipt. States the cheapest recent store when sizes match.
+- **Fixing names:** rename a store, or merge two that are the same ("Target" and "Target Store"). "Same item as…" joins two items, and an item can be separated again.
+
+**Data**
+- `products` (name, size, unit) and `product_aliases` (store + receipt wording → product). `line_items` gets `product_id`, `size` and `unit`.
+- Matching, in order: the same wording at the same store; the same readable name; otherwise a new product. Receipt wording is stable within one store, which makes the first rule reliable.
+- Claude is given the household's common product names with each receipt, so it reuses "Whole milk" instead of inventing "Milk, whole". This adds no extra AI calls. It also reads the size when printed.
+- Existing items are linked by a one-off job from saved data. Old receipts aren't read again, so they have no sizes.
+
+**Rules**
+- Price is the printed unit price, or total ÷ quantity. Coupon lines aren't subtracted; the page says so.
+- Stores are only ranked against each other when size and unit match. Otherwise prices are listed with their sizes and no winner.
+- Monthly report: an item bought 3+ times whose price is at least 10% and 25¢ above the median of its last three.
+- Private receipts only count for the people who can see them, and never in the household report.
+
+## Phase 2: Bank matching
+
+**Cards first.** Settings → Cards lists the last four digits already seen on receipts. Give each a nickname and a holder. New receipts then fill in *paid by* from the card, so it's already right when phase 3 arrives.
+
+**Upload** (More → Bank charges → Upload)
+- Any CSV with a date, a description and an amount works. Columns are recognised by their names, with presets for the big US issuers. If it can't tell, a sheet shows the first rows and asks which column is which, then remembers the answer for that format.
+- The sheet also asks which card or account the file is for, and shows a preview: how many charges, which dates, how many are already here. Nothing is saved until you confirm.
+- Money out is positive on some exports and negative on others. It's worked out from the file and shown in the preview, where it can be flipped.
+- Overlapping files are safe: a charge that's already here is skipped, and two real identical charges on one day are both kept.
+
+**Matching**
+- Compares amount, date (a charge can post up to 5 days after the purchase), store name and card digits. Each confirmed match teaches the app that bank's wording for the store.
+- One clear answer is matched by itself. Anything less is a suggestion to confirm. Every match can be undone.
+- Handles tips (charge higher than the printed total), one order charged in parts (several charges, one receipt), and refunds. Card payments and transfers are set aside.
+- Runs again whenever a receipt is filed, so a photo added later finds its charge.
+
+**Screen:** *No receipt* first, then *Check these*, then *Matched*. Each charge without a receipt offers **Add photo**, **Create receipt** (store, date, amount and payer filled in) and **Ignore**, with "always ignore this store". A second list shows card receipts that no charge matches, only for dates a file covers.
+
+**Privacy**
+- The file is read in memory and never written to disk. Card numbers are cut to the last four digits, and long digit runs are removed from descriptions.
+- Charges are in the database, so they're also in the nightly backups and their offsite copy.
+- Members and admins upload and match. Viewers can look.
+
+**Data:** `cards` (last four, nickname, holder), `bank_imports`, `bank_charges` (unique fingerprint, status), `charge_matches`, `csv_formats`, `merchant_aliases`.
+
+## Phase 3: Splitting and paying back
+
+**On a receipt:** *Paid by* and *For* rows. *For* opens a sheet: pick one person, or several and then **Evenly**, **Amounts** or **Items**. What's left is always shown, and Save waits until it adds up. The Add screen gets the same *For* choice, so buying something for someone else is one tap while the receipt is in your hand.
+- By item, tax, tip and discounts follow each person's items in proportion. Shares always add up to the cent.
+- If the total is corrected later, even and by-item splits recalculate. By-amount splits ask to be checked.
+
+**Who owes whom** (More → Paying back, and a line on Home when something is open)
+- One row per person: "Sam owes you $142.10". Opening it lists every receipt and payment behind the number.
+- What two people owe each other is netted. Debts are never passed along through a third person.
+- People who pay together can share one balance.
+- **Settle up:** the full amount or part, the date, and how (Zelle, cash, other). Either side can record it, with Undo.
+- **Share a summary:** the open list as text or PDF, for someone without an account.
+
+**With phase 2:** if a checking account's CSV is uploaded, an incoming Zelle that fits an open balance is suggested as its repayment. Always confirmed by a person. Repayments never count as income or spending.
+
+**Privacy:** household balances are visible to the household. What a friend owes is visible to the person they owe. Splitting a private receipt with someone lets them see it, and the sheet says so.
+
+**Data:** `receipts.paid_by_id`; `contacts` (name, in the household or not); `settle_groups`; `receipt_shares` and `line_item_shares` (a user or a contact, never both); `settlements`. Balances are always calculated, never stored, so they can't drift.
+
+**Where totals change:** `lib/spending/allocate.ts` divides by person as well as category, which carries through Home, budgets, reports, the workbook and the PDF. Taxes keep using whole amounts, minus friends' shares. With no splits, every number must be identical to before; a test checks that.
+
+## How each phase gets built
+
+- Migrations only add things, so the server's automatic rollback still works.
+- Pure, unit-tested code for the parts that can be wrong quietly: product matching, CSV reading, charge matching, shares and balances. CSV tests use made-up files only: this repository is public.
+- A browser test per phase: a store with a price history; upload, match and create a receipt; split, owe and settle.
+- The usual checks: types, lint, tests, both builds, phone and desktop, light and dark, large text, reduced motion.
+- New screens follow the redesign: grouped rows, sheets, undo instead of "are you sure".
+
+## Not included
+
+- Connecting to banks directly (Plaid and similar): it costs money and hands bank access to a third party.
+- PDF statements, sending payments, and reminders to people who owe.
