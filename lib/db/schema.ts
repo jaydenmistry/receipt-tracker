@@ -168,6 +168,56 @@ export const merchants = pgTable("merchants", {
   createdAt: created(),
 });
 
+/** Other names that lead to a store: what it was called before a rename, or a store merged into it. */
+export const merchantAliases = pgTable(
+  "merchant_aliases",
+  {
+    key: text("key").primaryKey(),
+    merchantId: uuid("merchant_id")
+      .notNull()
+      .references(() => merchants.id, { onDelete: "cascade" }),
+    createdAt: created(),
+  },
+  (t) => [index("merchant_aliases_merchant_idx").on(t.merchantId)],
+);
+
+/** Something bought more than once, in one size: "Whole milk, 1 gal" and "Whole milk, 0.5 gal" are two products. */
+export const products = pgTable("products", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  size: real("size"),
+  /** A key of UNITS in lib/products/match.ts. */
+  unit: text("unit"),
+  createdAt: created(),
+});
+
+/** Readable names (normalized, size included) that mean a product, at any store. */
+export const productNames = pgTable(
+  "product_names",
+  {
+    key: text("key").primaryKey(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("product_names_product_idx").on(t.productId)],
+);
+
+/** How one store prints a product. Beats the readable name, which can vary from read to read. */
+export const productWordings = pgTable(
+  "product_wordings",
+  {
+    merchantId: uuid("merchant_id")
+      .notNull()
+      .references(() => merchants.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.merchantId, t.key] }), index("product_wordings_product_idx").on(t.productId)],
+);
+
 // ─── Receipts ────────────────────────────────────────────────────────────────
 
 export const receipts = pgTable(
@@ -285,8 +335,9 @@ export const lineItems = pgTable(
     categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
     taxType: text("tax_type"),
     isWarrantyCandidate: boolean("is_warranty_candidate").notNull().default(false),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
   },
-  (t) => [index("line_items_receipt_idx").on(t.receiptId), index("line_items_category_idx").on(t.categoryId)],
+  (t) => [index("line_items_receipt_idx").on(t.receiptId), index("line_items_category_idx").on(t.categoryId), index("line_items_product_idx").on(t.productId)],
 );
 
 export const warranties = pgTable(
