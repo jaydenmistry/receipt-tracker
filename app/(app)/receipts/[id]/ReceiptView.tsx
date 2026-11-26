@@ -50,6 +50,8 @@ export function ReceiptView({
   pages,
   pdfId,
   banners,
+  storeId,
+  histories,
   children,
 }: {
   initial: SaveReceiptInput;
@@ -63,6 +65,10 @@ export function ReceiptView({
   pages: ViewerPage[];
   pdfId: string | null;
   banners: React.ReactNode;
+  /** The store's page, once this receipt counts there. */
+  storeId: string | null;
+  /** Line id → product id, for things bought often enough to have a price history. */
+  histories: Record<string, string>;
   children: React.ReactNode;
 }) {
   const needsReview = status === "needs_review" || status === "failed";
@@ -146,7 +152,16 @@ export function ReceiptView({
             )}
             {trailing}
           </div>
-          <h1 className="mt-1 text-large-title tracking-[-0.022em] text-balance">{title}</h1>
+          <h1 className="mt-1 text-large-title tracking-[-0.022em] text-balance">
+            {storeId && !editing ? (
+              <Link href={`/stores/${storeId}`} data-nav="forward" className="pressable">
+                {title}
+                <ChevronRight size={24} className="ml-0.5 inline text-ink-3" aria-hidden />
+              </Link>
+            ) : (
+              title
+            )}
+          </h1>
           <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-callout text-ink-2">
             <span className="tnum font-semibold text-ink">{money(total)}</span>
             <span aria-hidden>·</span>
@@ -377,6 +392,12 @@ export function ReceiptView({
                     {content}
                     <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
                   </button>
+                ) : it.id && histories[it.id] ? (
+                  <Link key={i} href={`/items/${histories[it.id]}`} data-nav="forward" className="flex min-h-12 items-center gap-3 px-4 py-2 hover:bg-surface-2 active:bg-surface-2">
+                    {content}
+                    <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
+                    <span className="sr-only">Price history</span>
+                  </Link>
                 ) : (
                   <div key={i} className="flex min-h-12 items-center gap-3 px-4 py-2">
                     {content}

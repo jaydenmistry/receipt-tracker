@@ -7,6 +7,7 @@ import { canEdit } from "@/lib/receipts/access";
 import { categoryOptions, getReceiptDetail, householdPeople } from "@/lib/receipts/queries";
 import { reasonLabel } from "@/lib/review";
 import { requireUser } from "@/lib/session";
+import { withHistory } from "@/lib/stores";
 import { AutoRefresh } from "./AutoRefresh";
 import { DuplicateBanner } from "./DuplicateBanner";
 import { ReceiptView } from "./ReceiptView";
@@ -36,7 +37,14 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   const detail = await getReceiptDetail(user.id, id);
   if (!detail) notFound();
   const { receipt, files, items, events, warranties, duplicateOf } = detail;
-  const [cats, people] = await Promise.all([categoryOptions(), householdPeople()]);
+  const [cats, people, tracked] = await Promise.all([
+    categoryOptions(),
+    householdPeople(),
+    withHistory(
+      user.id,
+      items.map((i) => i.productId),
+    ),
+  ]);
   const editable = canEdit(receipt, user);
   const pages = files.filter((f) => f.kind === "page");
   const pdf = files.find((f) => f.kind === "pdf");
@@ -110,6 +118,8 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
       pages={pages.map((p) => ({ id: p.id, pageNo: p.pageNo, width: p.width, height: p.height }))}
       pdfId={pdf?.id ?? null}
       banners={banners}
+      storeId={receipt.merchantId && receipt.purchaseDate && receipt.totalCents !== null && ["filed", "needs_review"].includes(receipt.status) ? receipt.merchantId : null}
+      histories={Object.fromEntries(items.flatMap((i) => (i.productId && tracked.has(i.productId) && i.totalCents > 0 ? [[i.id, i.productId]] : [])))}
       initial={{
         id: receipt.id,
         merchantName: receipt.merchantName ?? "",
@@ -128,6 +138,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         notes: receipt.notes ?? "",
         returnBy: receipt.returnBy ?? "",
         items: items.map((i) => ({
+          id: i.id,
           description: i.description,
           normalizedName: i.normalizedName,
           quantity: i.quantity,

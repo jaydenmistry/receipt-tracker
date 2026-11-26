@@ -1,6 +1,7 @@
 import { eq, like } from "drizzle-orm";
 import { db, getPool, schema } from "@/lib/db";
 import { merchantKey } from "@/lib/merchants";
+import { linkOldItems } from "@/lib/products/link";
 import { addDays, addMonths } from "@/lib/receipts/derive";
 import { todayIso } from "@/lib/receipts/extract";
 
@@ -30,7 +31,7 @@ interface Spec {
   /** Sales tax already included in cents. */
   salesTax?: number;
   taxType?: string;
-  items?: { d: string; cat: string; cents: number; tax?: string; warrantyMonths?: number }[];
+  items?: { d: string; name?: string; qty?: number; cat: string; cents: number; tax?: string; warrantyMonths?: number }[];
   returnBy?: string;
 }
 
@@ -56,7 +57,28 @@ async function main() {
   for (let d = start; d <= today; d = addDays(d, 1)) {
     const day = Number(d.slice(8, 10));
     const dow = new Date(`${d}T00:00:00Z`).getUTCDay();
-    if (dow === 6) specs.push({ merchant: rand() > 0.4 ? "Kroger" : "Trader Joe's", category: "groceries", cents: between(6_500, 17_500), date: d });
+    if (dow === 6) {
+      // The same few things most weeks, creeping up in price, so there's a price history at two stores.
+      const kroger = rand() > 0.4;
+      const months = Number(d.slice(5, 7)) - Number(start.slice(5, 7)) + 12 * (Number(d.slice(0, 4)) - Number(start.slice(0, 4)));
+      const milk = (kroger ? 349 : 399) + months * (kroger ? 12 : 4);
+      const eggs = (kroger ? 289 : 329) + between(-20, 20);
+      const lbs = between(18, 34) / 10;
+      const rest = between(4_500, 15_000);
+      const items = kroger
+        ? [
+            { d: "KRO 2% MLK GAL", name: "2% milk, 1 gallon", cat: "groceries", cents: milk },
+            { d: "KRO LRG EGGS 12CT", name: "Large eggs, 12 ct", cat: "groceries", cents: eggs * 2, qty: 2 },
+            { d: "BANANAS", name: "Bananas, 1 lb", cat: "groceries", cents: Math.round(lbs * 59), qty: lbs },
+            { d: "GROCERY", cat: "groceries", cents: rest },
+          ]
+        : [
+            { d: "MILK REDUCED FAT GAL", name: "2% milk, 1 gallon", cat: "groceries", cents: milk },
+            { d: "EGGS LARGE DOZEN", name: "Large eggs, 12 ct", cat: "groceries", cents: eggs },
+            { d: "GROCERY", cat: "groceries", cents: rest },
+          ];
+      specs.push({ merchant: kroger ? "Kroger" : "Trader Joe's", category: "groceries", cents: items.reduce((s, i) => s + i.cents, 0), date: d, items });
+    }
     if (dow === 3 && rand() > 0.5) specs.push({ merchant: "Chipotle", category: "dining-fast-food", cents: between(1_800, 4_200), date: d });
     if (rand() > 0.85) specs.push({ merchant: "Dancing Goats Coffee", category: "dining-coffee", cents: between(450, 1_400), date: d });
     if (dow === 5 && rand() > 0.6) specs.push({ merchant: "Ponce City Tavern", category: "dining-restaurants", cents: between(4_500, 12_000), date: d });
@@ -134,7 +156,7 @@ async function main() {
     if (s.items) {
       const items = await db
         .insert(schema.lineItems)
-        .values(s.items.map((it, i) => ({ receiptId: r!.id, position: i, description: it.d, totalCents: it.cents, categoryId: cat(it.cat), taxType: it.tax ?? null, isWarrantyCandidate: Boolean(it.warrantyMonths) })))
+        .values(s.items.map((it, i) => ({ receiptId: r!.id, position: i, description: it.d, normalizedName: it.name ?? null, quantity: it.qty ?? 1, totalCents: it.cents, categoryId: cat(it.cat), taxType: it.tax ?? null, isWarrantyCandidate: Boolean(it.warrantyMonths) })))
         .returning();
       for (const [i, it] of s.items.entries()) {
         if (!it.warrantyMonths) continue;
@@ -150,6 +172,8 @@ async function main() {
     }
     n += 1;
   }
+
+  await linkOldItems();
 
   // Some budgets to measure against.
   const budgets: [string | null, number][] = [

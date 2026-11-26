@@ -1,6 +1,6 @@
 # Next features: stores, bank matching, splitting
 
-Status: planned December 22, 2026, not built. Built in this order, each phase live before the next starts.
+Status: planned December 22, 2026. Phase 1 is being built. Built in this order, each phase live before the next starts.
 
 1. **Stores:** a page per store, with price history for things bought often.
 2. **Bank matching:** upload a bank or card CSV and find the charges with no receipt.
@@ -14,12 +14,14 @@ Status: planned December 22, 2026, not built. Built in this order, each phase li
 | Price history | Items bought 3 or more times, compared across stores |
 | Price jumps | Only in the monthly report, no notification |
 | Bank files | Many different cards, so any CSV has to work, not a fixed list of banks |
-| Who sees charges | The whole household |
+| Who sees charges | Cards: the whole household. Checking accounts: only the person who added them, unless they share it |
+| Charge for a private receipt | Others see the charge, not the receipt or its items |
 | Charge with no receipt | You choose: add a photo, create a receipt without one, or ignore it |
 | Uploaded data | Keep the charges, never keep the file |
 | Ways to split | Evenly, by amount, or by item |
 | What splitting is for | Each person's spending, and paying back, with Settle up |
 | Who can be in a split | People with an account, and others by name (a friend, a relative without a login) |
+| People who pay together | One shared balance (parents, for example), each with their own login |
 | Usual splits | Not saved. Every split is set on the receipt |
 
 ## The idea that ties it together: paid by, and for
@@ -43,16 +45,16 @@ Rules:
 **Screens**
 - **Stores list:** search, sorted by spending this year; each row has visits and total. **Store page:** total and average, visits by month, last visit, usual category, its receipts, and *Often bought* with the latest price and the change since the time before.
 - **Item page:** a price chart over time, one line per store, plus a table of every purchase linking to its receipt. States the cheapest recent store when sizes match.
-- **Fixing names:** rename a store, or merge two that are the same ("Target" and "Target Store"). "Same item as…" joins two items, and an item can be separated again.
+- **Fixing names:** rename a store (with Undo), or combine two that are the same ("Target" and "Target Store"). "Same item as another" joins two items, and an item can be separated again. Combining asks first, because it can't be undone.
 
 **Data**
-- `products` (name, size, unit) and `product_aliases` (store + receipt wording → product). `line_items` gets `product_id`, `size` and `unit`.
+- `products` (one per size), `product_names` (name + size → product), `product_wordings` (store + receipt wording → product) and `merchant_aliases` (other names a store goes by). `line_items` gets `product_id`.
 - Matching, in order: the same wording at the same store; the same readable name; otherwise a new product. Receipt wording is stable within one store, which makes the first rule reliable.
 - Claude is given the household's common product names with each receipt, so it reuses "Whole milk" instead of inventing "Milk, whole". This adds no extra AI calls. It also reads the size when printed.
 - Existing items are linked by a one-off job from saved data. Old receipts aren't read again, so they have no sizes.
 
 **Rules**
-- Price is the printed unit price, or total ÷ quantity. Coupon lines aren't subtracted; the page says so.
+- Price is what was paid ÷ quantity, one point per receipt. Coupon lines aren't subtracted; the page says so.
 - Stores are only ranked against each other when size and unit match. Otherwise prices are listed with their sizes and no winner.
 - Monthly report: an item bought 3+ times whose price is at least 10% and 25¢ above the median of its last three.
 - Private receipts only count for the people who can see them, and never in the household report.
@@ -78,9 +80,11 @@ Rules:
 **Privacy**
 - The file is read in memory and never written to disk. Card numbers are cut to the last four digits, and long digit runs are removed from descriptions.
 - Charges are in the database, so they're also in the nightly backups and their offsite copy.
-- Members and admins upload and match. Viewers can look.
+- An account is a card or a checking account. **Checking accounts start private:** their charges, matches and repayment suggestions are only shown to whoever added them. A switch on the account shares it.
+- A charge matched to someone's private receipt says "matched to a private receipt" to everyone else, with no link.
+- Members and admins upload and match. Viewers can look at what's shared.
 
-**Data:** `cards` (last four, nickname, holder), `bank_imports`, `bank_charges` (unique fingerprint, status), `charge_matches`, `csv_formats`, `merchant_aliases`.
+**Data:** `accounts` (card or checking, last four, nickname, holder, visibility), `bank_imports`, `bank_charges` (unique fingerprint, status), `charge_matches`, `csv_formats`, `merchant_aliases`.
 
 ## Phase 3: Splitting and paying back
 
@@ -95,7 +99,7 @@ Rules:
 - **Settle up:** the full amount or part, the date, and how (Zelle, cash, other). Either side can record it, with Undo.
 - **Share a summary:** the open list as text or PDF, for someone without an account.
 
-**With phase 2:** if a checking account's CSV is uploaded, an incoming Zelle that fits an open balance is suggested as its repayment. Always confirmed by a person. Repayments never count as income or spending.
+**With phase 2:** if a checking account's CSV is uploaded, an incoming Zelle that fits an open balance is suggested as its repayment, to the account's owner only. Always confirmed by a person. Repayments never count as income or spending.
 
 **Privacy:** household balances are visible to the household. What a friend owes is visible to the person they owe. Splitting a private receipt with someone lets them see it, and the sheet says so.
 
