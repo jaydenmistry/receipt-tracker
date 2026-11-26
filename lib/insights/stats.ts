@@ -2,6 +2,7 @@
  * The numbers behind a monthly report. Pure: the caller loads allocations
  * (household-shared receipts only) and this works out what changed.
  */
+import type { PriceJump } from "@/lib/products/prices";
 import type { Allocation, CategoryNode } from "@/lib/spending/allocate";
 
 export interface CategoryLine {
@@ -43,6 +44,8 @@ export interface MonthStats {
   categories: CategoryLine[];
   unusual: Unusual[];
   billChanges: BillChange[];
+  /** Missing from reports written before price history existed. */
+  priceJumps?: PriceJump[];
 }
 
 export interface SeriesInput {
@@ -61,6 +64,7 @@ export interface StatsInput {
   categories: (CategoryNode & { name: string; icon: string; color: string })[];
   budgets: { categoryId: string | null; amountCents: number }[];
   series: SeriesInput[];
+  priceJumps?: PriceJump[];
 }
 
 interface ReceiptTotal {
@@ -170,5 +174,6 @@ export function computeMonthStats(input: StatsInput): MonthStats {
     categories,
     unusual: unusual.slice(0, 5),
     billChanges: billChanges.slice(0, 8),
+    priceJumps: (input.priceJumps ?? []).slice(0, 5),
   };
 }

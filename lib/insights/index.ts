@@ -5,8 +5,10 @@ import { AiError, getAiClient } from "@/lib/ai";
 import { db, schema } from "@/lib/db";
 import { formatMonth, money } from "@/lib/format";
 import { enqueue } from "@/lib/jobs";
+import { priceJumps } from "@/lib/products/prices";
 import { getSetting } from "@/lib/settings";
 import { loadAllocations, loadCategoryTree, monthEnd, shiftMonth } from "@/lib/spending";
+import { oftenBought } from "@/lib/stores";
 import { computeMonthStats, type MonthStats } from "./stats";
 
 export type { MonthStats } from "./stats";
@@ -20,12 +22,13 @@ export interface Report {
 export async function loadMonthStats(month: string): Promise<MonthStats> {
   const household = { household: true } as const;
   const prev = shiftMonth(month, -1);
-  const [current, history, tree, budgets, series] = await Promise.all([
+  const [current, history, tree, budgets, series, often] = await Promise.all([
     loadAllocations(household, `${month}-01`, monthEnd(month)),
     loadAllocations(household, `${shiftMonth(month, -6)}-01`, monthEnd(prev)),
     loadCategoryTree(),
     db.select({ categoryId: schema.budgets.categoryId, amountCents: schema.budgets.amountCents }).from(schema.budgets),
     db.select().from(schema.recurringSeries).where(eq(schema.recurringSeries.dismissed, false)),
+    oftenBought(household),
   ]);
   return computeMonthStats({
     month,
@@ -35,6 +38,7 @@ export async function loadMonthStats(month: string): Promise<MonthStats> {
     categories: tree.cats,
     budgets,
     series: series.map((s) => ({ merchantId: s.merchantId, merchantName: s.merchantName, cadence: s.cadence, isSubscription: s.isSubscription })),
+    priceJumps: priceJumps(often, month),
   });
 }
 
@@ -66,6 +70,10 @@ export function describeStats(s: MonthStats): string {
         ? `- ${b.merchant}${b.subscription ? " (subscription)" : ""}: ${money(b.fromCents)} last time, ${money(b.toCents)} this month`
         : `- ${b.merchant}${b.subscription ? " (subscription)" : ""}: usually ${money(b.fromCents)} a month, no charge this month`,
     );
+  if (s.priceJumps?.length) {
+    lines.push("", "Regular items that cost more (each compared with its usual price at the same store):");
+    for (const p of s.priceJumps) lines.push(`- ${p.name} at ${p.merchant}: ${money(p.fromCents)} before, ${money(p.toCents)} now`);
+  }
   return lines.join("\n");
 }
 
@@ -98,6 +106,8 @@ export function plainReport(s: MonthStats): Report {
       title: "Bills and subscriptions",
       body: s.billChanges.map((b) => (b.kind === "changed" ? `- ${b.merchant} went from ${money(b.fromCents)} to ${money(b.toCents)}` : `- No ${b.merchant} charge this month (usually ${money(b.fromCents)})`)).join("\n"),
     });
+  if (s.priceJumps?.length)
+    sections.push({ title: "Prices that went up", body: s.priceJumps.map((p) => `- ${p.name} at ${p.merchant}: ${money(p.toCents)}, was ${money(p.fromCents)}`).join("\n") });
 
   return { headline: `${month}: ${money(s.totalCents)} across ${s.receiptCount === 1 ? "1 receipt" : `${s.receiptCount} receipts`}`, sections };
 }
@@ -109,7 +119,7 @@ const ReportSchema = z.object({
 
 const SYSTEM = `You write a family's monthly spending report from facts they give you. It is read on a phone by everyone in the household.
 - Use only the numbers given. Never estimate, extrapolate or invent figures, stores or reasons.
-- Cover, in this order and only where there is something to say: how spending compared with last month and with budgets; purchases that were well above usual; bills or subscriptions that changed price or didn't come.
+- Cover, in this order and only where there is something to say: how spending compared with last month and with budgets; purchases that were well above usual; bills or subscriptions that changed price or didn't come; regular items that cost more.
 - The app shows the full category breakdown right under your report, so don't list every category: mention only the two or three changes that matter most. Don't restate receipt counts unless they explain something.
 - Do not give advice, savings tips, judgments or encouragement. State what happened.
 - Calm, plain, specific. Short sentences. US dollars as $1,234.56. Plain text only: no markdown except "- " at the start of a line for a list.

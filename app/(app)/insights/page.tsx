@@ -235,6 +235,29 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
               </section>
             )}
 
+            {stats.priceJumps && stats.priceJumps.length > 0 && (
+              <section className="card p-4" aria-labelledby="prices">
+                <h2 id="prices" className="mb-2 text-headline">
+                  Prices that went up
+                </h2>
+                <ul className="divide-y divide-line">
+                  {stats.priceJumps.map((p) => (
+                    <li key={`${p.productId}-${p.merchant}`}>
+                      <Link href={`/items/${p.productId}`} data-nav="forward" className="flex items-center justify-between gap-3 py-2.5">
+                        <span className="min-w-0">
+                          <span className="block truncate text-callout">{p.name}</span>
+                          <span className="block truncate text-footnote text-ink-3">
+                            {p.merchant} · was {money(p.fromCents)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-callout font-medium tabular-nums">{money(p.toCents)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             {stats.billChanges.length > 0 && (
               <section className="card p-4" aria-labelledby="bills">
                 <h2 id="bills" className="mb-2 text-headline">
