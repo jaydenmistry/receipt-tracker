@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { rematch } from "@/lib/bank";
 import { db, schema } from "@/lib/db";
 import { parseMoney } from "@/lib/format";
 import { enqueue } from "@/lib/jobs";
@@ -203,6 +204,7 @@ export async function saveReceipt(raw: SaveReceiptInput): Promise<ActionResult> 
       const month = input.purchaseDate.slice(0, 7);
       await enqueue("budget-check", { month }, { dedupeKey: `budget-check:${month}`, runAt: new Date(Date.now() + 60_000) });
     }
+    await rematch();
     refresh();
     return { ok: true };
   } catch (err) {
@@ -271,6 +273,7 @@ export async function deleteReceipt(id: string, from: "list" | "page" = "list"):
     const { user } = await editable(id);
     await db.update(schema.receipts).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(schema.receipts.id, id));
     await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "deleted" });
+    await rematch();
   } catch (err) {
     return fail(err);
   }
@@ -291,6 +294,7 @@ export async function restoreReceipt(id: string): Promise<ActionResult> {
     }
     await db.update(schema.receipts).set({ deletedAt: null, updatedAt: new Date() }).where(eq(schema.receipts.id, id));
     await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "restored" });
+    await rematch();
     refresh();
     return { ok: true };
   } catch (err) {
@@ -309,6 +313,7 @@ export async function setReceiptVisibility(id: string, visibility: "household" |
     if (receipt.visibility !== next) {
       await db.update(schema.receipts).set({ visibility: next, updatedAt: new Date() }).where(eq(schema.receipts.id, id));
       await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "edited", data: { changed: ["visibility"] } });
+      await rematch();
     }
     refresh();
     return { ok: true };

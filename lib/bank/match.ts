@@ -45,7 +45,7 @@ export interface Proposal {
 export const LATEST = 5;
 const EARLIEST = -1;
 /** A tip can add this much to the printed total. */
-const MAX_TIP = 0.35;
+export const MAX_TIP = 0.35;
 const SURE_NAME = 0.75;
 /** A second candidate closer than this makes the first a guess. */
 const MARGIN = 0.08;

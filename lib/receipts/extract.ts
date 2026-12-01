@@ -3,6 +3,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizz
 import { AiError, getAiClient, type AiImage } from "@/lib/ai";
 import { buildExtractionInstructions, EXTRACTION_SYSTEM } from "@/lib/ai/prompt";
 import { extractionJsonSchema, ExtractionSchema, type Extraction } from "@/lib/ai/schema";
+import { rematch } from "@/lib/bank";
 import { db, schema } from "@/lib/db";
 import type { Receipt, ReceiptFile } from "@/lib/db/schema";
 import { aiTiles, hammingHex } from "@/lib/images";
@@ -358,6 +359,7 @@ async function saveExtraction(
 }
 
 async function afterFiled(receipt: Receipt, status: string, purchaseDate: string | null) {
+  await rematch();
   if (receipt.uploadedById) {
     await enqueue("notify", {
       kind: status === "filed" ? "receipt_filed" : "review_needed",

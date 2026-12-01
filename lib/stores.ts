@@ -210,6 +210,7 @@ export async function mergeStores(tx: Tx, from: string, into: string): Promise<b
   else await tx.update(rules).set({ pattern: b.key }).where(old);
 
   await tx.update(schema.merchantAliases).set({ merchantId: into }).where(eq(schema.merchantAliases.merchantId, from));
+  await tx.update(schema.bankWordings).set({ merchantId: into }).where(eq(schema.bankWordings.merchantId, from));
   await tx.delete(m).where(eq(m.id, from)); // takes its leftover wordings and recurring series with it
   await tx.insert(schema.merchantAliases).values({ key: a.key, merchantId: into }).onConflictDoUpdate({ target: schema.merchantAliases.key, set: { merchantId: into } });
   return true;
