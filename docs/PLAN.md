@@ -148,7 +148,7 @@ passkeys, Google sign-in, email forwarding via IMAP.
 Monthly insights, CSV/Excel export, PDF expense report, year-end ZIP archive, backup sidecar with
 tiered retention + health check, deploy script + systemd units, docs, handoff to homelab-home-2.
 
-**Next:** stores with price history, bank CSV matching, and splitting: see [next-features-plan.md](next-features-plan.md).
+**Next:** stores with price history, bank CSV matching, and splitting: see [next-features-plan.md](next-features-plan.md). Stores are live. After those, [easier onboarding](onboarding-plan.md).
 
 ## 6. Security
 

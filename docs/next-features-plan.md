@@ -1,6 +1,6 @@
 # Next features: stores, bank matching, splitting
 
-Status: planned December 22, 2026. Phase 1 is being built. Built in this order, each phase live before the next starts.
+Status: planned December 22, 2026. Phase 1 is live. Built in this order, each phase live before the next starts. Then comes [onboarding](onboarding-plan.md).
 
 1. **Stores:** a page per store, with price history for things bought often.
 2. **Bank matching:** upload a bank or card CSV and find the charges with no receipt.
