@@ -458,6 +458,124 @@ export const insights = pgTable("insights", {
   createdAt: created(),
 });
 
+// ─── Bank charges ────────────────────────────────────────────────────────────
+
+/** A card or checking account whose charges get uploaded. Named apart from Better Auth's `account`. */
+export const bankAccounts = pgTable("bank_accounts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** card | checking */
+  kind: text("kind").notNull().default("card"),
+  name: text("name").notNull(),
+  /** Every number this card shows up as on receipts: its own, and the ones phone wallets print. */
+  last4s: text("last4s").array().notNull().default(sql`'{}'::text[]`),
+  /** Who pays its bill. */
+  holderId: text("holder_id").references(() => user.id, { onDelete: "set null" }),
+  /** household | private: private ones exist only for `addedById`. */
+  visibility: text("visibility").notNull().default("household"),
+  addedById: text("added_by_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: created(),
+});
+
+/** One uploaded file. The file itself is never kept. */
+export const bankImports = pgTable(
+  "bank_imports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => bankAccounts.id, { onDelete: "cascade" }),
+    uploadedById: text("uploaded_by_id").references(() => user.id, { onDelete: "set null" }),
+    fromDate: date("from_date").notNull(),
+    toDate: date("to_date").notNull(),
+    added: integer("added").notNull(),
+    createdAt: created(),
+  },
+  (t) => [index("bank_imports_account_idx").on(t.accountId)],
+);
+
+export const bankCharges = pgTable(
+  "bank_charges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => bankAccounts.id, { onDelete: "cascade" }),
+    importId: uuid("import_id")
+      .notNull()
+      .references(() => bankImports.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    /** `date` is the day it was bought, not when it posted. */
+    bought: boolean("bought").notNull().default(false),
+    /** As the bank prints it, without account, phone and reference numbers. */
+    description: text("description").notNull(),
+    /** bankKey(description): the same store charging the same way. */
+    key: text("key").notNull(),
+    /** Positive is money out. */
+    amountCents: integer("amount_cents").notNull(),
+    /** purchase | refund | transfer | fee | income (lib/bank/describe.ts) */
+    kind: text("kind").notNull(),
+    ignored: boolean("ignored").notNull().default(false),
+    /** The same charge in another file has the same one. */
+    fingerprint: text("fingerprint").notNull(),
+    createdAt: created(),
+  },
+  (t) => [unique("bank_charges_same").on(t.accountId, t.fingerprint), index("bank_charges_date_idx").on(t.date), index("bank_charges_import_idx").on(t.importId)],
+);
+
+export const chargeMatches = pgTable(
+  "charge_matches",
+  {
+    chargeId: uuid("charge_id")
+      .notNull()
+      .references(() => bankCharges.id, { onDelete: "cascade" }),
+    receiptId: uuid("receipt_id")
+      .notNull()
+      .references(() => receipts.id, { onDelete: "cascade" }),
+    /** auto | suggested | confirmed | refused (someone said no: never proposed again) */
+    state: text("state").notNull(),
+    /** One of several charges for this receipt. */
+    part: boolean("part").notNull().default(false),
+    /** Added to the receipt when this was confirmed, so undoing takes it off again. */
+    tipCents: integer("tip_cents"),
+    byId: text("by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.chargeId, t.receiptId] }), index("charge_matches_receipt_idx").on(t.receiptId)],
+);
+
+/** Bank wording learned from confirmed matches: which store it means. */
+export const bankWordings = pgTable(
+  "bank_wordings",
+  {
+    key: text("key").primaryKey(),
+    merchantId: uuid("merchant_id")
+      .notNull()
+      .references(() => merchants.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("bank_wordings_merchant_idx").on(t.merchantId)],
+);
+
+/** "Always ignore" for one account's wording. */
+export const bankIgnores = pgTable(
+  "bank_ignores",
+  {
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => bankAccounts.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.key] })],
+);
+
+/** What was picked for a bank's file layout, so it isn't asked again. */
+export const csvFormats = pgTable("csv_formats", {
+  layout: text("layout").primaryKey(),
+  /** Columns in lib/bank/csv.ts, and whether money out is printed as a minus. */
+  columns: jsonb("columns").notNull(),
+  negative: boolean("negative").notNull(),
+  updatedAt: updated(),
+});
+
 // ─── Notifications ───────────────────────────────────────────────────────────
 
 export const pushSubscriptions = pgTable(
@@ -534,4 +652,6 @@ export type ReceiptFile = typeof receiptFiles.$inferSelect;
 export type LineItem = typeof lineItems.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Warranty = typeof warranties.$inferSelect;
+export type BankAccount = typeof bankAccounts.$inferSelect;
+export type BankCharge = typeof bankCharges.$inferSelect;
 export type Job = typeof jobs.$inferSelect;
