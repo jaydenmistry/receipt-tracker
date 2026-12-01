@@ -18,6 +18,9 @@ For people who don't want to deal with accounts, passwords or settings. An admin
 | Practice receipt | None |
 | Notifications | Off, and setup doesn't ask |
 | Help button | None |
+| One question at a time | For everyone, with "Edit everything" one tap away |
+| Staying signed in | A year since they last opened the app |
+| Email addresses | Each person's own, typed in by the admin |
 
 ## The steps
 
@@ -72,7 +75,7 @@ The site is on the public internet, so a short code has to be hard to guess.
 - Five wrong tries from one address means a wait. Ten wrong tries from anywhere cancels every live code and tells the admins.
 - Codes never sign in to an **admin** account.
 - Making and using a code is logged on the System page.
-- A lost or new phone: make another code, with a switch to sign out their other devices.
+- A lost or new phone: make another code, with a switch to sign out their other devices. A phone stays signed in for a year, so this is how a lost one is cut off.
 - The current invite link stays for people who'd rather have a password or Google.
 
 ## Build order
