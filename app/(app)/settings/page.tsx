@@ -1,5 +1,5 @@
 import { and, count, eq, gt, isNull } from "drizzle-orm";
-import { Bell, Cpu, Tags, UserRound, Users, Wand2 } from "lucide-react";
+import { Bell, CreditCard, Cpu, Tags, UserRound, Users, Wand2 } from "lucide-react";
 import { Group, NavRow } from "@/components/Grouped";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { backupProblem, readBackupStatus } from "@/lib/backups";
@@ -57,6 +57,7 @@ export default async function SettingsPage() {
               />
             )}
             {categories !== null && <NavRow href="/settings/categories" icon={Tags} tile="orange" label="Categories" value={categories} />}
+            {rules !== null && <NavRow href="/settings/cards" icon={CreditCard} tile="indigo" label="Cards and accounts" detail="Whose card is whose, and bank uploads" />}
             {rules !== null && <NavRow href="/settings/rules" icon={Wand2} tile="purple" label="Filing rules" value={rules || undefined} detail={rules ? "Learned from your edits" : "Learned as you correct receipts"} />}
           </Group>
         )}
