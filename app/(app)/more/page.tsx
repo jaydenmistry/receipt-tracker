@@ -1,4 +1,4 @@
-import { BarChart3, ChevronRight, ClipboardCheck, Download, Landmark, Settings, ShieldCheck, Store } from "lucide-react";
+import { BarChart3, ChevronRight, ClipboardCheck, CreditCard, Download, Landmark, Settings, ShieldCheck, Store } from "lucide-react";
 import Link from "next/link";
 import { Avatar } from "@/components/Badges";
 import { Group, NavRow } from "@/components/Grouped";
@@ -32,6 +32,7 @@ export default async function MorePage() {
           {user.role !== "viewer" && <NavRow href="/review" icon={ClipboardCheck} tile="orange" label="Review" badge={n} />}
           <NavRow href="/insights" icon={BarChart3} tile="indigo" label="Insights" />
           <NavRow href="/stores" icon={Store} tile="pink" label="Stores" />
+          <NavRow href="/bank" icon={CreditCard} tile="purple" label="Bank charges" />
           <NavRow href="/warranties" icon={ShieldCheck} tile="teal" label="Warranties & returns" />
           <NavRow href="/taxes" icon={Landmark} tile="green" label="Taxes" />
           <NavRow href="/exports" icon={Download} tile="blue" label="Exports" />
