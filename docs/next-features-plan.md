@@ -1,6 +1,6 @@
 # Next features: stores, bank matching, splitting
 
-Status: planned December 22, 2026. Phase 1 is live, phase 2 is being built. Built in this order, each phase live before the next starts. Then comes [onboarding](onboarding-plan.md).
+Status: planned December 22, 2026. Phases 1 and 2 are live. Built in this order, each phase live before the next starts. Then comes [onboarding](onboarding-plan.md).
 
 1. **Stores:** a page per store, with price history for things bought often.
 2. **Bank matching:** upload a bank or card CSV and find the charges with no receipt.
@@ -61,10 +61,10 @@ Rules:
 
 ## Phase 2: Bank matching
 
-**Cards first.** Settings → Cards lists the last four digits already seen on receipts. Give each a nickname and a holder. New receipts then fill in *paid by* from the card, so it's already right when phase 3 arrives.
+**Cards.** Settings → Cards and accounts lists the last four digits already seen on receipts. Give each a nickname and a holder. A card can have several numbers, because a phone's wallet prints a different one than the card. Receipts show the nickname, and phase 3 works out *paid by* from the holder.
 
 **Upload** (More → Bank charges → Upload)
-- Any CSV with a date, a description and an amount works. Columns are recognised by their names, with presets for the big US issuers. If it can't tell, a sheet shows the first rows and asks which column is which, then remembers the answer for that format.
+- Any CSV with a date, a description and an amount works. Columns are recognised by their names, with presets for the big US issuers. If it can't tell, a sheet shows the first rows and asks which column is which, then remembers the answer for that format. A file with no column names works too.
 - The sheet also asks which card or account the file is for, and shows a preview: how many charges, which dates, how many are already here. Nothing is saved until you confirm.
 - Money out is positive on some exports and negative on others. It's worked out from the file and shown in the preview, where it can be flipped.
 - Overlapping files are safe: a charge that's already here is skipped, and two real identical charges on one day are both kept.
@@ -72,19 +72,19 @@ Rules:
 **Matching**
 - Compares amount, date (a charge can post up to 5 days after the purchase), store name and card digits. Each confirmed match teaches the app that bank's wording for the store.
 - One clear answer is matched by itself. Anything less is a suggestion to confirm. Every match can be undone.
-- Handles tips (charge higher than the printed total), one order charged in parts (several charges, one receipt), and refunds. Card payments and transfers are set aside.
+- Handles tips (charge higher than the printed total; saying yes adds the tip to the receipt), one order charged in parts (several charges, one receipt), and refunds. Card payments and transfers are set aside.
 - Runs again whenever a receipt is filed, so a photo added later finds its charge.
 
-**Screen:** *No receipt* first, then *Check these*, then *Matched*. Each charge without a receipt offers **Add photo**, **Create receipt** (store, date, amount and payer filled in) and **Ignore**, with "always ignore this store". A second list shows card receipts that no charge matches, only for dates a file covers.
+**Screen:** three tabs, *No receipt*, *Check* and *Matched*. Each charge without a receipt offers **Add photo** (the photo then belongs to that charge), **Create receipt** (store, date, amount and owner filled in), **It's one I already have**, and **Ignore**, with "always ignore this store" on that card. A second list shows card receipts that no charge matches, only for dates a file covers.
 
 **Privacy**
-- The file is read in memory and never written to disk. Card numbers are cut to the last four digits, and long digit runs are removed from descriptions.
+- The file is read on the phone or computer it's picked on, and never sent to the server: only its charges are. Card numbers are cut to the last four digits, and long digit runs are removed from descriptions.
 - Charges are in the database, so they're also in the nightly backups and their offsite copy.
 - An account is a card or a checking account. **Checking accounts start private:** their charges, matches and repayment suggestions are only shown to whoever added them. A switch on the account shares it.
 - A charge matched to someone's private receipt says "matched to a private receipt" to everyone else, with no link.
 - Members and admins upload and match. Viewers can look at what's shared.
 
-**Data:** `accounts` (card or checking, last four, nickname, holder, visibility), `bank_imports`, `bank_charges` (unique fingerprint, status), `charge_matches`, `csv_formats`, `merchant_aliases`.
+**Data:** `bank_accounts` (card or checking, numbers, nickname, holder, visibility), `bank_imports`, `bank_charges` (unique fingerprint), `charge_matches`, `bank_wordings` (what a bank calls a store), `bank_ignores`, `csv_formats`.
 
 ## Phase 3: Splitting and paying back
 

@@ -6,6 +6,8 @@ down to the line items. Receipts it's sure about file themselves; the rest wait 
 - **Capture:** camera, upload (photos, HEIC, PDF, several pages per receipt), the phone's share sheet, email forwarding, and an offline queue that uploads later.
 - **Reading:** Claude on your Claude subscription (or an API key, switchable in Settings → System), with Tesseract OCR as the fallback. Learned filing rules and duplicate detection.
 - **Tracking:** budgets with alerts, warranties and return windows with reminders, recurring bills and subscriptions, tax-relevant purchases.
+- **Stores:** a page per store, and price history for things bought often.
+- **Bank charges:** upload any bank's CSV to match charges to receipts and see which ones have none. The file is read in the browser and never sent.
 - **Insights:** a short report on the 1st of each month: compared with last month and budgets, bigger-than-usual purchases, bills that changed.
 - **Exports:** an Excel workbook, a PDF summary, a tax packet with receipt photos, and a year-end zip with every original.
 - **People:** invite-only accounts (admin, member, viewer), passwords, passkeys and Google sign-in. Receipts are shared with the household unless marked private.
