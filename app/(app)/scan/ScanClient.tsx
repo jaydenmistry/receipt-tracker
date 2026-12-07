@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, CheckCircle2, ChevronRight, CloudOff, Copy, FileText, ImagePlus, Info, Loader2, Mail, Plus, RotateCcw, Trash2, TriangleAlert, Upload } from "lucide-react";
+import { Camera, CheckCircle2, ChevronLeft, ChevronRight, CloudOff, Copy, CreditCard, FileText, ImagePlus, Info, Loader2, Mail, Plus, RotateCcw, Trash2, TriangleAlert, Upload } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Badges";
@@ -42,7 +42,7 @@ let keySeq = 0;
  * receipt) and the few choices that matter, then uploads with progress. Saved
  * receipts collect under "Just added", where Claude's reading shows up live.
  */
-export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: { currentUserId: string; people: Person[]; aiNote: string | null; maxMb: number; forwardTo: string | null }) {
+export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwardTo }: { currentUserId: string; charge: { id: string; label: string } | null; people: Person[]; aiNote: string | null; maxMb: number; forwardTo: string | null }) {
   const [picked, setPicked] = useState<Picked[]>([]);
   const [selected, setSelected] = useState(0);
   const [sheet, setSheet] = useState(false);
@@ -55,6 +55,8 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: 
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [recent, setRecent] = useState<Recent[]>([]);
+  // The bank charge the next receipt is for, until it's saved.
+  const [forCharge, setForCharge] = useState(charge);
   // The page's pickers start a receipt; the sheet's own add pages and retake
   // (a modal dialog makes everything outside it inert, pickers included).
   const pageCamera = useRef<HTMLInputElement>(null);
@@ -190,9 +192,11 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: 
   async function saveForLater() {
     const fields: Record<string, string> = { mode: asPages ? "pages" : "separate", source, ownerId, visibility };
     if (note.trim()) fields.note = note.trim();
+    if (forCharge && asPages) fields.chargeId = forCharge.id;
     try {
       await queueUpload({ userId: currentUserId, files: picked.map((p) => p.file), fields });
       setRecent((r) => [{ key: `r${++keySeq}`, kind: "queued", receipts: receiptsCount }, ...r]);
+      if (asPages) setForCharge(null);
       clear();
       setSheet(false);
     } catch {
@@ -212,6 +216,7 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: 
     form.set("ownerId", ownerId);
     form.set("visibility", visibility);
     if (note.trim()) form.set("note", note.trim());
+    if (forCharge && asPages) form.set("chargeId", forCharge.id);
 
     // XHR rather than fetch: it reports upload progress, which matters on a phone.
     const xhr = new XMLHttpRequest();
@@ -229,6 +234,7 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: 
               : { key: `r${++keySeq}`, kind: "saved", id: r.id!, status: null },
         );
         setRecent((list) => [...rows, ...list]);
+        if (asPages && rows.some((x) => x.kind !== "failed")) setForCharge(null);
         clear();
         setSheet(false);
         return;
@@ -258,6 +264,24 @@ export function ScanClient({ currentUserId, people, aiNote, maxMb, forwardTo }: 
           <Info size={18} className="mt-0.5 shrink-0" aria-hidden />
           <p>{aiNote}</p>
         </div>
+      )}
+
+      {forCharge ? (
+        <div className="flex items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3 text-callout">
+          <CreditCard size={18} className="shrink-0 text-accent" aria-hidden />
+          <p className="min-w-0 flex-1">
+            For the charge from <span className="font-medium">{forCharge.label}</span>
+          </p>
+          <button type="button" className="hit min-h-11 font-medium text-accent" onClick={() => setForCharge(null)}>
+            Not this
+          </button>
+        </div>
+      ) : (
+        charge && (
+          <Link href="/bank" data-nav="back" className="flex min-h-12 items-center gap-1 px-1 text-callout font-medium text-accent">
+            <ChevronLeft size={18} aria-hidden /> Bank charges
+          </Link>
+        )
       )}
 
       <input ref={pageCamera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => (add(e.target.files, "camera"), (e.target.value = ""))} />

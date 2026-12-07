@@ -52,6 +52,7 @@ export function ReceiptView({
   banners,
   storeId,
   histories,
+  cards,
   children,
 }: {
   initial: SaveReceiptInput;
@@ -69,6 +70,8 @@ export function ReceiptView({
   storeId: string | null;
   /** Line id → product id, for things bought often enough to have a price history. */
   histories: Record<string, string>;
+  /** Last four digits → what the household calls that card. */
+  cards: Record<string, string>;
   children: React.ReactNode;
 }) {
   const needsReview = status === "needs_review" || status === "failed";
@@ -315,7 +318,7 @@ export function ReceiptView({
                   <Row label="Tax deductible">{v.taxType ? (TAX_TYPES[v.taxType as keyof typeof TAX_TYPES]?.label ?? v.taxType) : "No"}</Row>
                   {(v.paymentMethod || v.cardLast4) && (
                     <Row label="Paid with">
-                      {PAYMENT[v.paymentMethod] ?? v.paymentMethod}
+                      {cards[v.cardLast4] ?? PAYMENT[v.paymentMethod] ?? v.paymentMethod}
                       {v.cardLast4 && <span className="tnum"> ···· {v.cardLast4}</span>}
                     </Row>
                   )}

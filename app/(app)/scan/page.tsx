@@ -1,5 +1,7 @@
 import { PageBody, PageHeader } from "@/components/PageHeader";
+import { getCharge } from "@/lib/bank";
 import { env } from "@/lib/env";
+import { formatDate, money } from "@/lib/format";
 import { householdPeople } from "@/lib/receipts/queries";
 import { requireUser } from "@/lib/session";
 import { getSetting } from "@/lib/settings";
@@ -7,8 +9,11 @@ import { ScanClient } from "./ScanClient";
 
 export const metadata = { title: "Add receipt" };
 
-export default async function ScanPage() {
+export default async function ScanPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser("member");
+  // Opened from a bank charge with no receipt: the photo is for that one.
+  const { charge: chargeId } = await searchParams;
+  const charge = typeof chargeId === "string" ? await getCharge(user.id, chargeId) : null;
   const [people, limitedUntil, ai, email] = await Promise.all([householdPeople(), getSetting("aiLimitedUntil"), getSetting("aiStatus"), getSetting("emailStatus")]);
 
   let aiNote: string | null = null;
@@ -24,7 +29,9 @@ export default async function ScanPage() {
       <PageHeader title="Add receipt" subtitle="Snap it, upload it, or share it from another app." />
       <PageBody>
         <ScanClient
+          key={charge?.id}
           currentUserId={user.id}
+          charge={charge && charge.state !== "auto" && charge.state !== "confirmed" ? { id: charge.id, label: `${charge.store} · ${money(charge.cents)} · ${formatDate(charge.date)}` } : null}
           people={people.filter((p) => p.role !== "viewer").map((p) => ({ id: p.id, name: p.name, color: p.color }))}
           aiNote={aiNote}
           maxMb={Math.round(env.maxUploadBytes / 1_048_576)}

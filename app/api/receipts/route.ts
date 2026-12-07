@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { handle, jsonError, sameOrigin } from "@/lib/api";
+import { getCharge, linkCharge } from "@/lib/bank";
 import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { ingestReceipt, IngestError, type ReceiptSource } from "@/lib/receipts/ingest";
@@ -12,7 +13,8 @@ const MAX_FILES = 20;
 /**
  * Upload receipt photos/PDFs.
  * form fields: files (1..20), mode = pages | separate, source = camera | upload,
- * visibility = household | private, ownerId, note
+ * visibility = household | private, ownerId, note,
+ * chargeId (the bank charge this one receipt is for)
  */
 export const POST = handle(async (request: Request) => {
   if (!sameOrigin(request)) return jsonError(403, "Cross-site request refused.");
@@ -51,6 +53,14 @@ export const POST = handle(async (request: Request) => {
       if (err instanceof IngestError) results.push({ error: err.message, name: group[0]?.name });
       else throw err;
     }
+  }
+
+  // A photo added for a bank charge belongs to it, whatever it turns out to say.
+  const chargeId = String(form.get("chargeId") ?? "");
+  const only = results.length === 1 ? results[0]?.id : undefined;
+  if (chargeId && only) {
+    const charge = await getCharge(user.id, chargeId);
+    if (charge && charge.state !== "auto" && charge.state !== "confirmed") await linkCharge(charge.id, only, user.id);
   }
 
   const created = results.some((r) => r.id && !r.duplicate);

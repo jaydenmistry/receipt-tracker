@@ -1,6 +1,7 @@
 import { Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Group } from "@/components/Grouped";
+import { cardNames, receiptCharges } from "@/lib/bank";
 import { env } from "@/lib/env";
 import { centsToInput, formatDate, money } from "@/lib/format";
 import { canEdit } from "@/lib/receipts/access";
@@ -9,6 +10,7 @@ import { reasonLabel } from "@/lib/review";
 import { requireUser } from "@/lib/session";
 import { withHistory } from "@/lib/stores";
 import { AutoRefresh } from "./AutoRefresh";
+import { ChargeRow } from "./ChargeRow";
 import { DuplicateBanner } from "./DuplicateBanner";
 import { ReceiptView } from "./ReceiptView";
 import { TrackPurchaseForm, WarrantyToggle } from "../../warranties/WarrantyControls";
@@ -37,9 +39,11 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   const detail = await getReceiptDetail(user.id, id);
   if (!detail) notFound();
   const { receipt, files, items, events, warranties, duplicateOf } = detail;
-  const [cats, people, tracked] = await Promise.all([
+  const [cats, people, charges, cards, tracked] = await Promise.all([
     categoryOptions(),
     householdPeople(),
+    receiptCharges(user.id, receipt.id),
+    cardNames(user.id),
     withHistory(
       user.id,
       items.map((i) => i.productId),
@@ -118,6 +122,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
       pages={pages.map((p) => ({ id: p.id, pageNo: p.pageNo, width: p.width, height: p.height }))}
       pdfId={pdf?.id ?? null}
       banners={banners}
+      cards={Object.fromEntries(cards)}
       storeId={receipt.merchantId && receipt.purchaseDate && receipt.totalCents !== null && ["filed", "needs_review"].includes(receipt.status) ? receipt.merchantId : null}
       histories={Object.fromEntries(items.flatMap((i) => (i.productId && tracked.has(i.productId) && i.totalCents > 0 ? [[i.id, i.productId]] : [])))}
       initial={{
@@ -150,6 +155,13 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         learnRule: false,
       }}
     >
+      {charges.length > 0 && (
+        <Group title={charges.length > 1 ? "Bank charges" : "Bank charge"} id="g-charge">
+          {charges.map((c) => (
+            <ChargeRow key={c.id} id={c.id} receiptId={receipt.id} account={c.account} date={formatDate(c.date)} amount={c.cents < 0 ? `+${money(-c.cents)}` : money(c.cents)} description={c.description} editable={editable} />
+          ))}
+        </Group>
+      )}
       {warranties.length > 0 && (
         <Group title="Warranty and returns" id="g-warranty">
           {warranties.map((w) => (
