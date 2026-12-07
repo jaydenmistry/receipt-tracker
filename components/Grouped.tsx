@@ -43,12 +43,12 @@ export function Row({ label, children, flag }: { label: React.ReactNode; childre
 /** An editing row: the label names the control, which sits on the right. */
 export function FieldRow({ label, htmlFor, children, flag }: { label: string; htmlFor: string; children: React.ReactNode; flag?: boolean }) {
   return (
-    <div className={`flex min-h-12 items-center gap-3 px-4 py-1.5 ${flag ? "bg-warn-soft/60" : ""}`}>
+    <div className={`flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 ${flag ? "bg-warn-soft/60" : ""}`}>
       <label htmlFor={htmlFor} className="flex w-28 shrink-0 items-center gap-1.5 text-body sm:w-36">
         {label}
         {flag && <CheckFlag />}
       </label>
-      <div className="flex min-w-0 flex-1 justify-end">{children}</div>
+      <div className="flex min-w-0 flex-[1_1_8rem] justify-end">{children}</div>
     </div>
   );
 }
@@ -56,6 +56,8 @@ export function FieldRow({ label, htmlFor, children, flag }: { label: string; ht
 /** The input look inside a FieldRow: quiet fill, right-aligned, full row height to tap. */
 export const fieldInput =
   "w-full min-w-0 rounded-lg bg-surface-2 px-2.5 py-2 text-right text-body text-ink placeholder:text-ink-3 disabled:opacity-60 aria-invalid:outline-2 aria-invalid:outline-bad";
+/** The same inside a sheet, where rows sit on a grey block. */
+export const sheetInput = fieldInput.replace("bg-surface-2", "bg-surface");
 
 /** An on/off switch: a checkbox with the switch role, 51×31 like iOS. */
 export function Switch({ id, checked, onChange, disabled, label }: { id?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {

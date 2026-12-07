@@ -15,8 +15,9 @@ export function PageHeader({
 }) {
   return (
     <CollapsingTitle title={title} back={back}>
-      <header className="mx-auto flex max-w-5xl items-end justify-between gap-4 px-4 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-4 sm:px-6 lg:pt-10">
-        <div className="min-w-0">
+      <header className="mx-auto flex max-w-5xl flex-wrap items-end justify-between gap-x-4 gap-y-3 px-4 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-4 sm:px-6 lg:pt-10">
+        {/* With large text the buttons drop under the title instead of covering it. */}
+        <div className="min-w-0 flex-[1_1_9rem]">
           {back && (
             <Link href={back.href} data-nav="back" className="pressable -ml-1.5 mb-1 inline-flex min-h-11 items-center gap-0.5 rounded-lg pr-2 text-body text-accent">
               <ChevronLeft size={22} aria-hidden /> {back.label}
