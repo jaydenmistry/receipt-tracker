@@ -12,6 +12,13 @@ export const contactWho = (id: string): Who => `c:${id}`;
 export const whoId = (who: Who): string => who.slice(2);
 export const isContact = (who: Who): boolean => who.startsWith("c:");
 
+/** What to call people in a tight space: first names, or whole names where a first name isn't enough to tell two apart. */
+export function shortNames(names: string[]): string[] {
+  const first = (n: string) => n.trim().split(/\s+/)[0]!;
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  return names.map((n, i) => (names.some((o, j) => j !== i && same(first(o), first(n))) ? n.trim() : first(n)));
+}
+
 export const SPLIT_MODES = ["even", "amount", "item"] as const;
 export type SplitMode = (typeof SPLIT_MODES)[number];
 

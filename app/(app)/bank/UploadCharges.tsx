@@ -57,8 +57,11 @@ function FileSheet({ name, table, open, onClose, accounts, people, userId, forma
   const id = useId();
   const saved = formats.find((f) => f.layout === table.layout);
   const digits = last4InName(name);
-  const [columns, setColumns] = useState<Columns | null>(() => saved?.columns ?? detectColumns(table));
-  const [picking, setPicking] = useState(columns === null);
+  // Not copied into state: what was remembered may arrive just after the file is opened.
+  const [picked, setPicked] = useState<Columns | null>(null);
+  const detected = useMemo(() => detectColumns(table), [table]);
+  const columns = picked ?? saved?.columns ?? detected;
+  const [picking, setPicking] = useState(false);
   const [account, setAccount] = useState(() => {
     if (accounts.length === 0) return "new-card";
     const cardColumn = columns?.card ?? null;
@@ -123,7 +126,7 @@ function FileSheet({ name, table, open, onClose, accounts, people, userId, forma
           table={table}
           initial={columns}
           onDone={(c) => {
-            setColumns(c);
+            setPicked(c);
             setPicking(false);
           }}
         />

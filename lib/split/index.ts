@@ -3,7 +3,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "d
 import { db, schema } from "@/lib/db";
 import { canSee, sharedWith } from "@/lib/receipts/access";
 import { type Entry, facing, guessRepayments, type Ledger, ledgers, pairOf, type Party, sinceEven } from "./balances";
-import { contactWho, isContact, shareOut, type SplitInput, type SplitMode, userWho, type Who } from "./shares";
+import { contactWho, isContact, shareOut, shortNames, type SplitInput, type SplitMode, userWho, type Who } from "./shares";
 
 const r = schema.receipts;
 const rs = schema.receiptShares;
@@ -16,6 +16,8 @@ const whoOf = (x: { userId: string | null; contactId: string | null }): Who => (
 export interface Person {
   who: Who;
   name: string;
+  /** The first name, unless someone else has it too. */
+  short: string;
   color: string;
   /** Counts as the household: everyone with an account, and relatives without one. */
   household: boolean;
@@ -33,10 +35,12 @@ export async function loadPeople(): Promise<Map<Who, Person>> {
     db.select({ id: schema.user.id, name: schema.user.name, color: schema.user.color, disabled: schema.user.disabled, groupId: schema.user.settleGroupId }).from(schema.user).orderBy(asc(schema.user.createdAt)),
     db.select().from(c).orderBy(asc(c.createdAt)),
   ]);
-  return new Map<Who, Person>([
-    ...users.map((u) => [userWho(u.id), { who: userWho(u.id), name: u.name, color: u.color, household: true, active: !u.disabled, addedById: null, groupId: u.groupId }] as const),
-    ...contacts.map((x) => [contactWho(x.id), { who: contactWho(x.id), name: x.name, color: x.color, household: x.household, active: !x.archived, addedById: x.addedById, groupId: x.settleGroupId }] as const),
-  ]);
+  const people: Omit<Person, "short">[] = [
+    ...users.map((u) => ({ who: userWho(u.id), name: u.name, color: u.color, household: true, active: !u.disabled, addedById: null, groupId: u.groupId })),
+    ...contacts.map((x) => ({ who: contactWho(x.id), name: x.name, color: x.color, household: x.household, active: !x.archived, addedById: x.addedById, groupId: x.settleGroupId })),
+  ];
+  const short = shortNames(people.map((p) => p.name));
+  return new Map(people.map((p, i) => [p.who, { ...p, short: short[i]! }]));
 }
 
 /** Friends are only offered to whoever added them. */
@@ -45,6 +49,7 @@ export const canPick = (p: Person, userId: string): boolean => p.active && (p.ho
 export interface PersonOption {
   who: Who;
   name: string;
+  short: string;
   color: string;
   household: boolean;
   /** People who pay together don't owe each other. */
@@ -55,11 +60,11 @@ export async function peopleToPick(userId: string): Promise<PersonOption[]> {
   return [...(await loadPeople()).values()].filter((p) => canPick(p, userId)).map(toOption);
 }
 
-export const toOption = ({ who, name, color, household, groupId }: Person): PersonOption => ({ who, name, color, household, groupId });
+export const toOption = ({ who, name, short, color, household, groupId }: Person): PersonOption => ({ who, name, short, color, household, groupId });
 
 /** Everyone whose spending is the household's, for "whose spending": accounts, then relatives without one. */
-export async function spenders(): Promise<{ id: string; name: string; color: string }[]> {
-  return [...(await loadPeople()).values()].filter((p) => p.household && p.active).map((p) => ({ id: p.who.slice(2), name: p.name, color: p.color }));
+export async function spenders(): Promise<{ id: string; name: string; short: string; color: string }[]> {
+  return [...(await loadPeople()).values()].filter((p) => p.household && p.active).map((p) => ({ id: p.who.slice(2), name: p.name, short: p.short, color: p.color }));
 }
 
 // ─── Splits ──────────────────────────────────────────────────────────────────
@@ -121,6 +126,7 @@ export async function outsiders(): Promise<Set<Who>> {
 export interface Side {
   party: Party;
   name: string;
+  short: string;
   /** "Parents owe", "Sam owes". */
   plural: boolean;
   household: boolean;
@@ -254,9 +260,11 @@ export async function loadBalances(userId: string): Promise<{ me: Side; mine: Ba
   };
   const side = (party: Party): Side => {
     const members = [...people.values()].filter((p) => partyOf(p.who) === party);
+    const group = party.startsWith("g:") ? groupName.get(party.slice(2))! : null;
     return {
       party,
-      name: party.startsWith("g:") ? groupName.get(party.slice(2))! : (members[0]?.name ?? "Someone"),
+      name: group ?? members[0]?.name ?? "Someone",
+      short: group ?? members[0]?.short ?? "Someone",
       plural: party.startsWith("g:"),
       household: members.every((p) => p.household),
       members: members.map(({ who, name, color }) => ({ who, name, color })),

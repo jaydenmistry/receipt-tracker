@@ -45,7 +45,7 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
   const [added, setAdded] = useState<PersonOption[]>([]);
   const everyone = [...split.everyone, ...added.filter((a) => !split.everyone.some((p) => p.who === a.who))];
   const person = (who: Who) => everyone.find((p) => p.who === who);
-  const label = (who: Who) => (who === userWho(me) ? "Me" : (person(who)?.name.split(" ")[0] ?? "Someone"));
+  const label = (who: Who) => (who === userWho(me) ? "Me" : (person(who)?.short ?? "Someone"));
 
   const [payer, setPayer] = useState<Who>(split.suggestedPayer);
   const [picked, setPicked] = useState<Who[]>(split.people.map((p) => p.who));

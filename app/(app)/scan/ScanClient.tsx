@@ -529,7 +529,7 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
                       className={`pressable flex min-h-10 items-center gap-2 rounded-full border py-1 pr-3.5 pl-1 text-callout ${forWho.includes(p.who) ? "border-accent bg-accent-soft text-ink" : "border-line bg-surface text-ink-2"}`}
                     >
                       <Avatar name={p.name} color={p.color} size={28} />
-                      {p.who === me ? "Me" : p.name.split(" ")[0]}
+                      {p.who === me ? "Me" : p.short}
                     </button>
                   ))}
                 </div>

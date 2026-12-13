@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type Entry, facing, guessRepayments, ledgers, sinceEven } from "@/lib/split/balances";
-import { outsideCents, outsideFraction, shareOut, type SplitInput } from "@/lib/split/shares";
+import { outsideCents, outsideFraction, shareOut, type SplitInput, shortNames } from "@/lib/split/shares";
 
 const [alex, sam, pat] = ["u:alex", "u:sam", "c:pat"];
 const even = (total: number, ...who: string[]): SplitInput => ({ total, payer: alex!, mode: "even", people: who.map((w) => ({ who: w, cents: null })), lines: [] });
@@ -105,4 +105,8 @@ describe("repayments on a bank account", () => {
     expect(guessRepayments([zelle("Zelle payment", 4000)], [people[0]!, owes("c:x", "Jo Kim", 4000)])).toEqual([]);
     expect(guessRepayments([zelle("Zelle payment", 1234)], people)).toEqual([]);
   });
+});
+
+it("two people with the same first name are never called the same", () => {
+  expect(shortNames(["Sam Rivera", "Alex Admin", "sam Field", "Jo"])).toEqual(["Sam Rivera", "Alex", "sam Field", "Jo"]);
 });

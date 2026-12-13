@@ -5,14 +5,11 @@ import type { Balance, BalanceLine, Side } from "./index";
 
 export const METHODS = { zelle: "Zelle", cash: "Cash", other: "Other" } as const;
 
-const first = (name: string) => name.split(" ")[0]!;
-/** "Sam", or the whole name of people who pay together. */
-export const shortName = (s: Side): string => (s.plural ? s.name : first(s.name));
 const owe = (s: Side) => (s.plural ? "owe" : "owes");
 
 /** "Sam owes you" · "You owe Sam" · "Sam owes Alex" · "Even with Sam". */
 export function owesText(b: Pick<Balance, "me" | "other" | "net">, mine: boolean): string {
-  const [me, other] = [shortName(b.me), shortName(b.other)];
+  const [me, other] = [b.me.short, b.other.short];
   if (b.net === 0) return mine ? `Even with ${other}` : `${me} and ${other} are even`;
   if (b.net > 0) return `${other} ${owe(b.other)} ${mine ? "you" : me}`;
   return mine ? `You owe ${other}` : `${me} ${owe(b.me)} ${other}`;
@@ -21,7 +18,7 @@ export function owesText(b: Pick<Balance, "me" | "other" | "net">, mine: boolean
 /** What a line is, seen from `me`: the store, or who paid whom. */
 export function lineTitle(l: BalanceLine, b: Pick<Balance, "me" | "other">, mine: boolean): string {
   if (l.kind === "receipt") return l.hidden ? "Private receipt" : (l.store ?? "Unknown store");
-  const [me, other] = [shortName(b.me), shortName(b.other)];
+  const [me, other] = [b.me.short, b.other.short];
   return l.cents < 0 ? `${other} paid ${mine ? "you" : me}` : `${mine ? "You" : me} paid ${other}`;
 }
 

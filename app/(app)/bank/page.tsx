@@ -1,4 +1,4 @@
-import { CreditCard } from "lucide-react";
+import { CreditCard, HandCoins } from "lucide-react";
 import Link from "next/link";
 import { Group, NavRow } from "@/components/Grouped";
 import { PageBody, PageHeader } from "@/components/PageHeader";
@@ -9,6 +9,7 @@ import { env } from "@/lib/env";
 import { categoryOptions, householdPeople } from "@/lib/receipts/queries";
 import { todayIso } from "@/lib/receipts/extract";
 import { requireUser } from "@/lib/session";
+import { countRepayments } from "@/lib/split";
 import { ChargeList } from "./ChargeList";
 import { UploadCharges } from "./UploadCharges";
 
@@ -39,13 +40,14 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
   const asked = one(sp.view);
   const view: View = asked === "aside" ? "aside" : (TABS.find((t) => t.view === asked)?.view ?? "missing");
   const limit = Math.min(2000, Math.max(STEP, Number(one(sp.n)) || STEP));
-  const [counts, list, uncharged, people, categories, formats] = await Promise.all([
+  const [counts, list, uncharged, people, categories, formats, paidBack] = await Promise.all([
     chargeCounts(user.id, account),
     listCharges(user.id, view, { account, limit: limit + 1 }),
     db.$count(schema.receipts, unchargedWhere(user.id)),
     householdPeople(),
     editable ? categoryOptions() : [],
     editable ? db.select().from(schema.csvFormats) : [],
+    editable ? countRepayments(user.id) : 0,
   ]);
   const href = (patch: { view?: View; account?: string | null; n?: number }) => {
     const q = new URLSearchParams();
@@ -91,6 +93,11 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
     <>
       <PageHeader title="Bank charges" back={{ href: "/more", label: "More" }} actions={upload} />
       <PageBody narrow className="space-y-4">
+        {paidBack > 0 && (
+          <Group>
+            <NavRow href="/payback" icon={HandCoins} label={paidBack === 1 ? "Is this someone paying you back?" : `${paidBack} payments may be people paying you back`} />
+          </Group>
+        )}
         {accounts.length > 1 && (
           <nav aria-label="Card or account" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 sm:mx-0 sm:px-0">
             {[{ id: null, name: "All" }, ...accounts].map((a) => (

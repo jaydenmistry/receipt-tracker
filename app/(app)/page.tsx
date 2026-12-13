@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight, Camera, ChevronRight, ClipboardCheck, Repeat, RotateCcw, ShieldCheck } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Camera, ChevronRight, ClipboardCheck, HandCoins, Repeat, RotateCcw, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { Avatar } from "@/components/Badges";
 import { MeterList } from "@/components/charts/MeterList";
@@ -9,8 +9,10 @@ import { ReceiptListItem } from "@/components/ReceiptListItem";
 import { dashboardData, hasAnyReceipts, subscriptionsMonthly, upcoming } from "@/lib/dashboard";
 import { formatDate, formatMonth, money, plural, relativeDays } from "@/lib/format";
 import { todayIso } from "@/lib/receipts/extract";
-import { householdPeople, listReceipts, reviewCount } from "@/lib/receipts/queries";
+import { listReceipts, reviewCount } from "@/lib/receipts/queries";
 import { requireUser } from "@/lib/session";
+import { loadBalances, spenders } from "@/lib/split";
+import { owesText } from "@/lib/split/statement";
 import { monthEnd, shiftMonth } from "@/lib/spending/allocate";
 
 type SP = Record<string, string | string[] | undefined>;
@@ -19,7 +21,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 export default async function HomePage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireUser();
   const sp = await searchParams;
-  const people = await householdPeople();
+  const people = await spenders();
   const personParam = one(sp.person);
   const ownerId = people.some((p) => p.id === personParam) ? personParam : null;
   const monthParam = one(sp.month);
@@ -27,13 +29,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const thisMonth = todayIso().slice(0, 7);
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam) && monthParam <= thisMonth ? monthParam : thisMonth;
 
-  const [d, soon, subs, recent, toReview, any] = await Promise.all([
+  const [d, soon, subs, recent, toReview, any, { mine }] = await Promise.all([
     dashboardData(user.id, month, ownerId),
     upcoming(user.id),
     subscriptionsMonthly(),
     listReceipts(user.id, ownerId ? { person: ownerId } : {}, 1, 5),
     user.role === "viewer" ? Promise.resolve(0) : reviewCount(user.id),
     hasAnyReceipts(user.id),
+    loadBalances(user.id),
   ]);
 
   const href = (patch: { month?: string; person?: string | null }) => {
@@ -45,6 +48,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     return q.size ? `/?${q}` : "/";
   };
 
+  const owing = mine.filter((b) => b.net !== 0);
   const delta = d.spent - d.prevSpent;
   const firstName = user.name.split(" ")[0];
   const nextMonth = shiftMonth(month, 1);
@@ -90,7 +94,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                   className={`hit flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-callout font-medium whitespace-nowrap ${ownerId === p.id ? "bg-surface shadow-[var(--shadow-card)]" : "text-ink-2"}`}
                 >
                   <Avatar name={p.name} color={p.color} size={20} />
-                  {p.id === user.id ? "Me" : p.name.split(" ")[0]}
+                  {p.id === user.id ? "Me" : p.short}
                 </Link>
               ))}
             </div>
@@ -102,6 +106,22 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <ClipboardCheck size={18} aria-hidden />
             <span className="flex-1">{plural(toReview, "receipt")} waiting for a quick check</span>
             <ChevronRight size={18} aria-hidden />
+          </Link>
+        )}
+
+        {owing.length > 0 && (
+          <Link href="/payback" data-nav="forward" className="card flex min-h-12 items-center gap-3 px-4 py-3 text-callout hover:bg-surface-2">
+            <HandCoins size={18} className="shrink-0 text-accent" aria-hidden />
+            <span className="min-w-0 flex-1">
+              {owing.slice(0, 2).map((b) => (
+                <span key={b.other.party} className="flex justify-between gap-3">
+                  <span className="min-w-0 truncate">{owesText(b, true)}</span>
+                  <span className="tnum shrink-0 font-medium">{money(Math.abs(b.net))}</span>
+                </span>
+              ))}
+              {owing.length > 2 && <span className="text-footnote text-ink-2">and {owing.length - 2} more</span>}
+            </span>
+            <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
           </Link>
         )}
 
