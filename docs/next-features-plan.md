@@ -1,6 +1,6 @@
 # Next features: stores, bank matching, splitting
 
-Status: planned December 22, 2026. Phases 1 and 2 are live. Built in this order, each phase live before the next starts. Then comes [onboarding](onboarding-plan.md).
+Status: planned December 22, 2026. All three are built. Next comes [onboarding](onboarding-plan.md).
 
 1. **Stores:** a page per store, with price history for things bought often.
 2. **Bank matching:** upload a bank or card CSV and find the charges with no receipt.
@@ -90,7 +90,9 @@ Rules:
 
 **On a receipt:** *Paid by* and *For* rows. *For* opens a sheet: pick one person, or several and then **Evenly**, **Amounts** or **Items**. What's left is always shown, and Save waits until it adds up. The Add screen gets the same *For* choice, so buying something for someone else is one tap while the receipt is in your hand.
 - By item, tax, tip and discounts follow each person's items in proportion. Shares always add up to the cent.
-- If the total is corrected later, even and by-item splits recalculate. By-amount splits ask to be checked.
+- If the total is corrected later, even and by-item splits recalculate. By-amount splits, and items nobody was picked for, ask to be checked.
+- *Paid by* starts as whoever holds the card on the receipt, when it has been named under Cards and accounts. Nobody owes anything until someone says who a receipt is for: receipts from before this, and ones just filed under a name, stay as they were.
+- Reading a receipt again keeps who each item is for when the item still says the same.
 
 **Who owes whom** (More → Paying back, and a line on Home when something is open)
 - One row per person: "Sam owes you $142.10". Opening it lists every receipt and payment behind the number.
@@ -101,11 +103,13 @@ Rules:
 
 **With phase 2:** if a checking account's CSV is uploaded, an incoming Zelle that fits an open balance is suggested as its repayment, to the account's owner only. Always confirmed by a person. Repayments never count as income or spending.
 
-**Privacy:** household balances are visible to the household. What a friend owes is visible to the person they owe. Splitting a private receipt with someone lets them see it, and the sheet says so.
+**People** (Paying back → People): anyone without an account, as part of the household or as a friend, and who pays together. "They have an account now" moves a person's receipts and payments to their account.
+
+**Privacy:** household balances are visible to the household. What a friend owes is visible to the person they owe, and only whoever added a friend can pick them. A private receipt behind a balance shows its amount to the other side of it, not its store. Splitting a private receipt with someone lets them see it, and the sheet says so.
 
 **Data:** `receipts.paid_by_id`; `contacts` (name, in the household or not); `settle_groups`; `receipt_shares` and `line_item_shares` (a user or a contact, never both); `settlements`. Balances are always calculated, never stored, so they can't drift.
 
-**Where totals change:** `lib/spending/allocate.ts` divides by person as well as category, which carries through Home, budgets, reports, the workbook and the PDF. Taxes keep using whole amounts, minus friends' shares. With no splits, every number must be identical to before; a test checks that.
+**Where totals change:** `lib/spending/allocate.ts` divides by person as well as category, which carries through Home, budgets, reports, the workbook and the PDF. Taxes keep using whole amounts, minus friends' shares. The receipt list and store pages keep showing whole totals. With no splits, every number is identical to before.
 
 ## How each phase gets built
 

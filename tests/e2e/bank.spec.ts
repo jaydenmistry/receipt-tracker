@@ -96,6 +96,7 @@ test("a charge with no receipt: create one, ignore one, ignore a store for good"
   expect(await sql("select m.name from bank_wordings w join merchants m on m.id = w.merchant_id where w.key = 'cornercafe'")).toEqual([{ name: "Corner Cafe" }]);
 
   // Its twin is still there, and can be ignored and brought back.
+  await expect(page.getByRole("button", { name: /Corner Cafe/ })).toHaveCount(1);
   await page.getByRole("button", { name: /Corner Cafe/ }).tap();
   await sheet(page).getByRole("button", { name: "Ignore this charge" }).tap();
   await expect(page.getByRole("button", { name: /Corner Cafe/ })).toHaveCount(0);

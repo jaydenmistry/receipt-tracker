@@ -1,15 +1,17 @@
-import { expect, sheet, test, toast } from "./helpers";
+import { expect, sheet, sql, test, toast } from "./helpers";
 
 test("change someone's role, disable them and undo", async ({ page }) => {
+  // Someone of our own: other tests are signed in as Sam while this runs.
+  await sql(`insert into "user" (id, name, email) values ('e2e-kim', 'Kim Vale', 'kim@example.com')`);
   await page.goto("/settings/household");
-  const sam = page.getByRole("button", { name: /Sam Rivera/ });
-  await sam.tap();
+  const kim = page.getByRole("button", { name: /Kim Vale/ });
+  await kim.tap();
   await sheet(page).locator("label", { hasText: "Viewer" }).tap();
-  await expect(sam).toContainText("Viewer");
-  await sheet(page).getByRole("button", { name: "Disable Sam's account" }).tap();
-  await expect(sam).toContainText("Disabled");
+  await expect(kim).toContainText("Viewer");
+  await sheet(page).getByRole("button", { name: "Disable Kim's account" }).tap();
+  await expect(kim).toContainText("Disabled");
   await toast(page).getByRole("button", { name: "Undo" }).tap();
-  await expect(sam).toContainText("Viewer");
+  await expect(kim).toContainText("Viewer");
 
   // Nobody can lock themselves out.
   await page.getByRole("button", { name: /\(you\)/ }).tap();
