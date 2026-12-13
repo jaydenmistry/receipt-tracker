@@ -3,7 +3,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizz
 import { AiError, getAiClient, type AiImage } from "@/lib/ai";
 import { buildExtractionInstructions, EXTRACTION_SYSTEM } from "@/lib/ai/prompt";
 import { extractionJsonSchema, ExtractionSchema, type Extraction } from "@/lib/ai/schema";
-import { rematch } from "@/lib/bank";
+import { cardHolder, rematch } from "@/lib/bank";
 import { db, schema } from "@/lib/db";
 import type { Receipt, ReceiptFile } from "@/lib/db/schema";
 import { aiTiles, hammingHex } from "@/lib/images";
@@ -258,11 +258,18 @@ async function saveExtraction(
   const duplicateOfId = await findDuplicate(receipt, d, merchant?.id ?? null);
   if (duplicateOfId) reasons.add("possible_duplicate");
 
+  // Bought for someone else and assumed paid by the uploader, but it's another person's card: they paid.
+  const guessed = !receipt.extractedAt && receipt.paidById !== null && receipt.paidById === receipt.uploadedById;
+  const paidById = (guessed && (await cardHolder(d.cardLast4))) || receipt.paidById;
+
   const status = statusFor([...reasons]);
   const categoryName = categoryId ? cats.byId.get(categoryId)?.name : null;
 
   await db.transaction(async (tx) => {
     await tx.delete(schema.warranties).where(eq(schema.warranties.receiptId, receipt.id));
+    // Split by item and read again: lines that say the same keep who they're for.
+    const ls = schema.lineItemShares;
+    const wasFor = receipt.splitMode === "item" ? await tx.select({ lineId: schema.lineItems.id, description: schema.lineItems.description, userId: ls.userId, contactId: ls.contactId }).from(ls).innerJoin(schema.lineItems, eq(schema.lineItems.id, ls.lineItemId)).where(eq(schema.lineItems.receiptId, receipt.id)).orderBy(schema.lineItems.position) : [];
     await tx.delete(schema.lineItems).where(eq(schema.lineItems.receiptId, receipt.id));
     const productIds = await linkItems(tx, merchant?.id ?? null, d.items);
     const inserted = d.items.length
@@ -285,6 +292,15 @@ async function saveExtraction(
           )
           .returning({ id: schema.lineItems.id, position: schema.lineItems.position })
       : [];
+
+    const says = (x: string) => x.toLowerCase().replace(/\W+/g, " ").trim();
+    const before = [...Map.groupBy(wasFor, (x) => x.lineId).values()];
+    const keep = d.items.flatMap((i) => {
+      const at = before.findIndex((x) => says(x[0]!.description) === says(i.description));
+      const line = inserted.find((row) => row.position === i.position);
+      return at < 0 || !line ? [] : before.splice(at, 1)[0]!.map((x) => ({ lineItemId: line.id, userId: x.userId, contactId: x.contactId }));
+    });
+    if (keep.length) await tx.insert(ls).values(keep);
 
     const warrantyRows = d.items
       .filter((i) => i.warrantyMonths !== null && i.totalCents > 0)
@@ -316,6 +332,7 @@ async function saveExtraction(
         paymentMethod: d.paymentMethod,
         cardBrand: d.cardBrand,
         cardLast4: d.cardLast4,
+        paidById,
         categoryId,
         taxType,
         returnBy: d.returnBy,

@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { canSee, sharedWith } from "@/lib/receipts/access";
-import { type Entry, facing, guessRepayments, type Ledger, ledgers, type Party, sinceEven } from "./balances";
+import { type Entry, facing, guessRepayments, type Ledger, ledgers, pairOf, type Party, sinceEven } from "./balances";
 import { contactWho, isContact, shareOut, type SplitInput, type SplitMode, userWho, type Who } from "./shares";
 
 const r = schema.receipts;
@@ -47,11 +47,15 @@ export interface PersonOption {
   name: string;
   color: string;
   household: boolean;
+  /** People who pay together don't owe each other. */
+  groupId: string | null;
 }
 
 export async function peopleToPick(userId: string): Promise<PersonOption[]> {
-  return [...(await loadPeople()).values()].filter((p) => canPick(p, userId)).map(({ who, name, color, household }) => ({ who, name, color, household }));
+  return [...(await loadPeople()).values()].filter((p) => canPick(p, userId)).map(toOption);
 }
+
+export const toOption = ({ who, name, color, household, groupId }: Person): PersonOption => ({ who, name, color, household, groupId });
 
 /** Everyone whose spending is the household's, for "whose spending": accounts, then relatives without one. */
 export async function spenders(): Promise<{ id: string; name: string; color: string }[]> {
@@ -295,6 +299,19 @@ export async function loadBalances(userId: string): Promise<{ me: Side; mine: Ba
   return { me: side(mineParty), mine: mine.sort(bySize), others: others.sort(bySize) };
 }
 
+/** The balance a link names: "u-abc" is with me, "u-abc~u-def" between two others. */
+export async function findBalance(userId: string, slug: string): Promise<{ balance: Balance; mine: boolean } | null> {
+  const [x, y] = slug.split("~").map(slugParty);
+  if (!x) return null;
+  const { mine, others } = await loadBalances(userId);
+  if (!y) {
+    const balance = mine.find((b) => b.other.party === x);
+    return balance ? { balance, mine: true } : null;
+  }
+  const balance = others.find((b) => pairOf(b.me.party, b.other.party) === pairOf(x, y));
+  return balance ? { balance, mine: false } : null;
+}
+
 export interface Repayment {
   chargeId: string;
   date: string;
@@ -304,31 +321,40 @@ export interface Repayment {
   net: number;
 }
 
-/** Money that came into this person's own checking account and looks like someone paying them back. */
-export async function repaymentGuesses(userId: string, mine: Balance[]): Promise<Repayment[]> {
+/** Money that came into this person's own checking accounts lately, that nobody has said anything about yet. */
+async function moneyIn(userId: string) {
+  const [c, a] = [schema.bankCharges, schema.bankAccounts];
+  return db
+    .select({ id: c.id, date: c.date, cents: sql<number>`-${c.amountCents}`, description: c.description })
+    .from(c)
+    .innerJoin(a, eq(a.id, c.accountId))
+    .where(
+      and(
+        // Only ever shown to whoever's account it is, shared or not.
+        eq(a.addedById, userId),
+        eq(a.kind, "checking"),
+        inArray(c.kind, ["income", "transfer"]),
+        lt(c.amountCents, 0),
+        eq(c.ignored, false),
+        eq(c.notRepayment, false),
+        gt(c.date, sql`current_date - 120`),
+        sql`not exists (select 1 from settlements x where x.charge_id = ${c.id})`,
+      ),
+    );
+}
+
+/** How many of those look like someone paying back. Skips the balances when no money came in, which is most of the time. */
+export async function countRepayments(userId: string): Promise<number> {
+  const rows = await moneyIn(userId);
+  return rows.length ? (await repaymentGuesses(userId, (await loadBalances(userId)).mine, rows)).length : 0;
+}
+
+/** The ones that look like someone paying back, matched to who owes. */
+export async function repaymentGuesses(userId: string, mine: Balance[], found?: Awaited<ReturnType<typeof moneyIn>>): Promise<Repayment[]> {
   const owing = mine.filter((b) => b.net > 0);
   if (owing.length === 0) return [];
-  const [c, a, s] = [schema.bankCharges, schema.bankAccounts, schema.settlements];
-  const [rows, recorded] = await Promise.all([
-    db
-      .select({ id: c.id, date: c.date, cents: sql<number>`-${c.amountCents}`, description: c.description })
-      .from(c)
-      .innerJoin(a, eq(a.id, c.accountId))
-      .where(
-        and(
-          // Only ever shown to whoever's account it is, shared or not.
-          eq(a.addedById, userId),
-          eq(a.kind, "checking"),
-          inArray(c.kind, ["income", "transfer"]),
-          lt(c.amountCents, 0),
-          eq(c.ignored, false),
-          eq(c.notRepayment, false),
-          gt(c.date, sql`current_date - 120`),
-          sql`not exists (select 1 from settlements x where x.charge_id = ${c.id})`,
-        ),
-      ),
-    db.select({ cents: s.cents, date: s.date }).from(s).where(isNull(s.chargeId)),
-  ]);
+  const s = schema.settlements;
+  const [rows, recorded] = await Promise.all([found ?? moneyIn(userId), db.select({ cents: s.cents, date: s.date }).from(s).where(isNull(s.chargeId))]);
   // Written down by hand already: asking again would count it twice.
   const near = (x: string, y: string) => Math.abs(Date.parse(x) - Date.parse(y)) <= 5 * 86_400_000;
   const incoming = rows.filter((x) => !recorded.some((y) => y.cents === x.cents && near(y.date, x.date)));

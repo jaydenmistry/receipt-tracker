@@ -1,12 +1,14 @@
 import { Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Group } from "@/components/Grouped";
-import { cardNames, receiptCharges } from "@/lib/bank";
+import { cardHolder, cardNames, receiptCharges } from "@/lib/bank";
 import { env } from "@/lib/env";
 import { centsToInput, formatDate, money } from "@/lib/format";
-import { categoryOptions, getReceiptDetail, householdPeople } from "@/lib/receipts/queries";
+import { categoryOptions, getReceiptDetail } from "@/lib/receipts/queries";
 import { reasonLabel } from "@/lib/review";
 import { requireUser } from "@/lib/session";
+import { canPick, loadPeople, loadSplits, payerOf, splitInput, toOption } from "@/lib/split";
+import { shareOut, type SplitMode, userWho } from "@/lib/split/shares";
 import { withHistory } from "@/lib/stores";
 import { AutoRefresh } from "./AutoRefresh";
 import { ChargeRow } from "./ChargeRow";
@@ -27,6 +29,7 @@ const EVENT_TEXT: Record<string, string> = {
   reviewed: "Checked and filed",
   unreviewed: "Put back to check",
   reread: "Sent back to Claude",
+  split: "Said who it’s for",
   not_duplicate: "Marked as not a duplicate",
   deleted: "Deleted",
   restored: "Restored",
@@ -38,9 +41,11 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   const detail = await getReceiptDetail(user.id, id);
   if (!detail) notFound();
   const { receipt, files, items, events, warranties, duplicateOf } = detail;
-  const [cats, people, charges, cards, tracked] = await Promise.all([
+  const [cats, people, splits, holder, charges, cards, tracked] = await Promise.all([
     categoryOptions(),
-    householdPeople(),
+    loadPeople(),
+    loadSplits([receipt.id]),
+    cardHolder(receipt.cardLast4),
     receiptCharges(user.id, receipt.id),
     cardNames(user.id),
     withHistory(
@@ -49,6 +54,11 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
     ),
   ]);
   const editable = user.role !== "viewer"; // it was found, so they can see it
+  const split = splits.get(receipt.id);
+  const forWho = split?.people ?? (receipt.ownerId ? [{ who: userWho(receipt.ownerId), cents: null }] : []);
+  const shares = split && receipt.totalCents !== null ? shareOut(splitInput({ ...receipt, totalCents: receipt.totalCents }, split, items)) : null;
+  const payer = payerOf(receipt);
+  const on = new Set([payer, ...forWho.map((p) => p.who)]);
   const pages = files.filter((f) => f.kind === "page");
   const pdf = files.find((f) => f.kind === "pdf");
   const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: env.timezone });
@@ -117,7 +127,17 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
       reviewReasons={receipt.reviewReasons}
       currentUserId={user.id}
       categories={cats.map((c) => ({ id: c.id, name: c.name, depth: c.depth, taxType: c.taxType, icon: c.icon, color: c.color }))}
-      people={people.map((p) => ({ id: p.id, name: p.name }))}
+      split={{
+        payer,
+        payerKnown: receipt.paidById !== null,
+        suggestedPayer: receipt.paidById || !holder ? payer : userWho(holder),
+        mode: (receipt.splitMode ?? "even") as SplitMode,
+        people: forWho,
+        shares: shares ? [...shares.parts].map(([who, cents]) => ({ who, cents })) : [],
+        off: shares?.off ?? false,
+        everyone: [...people.values()].filter((p) => canPick(p, user.id) || on.has(p.who)).map(toOption),
+      }}
+      splitItems={items.map((i) => ({ id: i.id, name: i.normalizedName ?? i.description, cents: i.totalCents, who: split?.lines.get(i.id) ?? [] }))}
       pages={pages.map((p) => ({ id: p.id, pageNo: p.pageNo, width: p.width, height: p.height }))}
       pdfId={pdf?.id ?? null}
       banners={banners}
@@ -137,7 +157,6 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         cardLast4: receipt.cardLast4 ?? "",
         categoryId: receipt.categoryId,
         taxType: receipt.taxType,
-        ownerId: receipt.ownerId,
         visibility: receipt.visibility as "household" | "private",
         notes: receipt.notes ?? "",
         returnBy: receipt.returnBy ?? "",

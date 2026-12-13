@@ -278,6 +278,8 @@ export interface Draft {
   store: string;
   categoryId: string | null;
   ownerId: string | null;
+  /** Whose card or account it is. */
+  paidBy: { id: string; name: string } | null;
   private: boolean;
 }
 
@@ -292,7 +294,8 @@ export async function draftFor(id: string): Promise<Draft> {
     ? await db.select({ categoryId: r.categoryId }).from(r).where(and(eq(r.merchantId, store.id), eq(r.visibility, "household"), isNotNull(r.categoryId))).groupBy(r.categoryId).orderBy(desc(sql`count(*)`)).limit(1)
     : [];
   const account = await getAccount(user.id, charge.accountId);
-  return { store: charge.store, categoryId: rule?.categoryId ?? store?.categoryId ?? usual?.categoryId ?? null, ownerId: account?.holderId ?? user.id, private: account?.visibility === "private" };
+  const holder = account?.holderId ? await db.query.user.findFirst({ where: eq(schema.user.id, account.holderId), columns: { id: true, name: true } }) : null;
+  return { store: charge.store, categoryId: rule?.categoryId ?? store?.categoryId ?? usual?.categoryId ?? null, ownerId: account?.holderId ?? user.id, paidBy: holder ?? null, private: account?.visibility === "private" };
 }
 
 const New = z.object({ store: z.string().trim().min(1).max(200), date: iso, categoryId: uuid, ownerId: z.string().max(100), private: z.boolean() });
@@ -320,6 +323,9 @@ export async function createFromCharge(id: string, input: z.infer<typeof New>): 
         source: "manual",
         uploadedById: user.id,
         ownerId: owner.id,
+        // Bought for someone else on this card: they owe whoever pays its bill.
+        paidById: account?.holderId ?? null,
+        splitAt: account?.holderId && account.holderId !== owner.id ? now : null,
         visibility: v.private ? "private" : "household",
         merchantId: store.id,
         merchantName: store.name,

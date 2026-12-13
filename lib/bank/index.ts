@@ -82,6 +82,18 @@ export async function cardNames(userId: string): Promise<Map<string, string>> {
   return new Map(rows.flatMap((x) => x.last4s.map((n) => [n, x.name] as const)));
 }
 
+/** Whose card a number on a receipt is. Only shared cards: a receipt shows who paid. */
+export async function cardHolder(last4: string | null): Promise<string | null> {
+  if (!last4) return null;
+  const [x] = await db
+    .select({ id: a.holderId })
+    .from(a)
+    .innerJoin(schema.user, and(eq(schema.user.id, a.holderId), eq(schema.user.disabled, false)))
+    .where(and(eq(a.visibility, "household"), sql`${last4} = any(${a.last4s})`))
+    .limit(1);
+  return x?.id ?? null;
+}
+
 // ─── Charges ─────────────────────────────────────────────────────────────────
 
 export const VIEWS = ["missing", "check", "matched", "aside"] as const;

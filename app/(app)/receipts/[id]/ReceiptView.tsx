@@ -3,20 +3,22 @@
 import { Check, ChevronLeft, ChevronRight, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
-import { PrivateBadge, StatusBadge } from "@/components/Badges";
+import { Avatar, PrivateBadge, StatusBadge } from "@/components/Badges";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { CollapsingTitle } from "@/components/CollapsingTitle";
-import { FieldRow, fieldInput, Group, Row, Switch } from "@/components/Grouped";
+import { CheckFlag, FieldRow, fieldInput, Group, Row, Switch } from "@/components/Grouped";
 import { PageBody } from "@/components/PageHeader";
 import { Sheet } from "@/components/Sheet";
 import type { ViewerPage } from "@/components/PhotoViewer";
 import { formatDate, money, parseMoney } from "@/lib/format";
 import { doubtedFields } from "@/lib/review";
+import { isContact, userWho, type Who } from "@/lib/split/shares";
 import { TAX_TYPES } from "@/lib/taxes";
 import { rereadReceipt, saveReceipt, type SaveReceiptInput } from "../actions";
 import { deleteFromPage } from "./delete-from-page";
 import { ItemSheet, type CategoryOption } from "./ItemSheet";
 import { ReceiptPhoto } from "./ReceiptPhoto";
+import { type SplitItem, SplitSheet, type SplitView } from "./SplitSheet";
 
 type Item = SaveReceiptInput["items"][number];
 type Field = keyof SaveReceiptInput | "items";
@@ -46,7 +48,8 @@ export function ReceiptView({
   canMakePrivate,
   currentUserId,
   categories,
-  people,
+  split,
+  splitItems,
   pages,
   pdfId,
   banners,
@@ -62,7 +65,8 @@ export function ReceiptView({
   canMakePrivate: boolean;
   currentUserId: string;
   categories: CategoryOption[];
-  people: { id: string; name: string }[];
+  split: SplitView;
+  splitItems: SplitItem[];
   pages: ViewerPage[];
   pdfId: string | null;
   banners: React.ReactNode;
@@ -83,6 +87,8 @@ export function ReceiptView({
   const [itemSheet, setItemSheet] = useState<{ index: number | null; key: number; open: boolean }>({ index: null, key: 0, open: false });
   const [confirm, setConfirm] = useState<"discard" | "reread" | null>(null);
 
+  const [splitSheet, setSplitSheet] = useState({ key: 0, open: false });
+
   const dirty = JSON.stringify(v) !== baseline;
   const doubted = doubtedFields(reviewReasons);
   const flag = (f: Field) => needsReview && doubted.has(f);
@@ -96,6 +102,14 @@ export function ReceiptView({
   const target = subtotal ?? (total !== null ? total - (cents(v.tax) ?? 0) - (cents(v.tip) ?? 0) : null);
   const itemsOff = v.items.length > 0 && target !== null && Math.abs(itemsSum - target) > 100;
   const invalid = (["subtotal", "tax", "tip", "discount", "total"] as const).some((k) => v[k] !== "" && parseMoney(v[k]) === null);
+
+  // Who it's for lives outside the form: only what's changed in this edit is sent, so a split made meanwhile is never undone.
+  const saved = split.people.length === 1 ? split.people[0]!.who : "split";
+  const payer = v.paidById ? userWho(v.paidById) : split.payer;
+  const forWho = v.forWho ?? saved;
+  const named = (who: Who) => split.everyone.find((p) => p.who === who);
+  const called = (who: Who) => (who === userWho(currentUserId) ? "Me" : (named(who)?.name ?? "Someone"));
+  const owes = forWho !== "split" && total !== null && (v.forWho || v.paidById) && forWho !== payer && !(named(forWho)?.groupId && named(forWho)?.groupId === named(payer)?.groupId);
 
   const title = v.merchantName.trim() || (status === "processing" ? "Reading receipt…" : "Unknown store");
 
@@ -111,7 +125,9 @@ export function ReceiptView({
         setFiling(false);
         return setError(r.error);
       }
-      setBaseline(JSON.stringify(v));
+      const now = { ...v, paidById: undefined, forWho: undefined };
+      setV(now);
+      setBaseline(JSON.stringify(now));
       if (!markReviewed) setEditing(false);
     });
   }
@@ -219,15 +235,38 @@ export function ReceiptView({
                       <Switch id="learn" checked={v.learnRule} onChange={(on) => set("learnRule", on)} />
                     </div>
                   )}
-                  <FieldRow label="Whose" htmlFor="owner">
-                    <select id="owner" className={`${fieldInput} field`} value={v.ownerId ?? ""} onChange={(e) => set("ownerId", e.target.value || null)}>
-                      {people.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.id === currentUserId ? `${p.name} (me)` : p.name}
+                  <FieldRow label="For" htmlFor="forWho">
+                    <select
+                      id="forWho"
+                      className={`${fieldInput} field`}
+                      value={forWho}
+                      // The payer becomes part of what's being said, so it's sent along.
+                      onChange={(e) => setV((s) => (e.target.value === saved && !s.paidById ? { ...s, forWho: undefined } : { ...s, forWho: e.target.value, paidById: s.paidById ?? split.suggestedPayer.slice(2) }))}
+                    >
+                      {saved === "split" && <option value="split">Split between {split.people.length}</option>}
+                      {split.everyone.map((p) => (
+                        <option key={p.who} value={p.who}>
+                          {p.who === userWho(currentUserId) ? `${p.name} (me)` : p.name}
                         </option>
                       ))}
                     </select>
                   </FieldRow>
+                  <FieldRow label="Paid by" htmlFor="paidBy">
+                    <select id="paidBy" className={`${fieldInput} field`} value={payer} onChange={(e) => set("paidById", e.target.value.slice(2))}>
+                      {split.everyone
+                        .filter((p) => !isContact(p.who))
+                        .map((p) => (
+                          <option key={p.who} value={p.who}>
+                            {p.who === userWho(currentUserId) ? `${p.name} (me)` : p.name}
+                          </option>
+                        ))}
+                    </select>
+                  </FieldRow>
+                  {owes && (
+                    <p className="px-4 py-2.5 text-footnote text-ink-2">
+                      {called(forWho) === "Me" ? "You’ll owe" : `${called(forWho)} will owe`} {called(payer) === "Me" ? "you" : called(payer)} {money(total)}.
+                    </p>
+                  )}
                   <FieldRow label="Tax deductible" htmlFor="taxType">
                     <select id="taxType" className={`${fieldInput} field`} value={v.taxType ?? ""} onChange={(e) => set("taxType", e.target.value || null)}>
                       <option value="">No</option>
@@ -314,7 +353,8 @@ export function ReceiptView({
                       "None"
                     )}
                   </Row>
-                  <Row label="Whose">{people.find((p) => p.id === v.ownerId)?.name ?? "—"}</Row>
+                  <ForRow split={split} called={called} onOpen={editable && status !== "processing" && total !== null ? () => setSplitSheet((s) => ({ key: s.key + 1, open: true })) : undefined} />
+                  {split.payerKnown && <Row label="Paid by">{called(split.payer)}</Row>}
                   <Row label="Tax deductible">{v.taxType ? (TAX_TYPES[v.taxType as keyof typeof TAX_TYPES]?.label ?? v.taxType) : "No"}</Row>
                   {(v.paymentMethod || v.cardLast4) && (
                     <Row label="Paid with">
@@ -456,6 +496,20 @@ export function ReceiptView({
         </div>
       </PageBody>
 
+      {splitSheet.key > 0 && total !== null && (
+        <SplitSheet
+          key={`split-${splitSheet.key}`}
+          open={splitSheet.open}
+          onClose={() => setSplitSheet((s) => ({ ...s, open: false }))}
+          receiptId={initial.id}
+          total={cents(initial.total) ?? total}
+          split={split}
+          items={splitItems}
+          isPrivate={initial.visibility === "private"}
+          me={currentUserId}
+        />
+      )}
+
       <ItemSheet
         key={itemSheet.key}
         open={itemSheet.open}
@@ -518,6 +572,46 @@ export function ReceiptView({
         {null}
       </Sheet>
     </>
+  );
+}
+
+/** Who it's for: a name, or everyone's share. Opens the sheet that changes it. */
+function ForRow({ split, called, onOpen }: { split: SplitView; called: (who: Who) => string; onOpen?: () => void }) {
+  const several = split.people.length > 1;
+  const body = (
+    <>
+      <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <span className="flex shrink-0 items-center gap-1.5 text-body">
+          For
+          {split.off && <CheckFlag />}
+        </span>
+        {!several && <span className="ml-auto min-w-0 text-right text-body text-ink-2">{split.people[0] ? called(split.people[0].who) : "—"}</span>}
+        {several && (
+          <span className="flex w-full flex-col gap-1.5">
+            {split.shares.map((s) => {
+              const p = split.everyone.find((x) => x.who === s.who);
+              return (
+                <span key={s.who} className="flex items-center gap-2 text-callout text-ink-2">
+                  <Avatar name={p?.name ?? "?"} color={p?.color ?? "#64748b"} size={22} />
+                  <span className="min-w-0 flex-1 truncate">{called(s.who)}</span>
+                  <span className="tnum">{money(s.cents)}</span>
+                </span>
+              );
+            })}
+            {split.off && <span className="text-footnote text-warn">The receipt changed since it was split. Check who owes what.</span>}
+          </span>
+        )}
+      </span>
+      {onOpen && <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />}
+    </>
+  );
+  const row = "flex min-h-12 w-full items-center gap-2 px-4 py-2.5 text-left";
+  return onOpen ? (
+    <button type="button" aria-haspopup="dialog" onClick={onOpen} className={`${row} hover:bg-surface-2 active:bg-surface-2`}>
+      {body}
+    </button>
+  ) : (
+    <div className={row}>{body}</div>
   );
 }
 

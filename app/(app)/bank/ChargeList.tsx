@@ -283,7 +283,7 @@ function ChargeSheet({ charge: c, open, onClose, day, categories, people }: { ch
             </select>
           </FieldRow>
           {people.length > 1 && (
-            <FieldRow label="Whose" htmlFor={`${id}-owner`}>
+            <FieldRow label="For" htmlFor={`${id}-owner`}>
               <select id={`${id}-owner`} className={`${sheetInput} field`} value={create.ownerId ?? ""} onChange={(e) => edit({ ownerId: e.target.value })}>
                 {people.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -292,6 +292,11 @@ function ChargeSheet({ charge: c, open, onClose, day, categories, people }: { ch
                 ))}
               </select>
             </FieldRow>
+          )}
+          {create.paidBy && create.ownerId !== create.paidBy.id && (
+            <p className="px-4 py-2.5 text-footnote text-ink-2">
+              {people.find((p) => p.id === create.ownerId)?.name} will owe {create.paidBy.name} {amount(c.cents)}. It’s {create.paidBy.name}’s card.
+            </p>
           )}
           <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
             <label htmlFor={`${id}-private`} className="min-w-0">

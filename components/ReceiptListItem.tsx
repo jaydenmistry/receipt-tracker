@@ -42,7 +42,18 @@ export function ReceiptListItem({ r, className = "", showOwner = true }: { r: Re
         <span className="tnum text-callout font-semibold">{money(r.totalCents)}</span>
         <div className="flex items-center gap-1.5">
           <StatusBadge status={r.status} />
-          {showOwner && r.ownerName && <Avatar name={r.ownerName} color={r.ownerColor ?? "#64748b"} size={20} />}
+          {showOwner &&
+            (r.forPeople ? (
+              <span className="flex -space-x-1.5">
+                {r.forPeople.slice(0, 3).map((p, i) => (
+                  <span key={i} className="flex rounded-full ring-2 ring-surface">
+                    <Avatar name={p.name} color={p.color} size={20} />
+                  </span>
+                ))}
+              </span>
+            ) : (
+              r.ownerName && <Avatar name={r.ownerName} color={r.ownerColor ?? "#64748b"} size={20} />
+            ))}
         </div>
       </div>
     </Link>

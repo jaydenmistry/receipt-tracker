@@ -2,8 +2,9 @@ import { Camera, ChevronRight, ClipboardCheck, ReceiptText, X } from "lucide-rea
 import Link from "next/link";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { formatDate, formatMonth, money, plural } from "@/lib/format";
-import { categoryOptions, householdPeople, listReceipts, reviewCount, type ReceiptFilters, type ReceiptRow } from "@/lib/receipts/queries";
+import { categoryOptions, listReceipts, reviewCount, type ReceiptFilters, type ReceiptRow } from "@/lib/receipts/queries";
 import { requireUser } from "@/lib/session";
+import { spenders } from "@/lib/split";
 import { getStore } from "@/lib/stores";
 import { ReceiptFilterBar } from "./ReceiptFilterBar";
 import { ReceiptList } from "./ReceiptList";
@@ -30,7 +31,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
   const [{ rows, hasMore, count, sumCents }, cats, people, toCheck] = await Promise.all([
     listReceipts(user.id, filters, page),
     categoryOptions(),
-    householdPeople(),
+    spenders(),
     user.role === "viewer" ? 0 : reviewCount(user.id),
   ]);
   const store = filters.store ? await getStore(user.id, filters.store) : null;
