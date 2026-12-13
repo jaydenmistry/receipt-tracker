@@ -31,6 +31,8 @@ export interface MatchReceipt {
   paymentMethod: string | null;
   /** The tip on the receipt, if it has one. */
   tipCents: number | null;
+  /** Part of it was charged already; the rest can take as long as an order shipped in parts. */
+  started?: boolean;
 }
 
 export interface Proposal {
@@ -44,6 +46,8 @@ export interface Proposal {
 /** A charge can show up this many days after the purchase, or a day before (time zones). */
 export const LATEST = 5;
 const EARLIEST = -1;
+/** An order charged as it ships takes longer. */
+const LATEST_PART = 14;
 /** A tip can add this much to the printed total. */
 export const MAX_TIP = 0.35;
 const SURE_NAME = 0.75;
@@ -73,7 +77,7 @@ function dayScore(days: number, bought: boolean): number {
 
 function pair(c: MatchCharge, r: MatchReceipt, cards: ReadonlySet<string>): Pair | null {
   const days = relativeDays(r.date, c.date);
-  if (days < EARLIEST || days > LATEST) return null;
+  if (days < EARLIEST || days > (r.started ? LATEST_PART : LATEST)) return null;
   if (r.paymentMethod === "cash" || r.paymentMethod === "gift_card") return null;
   const sameCard = r.last4 !== null && c.last4s.includes(r.last4);
   // Paid with a different card we know about.
@@ -87,6 +91,7 @@ function pair(c: MatchCharge, r: MatchReceipt, cards: ReadonlySet<string>): Pair
   const score = (exact ? 0.45 : 0.2) + name * 0.3 + dayScore(days, c.bought) + (sameCard ? 0.1 : 0);
   // A wallet number we haven't been told about isn't held against it.
   const sure = exact && (name >= SURE_NAME || (sameCard && days >= 0 && days <= 1 && name > 0));
+  if (days > LATEST && name < SURE_NAME) return null;
   // The amount alone says little: several stores can charge the same on the same days.
   if (name === 0 && !sameCard && days > 3) return null;
   return { charge: c, receipt: r, score, name, sure };
@@ -110,7 +115,7 @@ export function matchCharges(charges: MatchCharge[], receipts: MatchReceipt[], o
 
   const pairs: Pair[] = [];
   for (const c of charges) {
-    for (let d = EARLIEST; d <= LATEST; d++) {
+    for (let d = EARLIEST; d <= LATEST_PART; d++) {
       for (const r of byDate.get(shift(c.date, -d)) ?? []) {
         if (refused.has(pairKey(c.id, r.id))) continue;
         const p = pair(c, r, cards);
@@ -148,7 +153,7 @@ export function matchCharges(charges: MatchCharge[], receipts: MatchReceipt[], o
   for (const r of receipts) {
     if (usedReceipts.has(r.id) || r.cents <= 0) continue;
     const parts = charges
-      .filter((c) => !usedCharges.has(c.id) && c.cents > 0 && c.cents < r.cents && !refused.has(pairKey(c.id, r.id)) && inRange(relativeDays(r.date, c.date), EARLIEST, 14) && storeScore(c, r) >= SURE_NAME)
+      .filter((c) => !usedCharges.has(c.id) && c.cents > 0 && c.cents < r.cents && !refused.has(pairKey(c.id, r.id)) && inRange(relativeDays(r.date, c.date), EARLIEST, LATEST_PART) && storeScore(c, r) >= SURE_NAME)
       .slice(0, 14);
     const found = addUp(parts, r.cents);
     for (const c of found ?? []) {

@@ -85,6 +85,13 @@ describe("matching", () => {
     expect(run([charge("c", "2026-12-19", 5412, "KROGER", { last4s: ["1111"] })], r, { cards: new Set(["1111"]) })).toEqual(["c-r auto"]);
     expect(run([charge("c", "2026-12-19", 5412, "KROGER")], [receipt("r", "2026-12-19", 5412, "Kroger", { paymentMethod: "cash" })])).toEqual([]);
   });
+  it("gives the rest of an order longer to be charged", () => {
+    const c = [charge("c", "2026-12-20", 3000, "WAYFAIR")];
+    const r = (started: boolean) => [receipt("r", "2026-12-10", 3000, "Wayfair", { started })];
+    expect(matchCharges(c, r(false))).toEqual([]);
+    expect(matchCharges(c, r(true))).toMatchObject([{ chargeId: "c", receiptId: "r" }]);
+    expect(matchCharges([{ ...c[0]!, description: "SHELL OIL" }], r(true))).toEqual([]);
+  });
   it("suggests a tip, an order in parts, and a refund", () => {
     expect(run([charge("c", "2026-12-20", 6000, "CORNER CAFE")], [receipt("r", "2026-12-19", 5000, "Corner Cafe")])).toEqual(["c-r suggested"]);
     expect(run([charge("c", "2026-12-20", 7000, "CORNER CAFE")], [receipt("r", "2026-12-19", 5000, "Corner Cafe")])).toEqual([]);

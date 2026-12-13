@@ -271,8 +271,10 @@ export async function runMatching(): Promise<void> {
       .orderBy(c.date, c.id);
     if (open.length === 0) return;
 
-    const taken = sql<number>`coalesce((select sum(x.amount_cents) from charge_matches cm join bank_charges x on x.id = cm.charge_id where cm.receipt_id = ${r.id} and cm.state in ('auto', 'confirmed')), 0)::int`;
-    const whole = sql<boolean>`exists (select 1 from charge_matches cm where cm.receipt_id = ${r.id} and cm.state in ('auto', 'confirmed') and not cm.part)`;
+    // Spelled out: in a one-table select, Drizzle writes a column as plain "id", which these subqueries would take for their own.
+    const receiptId = sql.raw(`"receipts"."id"`);
+    const taken = sql<number>`coalesce((select sum(x.amount_cents) from charge_matches cm join bank_charges x on x.id = cm.charge_id where cm.receipt_id = ${receiptId} and cm.state in ('auto', 'confirmed')), 0)::int`;
+    const whole = sql<boolean>`exists (select 1 from charge_matches cm where cm.receipt_id = ${receiptId} and cm.state in ('auto', 'confirmed') and not cm.part)`;
     const rows = await tx
       .select({ receipt: { id: r.id, date: r.purchaseDate, cents: r.totalCents, merchantId: r.merchantId, merchantName: r.merchantName, last4: r.cardLast4, paymentMethod: r.paymentMethod, tipCents: r.tipCents }, taken, who: { visibility: r.visibility, ownerId: r.ownerId, uploadedById: r.uploadedById, deletedAt: r.deletedAt } })
       .from(r)
@@ -290,7 +292,7 @@ export async function runMatching(): Promise<void> {
       .orderBy(r.purchaseDate, r.createdAt);
     const receipts = rows.flatMap((x) => {
       const left = x.receipt.cents! - x.taken;
-      return left === 0 ? [] : [{ ...x, match: { ...x.receipt, date: x.receipt.date!, cents: left } satisfies MatchReceipt, split: x.taken !== 0 }];
+      return left === 0 ? [] : [{ ...x, match: { ...x.receipt, date: x.receipt.date!, cents: left, started: x.taken !== 0 } satisfies MatchReceipt, split: x.taken !== 0 }];
     });
 
     const refused = new Set((await tx.select({ chargeId: m.chargeId, receiptId: m.receiptId }).from(m).where(eq(m.state, "refused"))).map((x) => pairKey(x.chargeId, x.receiptId)));

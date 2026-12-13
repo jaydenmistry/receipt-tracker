@@ -157,6 +157,24 @@ test("an order charged in two parts, and a receipt with no charge", async ({ pag
   await expect(page.getByText("$55.00")).toHaveCount(0);
 });
 
+test("the rest of an order, charged later, finds its receipt", async ({ page }) => {
+  await sql(`with u as (select id from "user" where email = 'alex@example.com'), m as (insert into merchants (name, key) values ('Wayfair', 'wayfair') returning id)
+    insert into receipts (status, owner_id, uploaded_by_id, merchant_id, merchant_name, purchase_date, total_cents, card_last4) select 'filed', u.id, u.id, m.id, 'Wayfair', current_date - 200, 8000, '4417' from u, m`);
+  const [d] = await sql<{ a: string; b: string }>("select (current_date - 200)::text a, (current_date - 190)::text b");
+  const file = (day: string, amount: string) => ["Transaction Date,Post Date,Description,Category,Type,Amount,Memo", `${us(day)},${us(day)},WAYFAIR,Home,Sale,${amount},`].join("\n");
+  await page.goto("/bank");
+  await pickFile(page, "Chase4417_first.CSV", file(d!.a, "-50.00"));
+  await sheet(page).getByRole("button", { name: "Add 1 charge" }).tap();
+  await expect(toast(page)).toContainText("1 charge added");
+  await page.getByRole("button", { name: /Wayfair.*\$50\.00/ }).tap();
+  await sheet(page).getByRole("button", { name: "It’s one I already have" }).tap();
+  await sheet(page).getByRole("button", { name: /Wayfair.*\$80\.00/ }).tap();
+  await expect(toast(page)).toContainText("Matched to Wayfair");
+  await pickFile(page, "Chase4417_second.CSV", file(d!.b, "-30.00"));
+  await sheet(page).getByRole("button", { name: "Add 1 charge" }).tap();
+  await expect(toast(page)).toContainText("1 to check");
+});
+
 test("asks which column is which, once", async ({ page }) => {
   const text = "When,What,How much\n01/05/2026,HARDWARE HUT,12.00\n01/06/2026,BOOK NOOK,8.50\n";
   await page.goto("/bank");
