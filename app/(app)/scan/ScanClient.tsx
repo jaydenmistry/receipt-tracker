@@ -4,17 +4,13 @@ import { Camera, CheckCircle2, ChevronLeft, ChevronRight, CloudOff, Copy, Credit
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Badges";
-import { Group, Switch } from "@/components/Grouped";
+import { FieldRow, Group, sheetInput, Switch } from "@/components/Grouped";
 import { Sheet } from "@/components/Sheet";
 import { queueUpload } from "@/lib/client/upload-queue";
 import { money, plural } from "@/lib/format";
+import type { PersonOption } from "@/lib/split";
+import { isContact, userWho, type Who } from "@/lib/split/shares";
 import { receiptStatuses, type ReceiptStatus } from "../receipts/actions";
-
-interface Person {
-  id: string;
-  name: string;
-  color: string;
-}
 
 interface Picked {
   key: string;
@@ -42,13 +38,17 @@ let keySeq = 0;
  * receipt) and the few choices that matter, then uploads with progress. Saved
  * receipts collect under "Just added", where Claude's reading shows up live.
  */
-export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwardTo }: { currentUserId: string; charge: { id: string; label: string } | null; people: Person[]; aiNote: string | null; maxMb: number; forwardTo: string | null }) {
+export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwardTo }: { currentUserId: string; charge: { id: string; label: string } | null; people: PersonOption[]; aiNote: string | null; maxMb: number; forwardTo: string | null }) {
   const [picked, setPicked] = useState<Picked[]>([]);
   const [selected, setSelected] = useState(0);
   const [sheet, setSheet] = useState(false);
   const [mode, setMode] = useState<"pages" | "separate">("pages");
   const [source, setSource] = useState<"camera" | "upload">("camera");
-  const [ownerId, setOwnerId] = useState(currentUserId);
+  const me = userWho(currentUserId);
+  const [forWho, setForWho] = useState<Who[]>([me]);
+  const [several, setSeveral] = useState(false);
+  const [paidById, setPaidById] = useState(currentUserId);
+  const forMe = forWho.length === 1 && forWho[0] === me;
   const [visibility, setVisibility] = useState<"household" | "private">("household");
   const [note, setNote] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
@@ -188,9 +188,17 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
   const asPages = count <= 1 || mode === "pages";
   const receiptsCount = asPages ? 1 : count;
 
+  /** Sent only when it isn't simply mine, bought by me. */
+  const bought = (): Record<string, string> => (forMe && paidById === currentUserId ? {} : { forWho: forWho.join(","), paidById });
+  function pick(who: Who) {
+    if (!several) return setForWho([who]);
+    // At least one stays.
+    setForWho((l) => (!l.includes(who) ? [...l, who] : l.length > 1 ? l.filter((x) => x !== who) : l));
+  }
+
   /** No connection: keep it on the phone; components/UploadQueue sends it later. */
   async function saveForLater() {
-    const fields: Record<string, string> = { mode: asPages ? "pages" : "separate", source, ownerId, visibility };
+    const fields: Record<string, string> = { mode: asPages ? "pages" : "separate", source, visibility, ...bought() };
     if (note.trim()) fields.note = note.trim();
     if (forCharge && asPages) fields.chargeId = forCharge.id;
     try {
@@ -213,7 +221,7 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
     for (const p of picked) form.append("files", p.file, p.file.name);
     form.set("mode", asPages ? "pages" : "separate");
     form.set("source", source);
-    form.set("ownerId", ownerId);
+    for (const [k, x] of Object.entries(bought())) form.set(k, x);
     form.set("visibility", visibility);
     if (note.trim()) form.set("note", note.trim());
     if (forCharge && asPages) form.set("chargeId", forCharge.id);
@@ -493,28 +501,58 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
           <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
             {people.length > 1 && (
               <div className="px-4 py-3">
-                <span className="mb-2 block text-footnote font-semibold text-ink-2">Whose purchase?</span>
-                <div className="flex flex-wrap gap-2">
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <span id="scan-for" className="text-footnote font-semibold text-ink-2">
+                    Who’s it for?
+                  </span>
+                  <button
+                    type="button"
+                    className="hit text-callout font-medium text-accent"
+                    aria-pressed={several}
+                    disabled={uploading}
+                    onClick={() => {
+                      setSeveral(!several);
+                      if (several) setForWho((l) => l.slice(0, 1));
+                    }}
+                  >
+                    {several ? "Just one person" : "Split it"}
+                  </button>
+                </div>
+                <div role="group" aria-labelledby="scan-for" className="flex flex-wrap gap-2">
                   {people.map((p) => (
                     <button
-                      key={p.id}
+                      key={p.who}
                       type="button"
-                      onClick={() => setOwnerId(p.id)}
-                      aria-pressed={ownerId === p.id}
+                      onClick={() => pick(p.who)}
+                      aria-pressed={forWho.includes(p.who)}
                       disabled={uploading}
-                      className={`pressable flex min-h-10 items-center gap-2 rounded-full border py-1 pr-3.5 pl-1 text-callout ${ownerId === p.id ? "border-accent bg-accent-soft text-ink" : "border-line bg-surface text-ink-2"}`}
+                      className={`pressable flex min-h-10 items-center gap-2 rounded-full border py-1 pr-3.5 pl-1 text-callout ${forWho.includes(p.who) ? "border-accent bg-accent-soft text-ink" : "border-line bg-surface text-ink-2"}`}
                     >
                       <Avatar name={p.name} color={p.color} size={28} />
-                      {p.id === currentUserId ? "Me" : p.name.split(" ")[0]}
+                      {p.who === me ? "Me" : p.name.split(" ")[0]}
                     </button>
                   ))}
                 </div>
+                {several && <p className="mt-2 text-footnote text-ink-2">Split evenly. You can change that on the receipt.</p>}
               </div>
+            )}
+            {!(forMe && paidById === currentUserId) && (
+              <FieldRow label="Paid by" htmlFor="scan-payer">
+                <select id="scan-payer" className={`${sheetInput} field`} value={paidById} disabled={uploading} onChange={(e) => setPaidById(e.target.value)}>
+                  {people
+                    .filter((p) => !isContact(p.who))
+                    .map((p) => (
+                      <option key={p.who} value={p.who.slice(2)}>
+                        {p.who === me ? `${p.name} (me)` : p.name}
+                      </option>
+                    ))}
+                </select>
+              </FieldRow>
             )}
             <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
               <label htmlFor="scan-private" className="min-w-0">
                 <span className="block text-body">Private</span>
-                <span className="block text-footnote text-ink-2">Only the owner sees it</span>
+                <span className="block text-footnote text-ink-2">Only you and who it’s for see it</span>
               </label>
               <Switch id="scan-private" checked={visibility === "private"} disabled={uploading} onChange={(on) => setVisibility(on ? "private" : "household")} />
             </div>

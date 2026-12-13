@@ -1,10 +1,10 @@
-import { and, eq } from "drizzle-orm";
 import { handle, jsonError, sameOrigin } from "@/lib/api";
 import { getCharge, linkCharge } from "@/lib/bank";
-import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { ingestReceipt, IngestError, type ReceiptSource } from "@/lib/receipts/ingest";
 import { assertUser } from "@/lib/session";
+import { canPick, loadPeople } from "@/lib/split";
+import { userWho } from "@/lib/split/shares";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,8 @@ const MAX_FILES = 20;
 /**
  * Upload receipt photos/PDFs.
  * form fields: files (1..20), mode = pages | separate, source = camera | upload,
- * visibility = household | private, ownerId, note,
+ * visibility = household | private, note,
+ * forWho (who it's for, comma-separated) and paidById, when it isn't just the uploader,
  * chargeId (the bank charge this one receipt is for)
  */
 export const POST = handle(async (request: Request) => {
@@ -34,12 +35,17 @@ export const POST = handle(async (request: Request) => {
   const visibility = form.get("visibility") === "private" ? "private" : "household";
   const note = String(form.get("note") ?? "").slice(0, 500) || null;
 
-  let ownerId = user.id;
-  const requestedOwner = String(form.get("ownerId") ?? "");
-  if (requestedOwner && requestedOwner !== user.id) {
-    const owner = await db.query.user.findFirst({ where: and(eq(schema.user.id, requestedOwner), eq(schema.user.disabled, false)) });
-    if (!owner) return jsonError(400, "Unknown person.");
-    ownerId = owner.id;
+  // `ownerId` is what receipts queued offline by an older version of the app say.
+  const old = String(form.get("ownerId") ?? "");
+  const forWho = [...new Set(String(form.get("forWho") ?? "").split(",").filter(Boolean))];
+  const paidById = String(form.get("paidById") ?? "") || user.id;
+  let bought: { paidById: string; forWho: string[] } | undefined;
+  if (forWho.length || (old && old !== user.id)) {
+    bought = forWho.length ? { paidById, forWho } : { paidById: old, forWho: [userWho(old)] };
+    const people = await loadPeople();
+    const ok = (w: string) => Boolean(people.get(w) && canPick(people.get(w)!, user.id));
+    if (bought.forWho.length > 20 || !ok(userWho(bought.paidById)) || !bought.forWho.every(ok)) return jsonError(400, "Unknown person.");
+    if (bought.paidById === user.id && bought.forWho.length === 1 && bought.forWho[0] === userWho(user.id)) bought = undefined;
   }
 
   const groups = mode === "separate" ? files.map((f) => [f]) : [files];
@@ -47,7 +53,7 @@ export const POST = handle(async (request: Request) => {
   for (const group of groups) {
     try {
       const incoming = await Promise.all(group.map(async (f) => ({ data: Buffer.from(await f.arrayBuffer()), name: f.name })));
-      const r = await ingestReceipt({ files: incoming, uploadedById: user.id, ownerId, visibility, source, note });
+      const r = await ingestReceipt({ files: incoming, uploadedById: user.id, bought, visibility, source, note });
       results.push(r);
     } catch (err) {
       if (err instanceof IngestError) results.push({ error: err.message, name: group[0]?.name });
