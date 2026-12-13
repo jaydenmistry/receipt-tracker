@@ -2,7 +2,9 @@ import "server-only";
 import { and, asc, gte, inArray, lte } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { visibleTo } from "@/lib/receipts/access";
-import { householdPeople } from "@/lib/receipts/queries";
+import type { SpendReceipt } from "@/lib/spending/allocate";
+import { loadPeople, loadSplits, payerOf } from "@/lib/split";
+import { outsideCents, outsideFraction, type SplitInput, type SplitMode, userWho, type Who } from "@/lib/split/shares";
 
 const r = schema.receipts;
 
@@ -13,6 +15,8 @@ export interface ExportItem {
   totalCents: number;
   categoryId: string | null;
   taxType: string | null;
+  /** Who this line is for, when the receipt is split by item. */
+  who?: Who[];
 }
 
 export interface ExportFile {
@@ -39,7 +43,11 @@ export interface ExportReceipt {
   paymentMethod: string | null;
   cardBrand: string | null;
   ownerId: string | null;
+  /** Whose it is; everyone it's for, when it's split. */
   owner: string | null;
+  /** Who paid, when that's someone else or it's split. */
+  paidBy?: string | null;
+  split?: SpendReceipt["split"];
   private: boolean;
   status: string;
   taxType: string | null;
@@ -49,6 +57,25 @@ export interface ExportReceipt {
   items: ExportItem[];
   files: ExportFile[];
 }
+
+const inputOf = (x: ExportReceipt): SplitInput | null => (x.split && x.totalCents !== null ? { ...x.split, total: x.totalCents, lines: x.items.map((it) => ({ cents: it.totalCents, who: it.who ?? [] })) } : null);
+
+/** What friends' shares of it come to: not the household's spending. */
+export function friendsCents(x: ExportReceipt): number {
+  const input = inputOf(x);
+  return input ? outsideCents(input, x.split!.outside) : 0;
+}
+
+/** The household's part of the total. */
+export const ourCents = (x: ExportReceipt): number => (x.totalCents ?? 0) - friendsCents(x);
+
+/** The household's part of one line. */
+export function ourItemCents(x: ExportReceipt, it: ExportItem): number {
+  const input = inputOf(x);
+  return input ? Math.round(it.totalCents * (1 - outsideFraction(input, x.split!.outside, { cents: it.totalCents, who: it.who ?? [] }))) : it.totalCents;
+}
+
+export const spendReceipt = (x: ExportReceipt): SpendReceipt => ({ id: x.id, date: x.date, ownerId: x.ownerId, categoryId: x.categoryId, totalCents: x.totalCents ?? 0, merchantId: x.merchantId, merchantName: x.merchant, items: x.items, split: x.split });
 
 /**
  * Receipts someone can see (household ones plus their own private ones) that
@@ -61,10 +88,12 @@ export async function loadExportReceipts(userId: string, from: string, to: strin
       .from(r)
       .where(and(visibleTo(userId), inArray(r.status, ["filed", "needs_review"]), gte(r.purchaseDate, from), lte(r.purchaseDate, to)))
       .orderBy(asc(r.purchaseDate), asc(r.createdAt)),
-    householdPeople(),
+    loadPeople(),
   ]);
-  const name = new Map(people.map((p) => [p.id, p.name]));
   const ids = rows.map((x) => x.id);
+  const splits = await loadSplits(rows.filter((x) => x.splitMode !== null).map((x) => x.id));
+  const outside = new Set([...people.values()].filter((p) => !p.household).map((p) => p.who));
+  const names = (who: Who[]) => who.map((w) => people.get(w)?.name).filter(Boolean).join(", ") || null;
   const items = new Map<string, ExportItem[]>();
   const files = new Map<string, ExportFile[]>();
   for (let i = 0; i < ids.length; i += 1000) {
@@ -76,36 +105,41 @@ export async function loadExportReceipts(userId: string, from: string, to: strin
     for (const it of li)
       items.set(it.receiptId, [
         ...(items.get(it.receiptId) ?? []),
-        { description: it.normalizedName ?? it.description, quantity: it.quantity, unitPriceCents: it.unitPriceCents, totalCents: it.totalCents, categoryId: it.categoryId, taxType: it.taxType },
+        { description: it.normalizedName ?? it.description, quantity: it.quantity, unitPriceCents: it.unitPriceCents, totalCents: it.totalCents, categoryId: it.categoryId, taxType: it.taxType, who: splits.get(it.receiptId)?.lines.get(it.id) },
       ]);
     for (const f of rf) files.set(f.receiptId, [...(files.get(f.receiptId) ?? []), { kind: f.kind, pageNo: f.pageNo, originalKey: f.originalKey, displayKey: f.displayKey, mime: f.mime }]);
   }
-  return rows.map((x) => ({
-    id: x.id,
-    date: x.purchaseDate!,
-    time: x.purchaseTime,
-    merchant: x.merchantName,
-    merchantId: x.merchantId,
-    address: x.merchantAddress,
-    categoryId: x.categoryId,
-    subtotalCents: x.subtotalCents,
-    taxCents: x.taxCents,
-    tipCents: x.tipCents,
-    discountCents: x.discountCents,
-    totalCents: x.totalCents,
-    paymentMethod: x.paymentMethod,
-    cardBrand: x.cardBrand,
-    ownerId: x.ownerId,
-    owner: x.ownerId ? (name.get(x.ownerId) ?? null) : null,
-    private: x.visibility !== "household",
-    status: x.status,
-    taxType: x.taxType,
-    notes: x.notes,
-    returnBy: x.returnBy,
-    source: x.source,
-    items: items.get(x.id) ?? [],
-    files: files.get(x.id) ?? [],
-  }));
+  return rows.map((x) => {
+    const s = splits.get(x.id);
+    return {
+      id: x.id,
+      date: x.purchaseDate!,
+      time: x.purchaseTime,
+      merchant: x.merchantName,
+      merchantId: x.merchantId,
+      address: x.merchantAddress,
+      categoryId: x.categoryId,
+      subtotalCents: x.subtotalCents,
+      taxCents: x.taxCents,
+      tipCents: x.tipCents,
+      discountCents: x.discountCents,
+      totalCents: x.totalCents,
+      paymentMethod: x.paymentMethod,
+      cardBrand: x.cardBrand,
+      ownerId: x.ownerId,
+      owner: s ? names(s.people.map((p) => p.who)) : x.ownerId ? names([userWho(x.ownerId)]) : null,
+      paidBy: s || (x.paidById && x.paidById !== x.ownerId) ? names([payerOf(x)]) : null,
+      split: s && { payer: payerOf(x), mode: x.splitMode as SplitMode, people: s.people, outside },
+      private: x.visibility !== "household",
+      status: x.status,
+      taxType: x.taxType,
+      notes: x.notes,
+      returnBy: x.returnBy,
+      source: x.source,
+      items: items.get(x.id) ?? [],
+      files: files.get(x.id) ?? [],
+    };
+  });
 }
 
 /** "2026" → its date range; "all" → everything. */

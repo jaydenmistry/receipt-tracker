@@ -48,6 +48,31 @@ describe("allocate", () => {
   });
 });
 
+describe("allocating a split receipt", () => {
+  const people = (...who: string[]) => who.map((w) => ({ who: w, cents: null }));
+  const items = [
+    { categoryId: "groceries", totalCents: 6_000, who: ["u:u2"] },
+    { categoryId: "pharmacy", totalCents: 4_000, who: ["u:u1", "c:friend"] },
+  ];
+  const split = (mode: "even" | "item", ...who: string[]) => ({ payer: "u:u1", mode, people: people(...who), outside: new Set(["c:friend"]) });
+  const by = (a: ReturnType<typeof allocate>) => a.map((x) => [x.ownerId, x.categoryId, x.cents]);
+  it("gives everyone their part of each category, and leaves friends out", () => {
+    expect(by(allocate(r({ totalCents: 9_000, items, split: split("even", "u:u1", "c:mom", "c:friend") })))).toEqual([
+      ["u1", "groceries", 1_800],
+      ["u1", "pharmacy", 1_200],
+      ["mom", "groceries", 1_800],
+      ["mom", "pharmacy", 1_200],
+    ]);
+    expect(allocate(r({ split: split("even", "c:friend") }))).toEqual([]);
+  });
+  it("by item, puts someone's share in the categories of their own items", () => {
+    expect(by(allocate(r({ totalCents: 11_000, items, split: split("item", "u:u1", "u:u2", "c:friend") })))).toEqual([
+      ["u1", "pharmacy", 2_200],
+      ["u2", "groceries", 6_600],
+    ]);
+  });
+});
+
 describe("categories and months", () => {
   const top = topLevelOf([
     { id: "food", parentId: null },

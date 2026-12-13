@@ -9,7 +9,7 @@ import { db, schema } from "@/lib/db";
 import { parseMoney } from "@/lib/format";
 import { enqueue } from "@/lib/jobs";
 import { merchantKey, tidyMerchantName } from "@/lib/merchants";
-import { canEdit, visibleTo } from "@/lib/receipts/access";
+import { canEdit, findReceipt, visibleTo } from "@/lib/receipts/access";
 import { linkItems } from "@/lib/products/link";
 import { buildSearchText } from "@/lib/receipts/extract";
 import { assertUser, AuthError } from "@/lib/session";
@@ -59,7 +59,7 @@ export type SaveReceiptInput = z.infer<typeof SaveInput>;
 
 async function editable(id: string) {
   const user = await assertUser("member");
-  const receipt = await db.query.receipts.findFirst({ where: eq(schema.receipts.id, id) });
+  const receipt = await findReceipt(id);
   if (!receipt || !canEdit(receipt, user)) throw new AuthError(403, "You can't edit this receipt.");
   return { user, receipt };
 }
@@ -288,7 +288,7 @@ const UNDO_WINDOW_MS = 10 * 60_000;
 export async function restoreReceipt(id: string): Promise<ActionResult> {
   try {
     const user = await assertUser("member");
-    const receipt = await db.query.receipts.findFirst({ where: eq(schema.receipts.id, uuid.parse(id)) });
+    const receipt = await findReceipt(uuid.parse(id));
     if (!receipt?.deletedAt || Date.now() - receipt.deletedAt.getTime() > UNDO_WINDOW_MS || !canEdit({ ...receipt, deletedAt: null }, user)) {
       throw new AuthError(403, "This receipt can't be brought back now.");
     }

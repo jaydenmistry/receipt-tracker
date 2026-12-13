@@ -3,7 +3,7 @@ import { money } from "@/lib/format";
 import { loadCategoryTree } from "@/lib/spending";
 import { allocate } from "@/lib/spending/allocate";
 import { TAX_TYPES, taxLabel } from "@/lib/taxes";
-import type { ExportReceipt } from "./data";
+import { type ExportReceipt, ourCents, ourItemCents, spendReceipt } from "./data";
 import { Layout } from "./pdf-layout";
 import { categoryLabels } from "./workbook";
 
@@ -14,12 +14,15 @@ export interface Deductible {
   what: string;
 }
 
-/** Same rule as the Taxes page: a deductible receipt counts in full; otherwise its marked items do. */
+/** Same rule as the Taxes page: a deductible receipt counts in full; otherwise its marked items do. Friends' shares don't. */
 export function deductibles(receipts: ExportReceipt[], categoryName: (id: string | null) => string): Deductible[] {
   const out: Deductible[] = [];
   for (const x of receipts) {
-    if (x.taxType && x.totalCents !== null) out.push({ receipt: x, taxType: x.taxType, cents: x.totalCents, what: categoryName(x.categoryId) });
-    else if (!x.taxType) for (const it of x.items) if (it.taxType) out.push({ receipt: x, taxType: it.taxType, cents: it.totalCents, what: it.description });
+    const add = (taxType: string, whole: number, cents: number, what: string) => {
+      if (cents !== 0 || whole === 0) out.push({ receipt: x, taxType, cents, what });
+    };
+    if (x.taxType && x.totalCents !== null) add(x.taxType, x.totalCents, ourCents(x), categoryName(x.categoryId));
+    else if (!x.taxType) for (const it of x.items) if (it.taxType) add(it.taxType, it.totalCents, ourItemCents(x, it), it.description);
   }
   return out;
 }
@@ -44,8 +47,9 @@ export function generatedOn(tz: string): string {
 
 export async function buildSummaryPdf(receipts: ExportReceipt[], opts: { year: string; who: string; tz: string; includesPrivate: boolean }): Promise<Buffer> {
   const tree = await loadCategoryTree();
-  const counted = receipts.filter((x) => x.totalCents !== null);
-  const total = counted.reduce((s, x) => s + x.totalCents!, 0);
+  // Something bought entirely for a friend isn't in here at all.
+  const counted = receipts.filter((x) => x.totalCents !== null && (x.totalCents === 0 || ourCents(x) !== 0));
+  const total = counted.reduce((s, x) => s + ourCents(x), 0);
   const l = await Layout.create(`Spending summary ${opts.year}`, `Spending summary ${opts.year} · generated ${generatedOn(opts.tz)} for ${opts.who}`);
 
   const sub = [
@@ -61,7 +65,7 @@ export async function buildSummaryPdf(receipts: ExportReceipt[], opts: { year: s
   const months = new Map<string, { cents: number; n: number }>();
   for (const x of counted) {
     const m = months.get(x.date.slice(0, 7)) ?? { cents: 0, n: 0 };
-    m.cents += x.totalCents!;
+    m.cents += ourCents(x);
     m.n += 1;
     months.set(x.date.slice(0, 7), m);
   }
@@ -92,7 +96,7 @@ export async function buildSummaryPdf(receipts: ExportReceipt[], opts: { year: s
   // By category (top level, split by line item like the dashboard)
   const cats = new Map<string, number>();
   for (const x of counted) {
-    for (const a of allocate({ id: x.id, date: x.date, ownerId: x.ownerId, categoryId: x.categoryId, totalCents: x.totalCents!, merchantId: x.merchantId, merchantName: x.merchant, items: x.items })) {
+    for (const a of allocate(spendReceipt(x))) {
       const name = categoryLabels(tree, tree.top(a.categoryId)).category;
       cats.set(name, (cats.get(name) ?? 0) + a.cents);
     }
@@ -114,7 +118,7 @@ export async function buildSummaryPdf(receipts: ExportReceipt[], opts: { year: s
   for (const x of counted) {
     const key = x.merchant ?? "Unknown store";
     const s = stores.get(key) ?? { cents: 0, n: 0 };
-    s.cents += x.totalCents!;
+    s.cents += ourCents(x);
     s.n += 1;
     stores.set(key, s);
   }

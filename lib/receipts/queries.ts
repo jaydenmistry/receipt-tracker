@@ -2,6 +2,7 @@ import "server-only";
 import { aliasedTable, and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { visibleTo } from "@/lib/receipts/access";
+import { forPerson } from "@/lib/spending";
 import { validDate } from "@/lib/receipts/derive";
 
 const r = schema.receipts;
@@ -10,7 +11,7 @@ const c = schema.categories;
 export interface ReceiptFilters {
   q?: string;
   category?: string; // category id (includes its children)
-  person?: string; // owner id
+  person?: string; // user or contact id
   status?: string;
   from?: string;
   to?: string;
@@ -34,6 +35,8 @@ export interface ReceiptRow {
   uploadedById: string | null;
   ownerName: string | null;
   ownerColor: string | null;
+  /** Everyone it's for, when it's split or for someone without an account. */
+  forPeople: { name: string; color: string }[] | null;
   thumbId: string | null;
 }
 
@@ -53,7 +56,7 @@ function filterSql(userId: string, f: ReceiptFilters): SQL {
   if (f.category && UUID.test(f.category)) {
     parts.push(or(eq(r.categoryId, f.category), inArray(r.categoryId, db.select({ id: c.id }).from(c).where(eq(c.parentId, f.category))))!);
   }
-  if (f.person && f.person.length < 100) parts.push(eq(r.ownerId, f.person));
+  if (f.person && f.person.length < 100) parts.push(forPerson(f.person));
   if (f.store && UUID.test(f.store)) parts.push(eq(r.merchantId, f.store));
   if (f.status && ["processing", "needs_review", "filed", "failed"].includes(f.status)) parts.push(eq(r.status, f.status));
   if (validDate(f.from)) parts.push(gte(r.purchaseDate, validDate(f.from)!));
@@ -82,6 +85,8 @@ export async function listReceipts(userId: string, f: ReceiptFilters, page = 1, 
       uploadedById: r.uploadedById,
       ownerName: owner.name,
       ownerColor: owner.color,
+      forPeople: sql<ReceiptRow["forPeople"]>`(select json_agg(json_build_object('name', coalesce(u.name, x.name), 'color', coalesce(u.color, x.color)) order by s.position)
+        from receipt_shares s left join "user" u on u.id = s.user_id left join contacts x on x.id = s.contact_id where s.receipt_id = ${r.id})`,
       thumbId: sql<string | null>`(select f.id from receipt_files f where f.receipt_id = ${r.id} and f.kind = 'page' order by f.page_no limit 1)`,
     })
     .from(r)

@@ -11,7 +11,7 @@ import { db, schema } from "@/lib/db";
 import type { Receipt } from "@/lib/db/schema";
 import { enqueue } from "@/lib/jobs";
 import { merchantKey, tidyMerchantName } from "@/lib/merchants";
-import { canEdit } from "@/lib/receipts/access";
+import { canEdit, findReceipt } from "@/lib/receipts/access";
 import { buildSearchText } from "@/lib/receipts/extract";
 import { assertUser, AuthError } from "@/lib/session";
 import { resolveStore } from "@/lib/stores";
@@ -143,7 +143,7 @@ export async function removeUpload(importId: string): Promise<Result> {
 // ─── Matching by hand ────────────────────────────────────────────────────────
 
 async function receiptFor(id: string, user: { id: string; role: string }) {
-  const receipt = await db.query.receipts.findFirst({ where: eq(schema.receipts.id, uuid.parse(id)) });
+  const receipt = await findReceipt(uuid.parse(id));
   if (!receipt || !canEdit(receipt, user)) throw new AuthError(403, "You can't match this receipt.");
   return receipt;
 }

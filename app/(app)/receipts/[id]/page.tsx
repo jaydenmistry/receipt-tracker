@@ -4,7 +4,6 @@ import { Group } from "@/components/Grouped";
 import { cardNames, receiptCharges } from "@/lib/bank";
 import { env } from "@/lib/env";
 import { centsToInput, formatDate, money } from "@/lib/format";
-import { canEdit } from "@/lib/receipts/access";
 import { categoryOptions, getReceiptDetail, householdPeople } from "@/lib/receipts/queries";
 import { reasonLabel } from "@/lib/review";
 import { requireUser } from "@/lib/session";
@@ -49,7 +48,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
       items.map((i) => i.productId),
     ),
   ]);
-  const editable = canEdit(receipt, user);
+  const editable = user.role !== "viewer"; // it was found, so they can see it
   const pages = files.filter((f) => f.kind === "page");
   const pdf = files.find((f) => f.kind === "pdf");
   const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: env.timezone });

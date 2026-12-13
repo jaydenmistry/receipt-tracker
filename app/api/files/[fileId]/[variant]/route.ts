@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { Readable } from "node:stream";
 import { handle, jsonError } from "@/lib/api";
 import { db, schema } from "@/lib/db";
-import { canSee } from "@/lib/receipts/access";
+import { canSee, sharedWith } from "@/lib/receipts/access";
 import { fileSize, streamFile } from "@/lib/storage";
 import { assertUser } from "@/lib/session";
 
@@ -17,14 +17,14 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ fileId:
   if (!UUID.test(fileId) || !["display", "thumb", "original"].includes(variant)) return jsonError(404, "Not found");
 
   const row = await db
-    .select({ file: schema.receiptFiles, receipt: schema.receipts })
+    .select({ file: schema.receiptFiles, receipt: schema.receipts, sharedWith })
     .from(schema.receiptFiles)
     .innerJoin(schema.receipts, eq(schema.receipts.id, schema.receiptFiles.receiptId))
     .where(eq(schema.receiptFiles.id, fileId))
     .limit(1);
   const hit = row[0];
   // 404 (not 403) so private receipts don't reveal that they exist.
-  if (!hit || !canSee(hit.receipt, user.id)) return jsonError(404, "Not found");
+  if (!hit || !canSee({ ...hit.receipt, sharedWith: hit.sharedWith }, user.id)) return jsonError(404, "Not found");
 
   const { file } = hit;
   const key = variant === "thumb" ? file.thumbKey : variant === "display" ? file.displayKey : file.originalKey;

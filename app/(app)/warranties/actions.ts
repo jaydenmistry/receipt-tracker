@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/lib/db";
-import { canEdit } from "@/lib/receipts/access";
+import { canEdit, findReceipt } from "@/lib/receipts/access";
 import { validDate } from "@/lib/receipts/derive";
 import { assertUser, AuthError } from "@/lib/session";
 
@@ -18,7 +18,7 @@ function fail(err: unknown): ActionResult {
 
 async function editableReceipt(receiptId: string) {
   const user = await assertUser("member");
-  const receipt = await db.query.receipts.findFirst({ where: eq(schema.receipts.id, receiptId) });
+  const receipt = await findReceipt(receiptId);
   if (!receipt || !canEdit(receipt, user)) throw new AuthError(403, "You can't change this receipt.");
   return receipt;
 }

@@ -1,7 +1,9 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigserial,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -40,6 +42,8 @@ export const user = pgTable("user", {
   disabled: boolean("disabled").notNull().default(false),
   /** light | dark | system (follow the device). Settings → Your account. */
   appearance: text("appearance").notNull().default("system"),
+  /** People who pay together share one balance. */
+  settleGroupId: uuid("settle_group_id").references(() => settleGroups.id, { onDelete: "set null" }),
   createdAt: created(),
   updatedAt: updated(),
 });
@@ -117,6 +121,27 @@ export const passkey = pgTable(
 );
 
 // ─── Household ───────────────────────────────────────────────────────────────
+
+/** People who pay together, like parents: one balance with everyone else. */
+export const settleGroups = pgTable("settle_groups", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  createdAt: created(),
+});
+
+/** Someone without an account who things are bought for. */
+export const contacts = pgTable("contacts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  color: text("color").notNull().default("#64748b"),
+  /** Their share counts as the household's spending. A friend's doesn't, and only whoever added a friend can pick them. */
+  household: boolean("household").notNull().default(false),
+  addedById: text("added_by_id").references((): AnyPgColumn => user.id, { onDelete: "set null" }),
+  settleGroupId: uuid("settle_group_id").references(() => settleGroups.id, { onDelete: "set null" }),
+  /** Removed, but still named on old receipts and payments. */
+  archived: boolean("archived").notNull().default(false),
+  createdAt: created(),
+});
 
 export const invites = pgTable("invites", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -231,6 +256,12 @@ export const receipts = pgTable(
     uploadedById: text("uploaded_by_id").references(() => user.id, { onDelete: "set null" }),
     /** Whose purchase this is (defaults to the uploader). */
     ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
+    /** Who paid. Empty: whoever it's for, so nobody owes anything. */
+    paidById: text("paid_by_id").references(() => user.id, { onDelete: "set null" }),
+    /** even | amount | item, when it's for several people or someone without an account (receipt_shares). */
+    splitMode: text("split_mode"),
+    /** When someone last said who it's for. */
+    splitAt: ts("split_at"),
     /** household | private */
     visibility: text("visibility").notNull().default("household"),
 
@@ -338,6 +369,47 @@ export const lineItems = pgTable(
     productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
   },
   (t) => [index("line_items_receipt_idx").on(t.receiptId), index("line_items_category_idx").on(t.categoryId), index("line_items_product_idx").on(t.productId)],
+);
+
+/** Who a receipt is for, when that isn't simply its owner. Amounts are worked out in lib/split/shares.ts. */
+export const receiptShares = pgTable(
+  "receipt_shares",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    receiptId: uuid("receipt_id")
+      .notNull()
+      .references(() => receipts.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id").references(() => contacts.id),
+    position: integer("position").notNull(),
+    /** Only for amounts typed in. */
+    cents: integer("cents"),
+  },
+  (t) => [
+    unique("receipt_shares_user").on(t.receiptId, t.userId),
+    unique("receipt_shares_contact").on(t.receiptId, t.contactId),
+    index("receipt_shares_user_idx").on(t.userId),
+    index("receipt_shares_contact_idx").on(t.contactId),
+    check("receipt_shares_one", sql`num_nonnulls(${t.userId}, ${t.contactId}) = 1`),
+  ],
+);
+
+/** Who one line is for, when a receipt is split by item. */
+export const lineItemShares = pgTable(
+  "line_item_shares",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    lineItemId: uuid("line_item_id")
+      .notNull()
+      .references(() => lineItems.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id").references(() => contacts.id),
+  },
+  (t) => [
+    unique("line_item_shares_user").on(t.lineItemId, t.userId),
+    unique("line_item_shares_contact").on(t.lineItemId, t.contactId),
+    check("line_item_shares_one", sql`num_nonnulls(${t.userId}, ${t.contactId}) = 1`),
+  ],
 );
 
 export const warranties = pgTable(
@@ -515,6 +587,8 @@ export const bankCharges = pgTable(
     /** purchase | refund | transfer | fee | income (lib/bank/describe.ts) */
     kind: text("kind").notNull(),
     ignored: boolean("ignored").notNull().default(false),
+    /** Money in that someone said isn't a repayment. */
+    notRepayment: boolean("not_repayment").notNull().default(false),
     /** The same charge in another file has the same one. */
     fingerprint: text("fingerprint").notNull(),
     createdAt: created(),
@@ -575,6 +649,35 @@ export const csvFormats = pgTable("csv_formats", {
   negative: boolean("negative").notNull(),
   updatedAt: updated(),
 });
+
+// ─── Paying back ─────────────────────────────────────────────────────────────
+
+/** Money that changed hands to settle up. Never counted as spending or income. */
+export const settlements = pgTable(
+  "settlements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    fromUserId: text("from_user_id").references(() => user.id, { onDelete: "cascade" }),
+    fromContactId: uuid("from_contact_id").references(() => contacts.id),
+    toUserId: text("to_user_id").references(() => user.id, { onDelete: "cascade" }),
+    toContactId: uuid("to_contact_id").references(() => contacts.id),
+    cents: integer("cents").notNull(),
+    date: date("date").notNull(),
+    /** zelle | cash | other */
+    method: text("method").notNull().default("other"),
+    /** The bank line it was recognised from. */
+    chargeId: uuid("charge_id")
+      .unique()
+      .references(() => bankCharges.id, { onDelete: "set null" }),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: created(),
+  },
+  (t) => [
+    check("settlements_from", sql`num_nonnulls(${t.fromUserId}, ${t.fromContactId}) = 1`),
+    check("settlements_to", sql`num_nonnulls(${t.toUserId}, ${t.toContactId}) = 1`),
+    check("settlements_cents", sql`${t.cents} > 0`),
+  ],
+);
 
 // ─── Notifications ───────────────────────────────────────────────────────────
 
@@ -654,4 +757,6 @@ export type Category = typeof categories.$inferSelect;
 export type Warranty = typeof warranties.$inferSelect;
 export type BankAccount = typeof bankAccounts.$inferSelect;
 export type BankCharge = typeof bankCharges.$inferSelect;
+export type Contact = typeof contacts.$inferSelect;
+export type Settlement = typeof settlements.$inferSelect;
 export type Job = typeof jobs.$inferSelect;

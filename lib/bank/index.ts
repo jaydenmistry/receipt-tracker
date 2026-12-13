@@ -4,7 +4,7 @@ import { type AccountKind, type ChargeKind, guessStore } from "@/lib/bank/descri
 import { LATEST, matchCharges, type MatchCharge, type MatchReceipt, pairKey, type Proposal } from "@/lib/bank/match";
 import { db, schema } from "@/lib/db";
 import type { BankAccount } from "@/lib/db/schema";
-import { canSee, visibleTo } from "@/lib/receipts/access";
+import { canSee, sharedWith, visibleTo } from "@/lib/receipts/access";
 
 const a = schema.bankAccounts;
 const c = schema.bankCharges;
@@ -246,7 +246,8 @@ export async function runMatching(): Promise<void> {
     await tx.execute(sql`delete from charge_matches cm using bank_charges x, bank_accounts ac, receipts rc
       where cm.charge_id = x.id and ac.id = x.account_id and rc.id = cm.receipt_id and (cm.state = 'suggested' or (cm.state = 'auto' and (
         rc.deleted_at is not null or rc.total_cents is distinct from x.amount_cents or x.ignored
-        or (ac.visibility = 'private' and rc.visibility = 'private' and ac.added_by_id is distinct from rc.owner_id and ac.added_by_id is distinct from rc.uploaded_by_id))))`);
+        or (ac.visibility = 'private' and rc.visibility = 'private' and ac.added_by_id is distinct from rc.owner_id and ac.added_by_id is distinct from rc.uploaded_by_id
+          and ac.added_by_id is distinct from rc.paid_by_id and not exists (select 1 from receipt_shares s where s.receipt_id = rc.id and s.user_id = ac.added_by_id)))))`);
 
     // What people confirmed teaches the store behind a bank's wording. Private things stay out of it.
     await tx.execute(sql`insert into bank_wordings (key, merchant_id)
@@ -276,7 +277,7 @@ export async function runMatching(): Promise<void> {
     const taken = sql<number>`coalesce((select sum(x.amount_cents) from charge_matches cm join bank_charges x on x.id = cm.charge_id where cm.receipt_id = ${receiptId} and cm.state in ('auto', 'confirmed')), 0)::int`;
     const whole = sql<boolean>`exists (select 1 from charge_matches cm where cm.receipt_id = ${receiptId} and cm.state in ('auto', 'confirmed') and not cm.part)`;
     const rows = await tx
-      .select({ receipt: { id: r.id, date: r.purchaseDate, cents: r.totalCents, merchantId: r.merchantId, merchantName: r.merchantName, last4: r.cardLast4, paymentMethod: r.paymentMethod, tipCents: r.tipCents }, taken, who: { visibility: r.visibility, ownerId: r.ownerId, uploadedById: r.uploadedById, deletedAt: r.deletedAt } })
+      .select({ receipt: { id: r.id, date: r.purchaseDate, cents: r.totalCents, merchantId: r.merchantId, merchantName: r.merchantName, last4: r.cardLast4, paymentMethod: r.paymentMethod, tipCents: r.tipCents }, taken, who: { visibility: r.visibility, ownerId: r.ownerId, uploadedById: r.uploadedById, paidById: r.paidById, deletedAt: r.deletedAt, sharedWith } })
       .from(r)
       .where(
         and(

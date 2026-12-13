@@ -3,7 +3,7 @@ import { env } from "@/lib/env";
 import { allocate } from "@/lib/spending/allocate";
 import { loadCategoryTree } from "@/lib/spending";
 import { taxLabel } from "@/lib/taxes";
-import type { ExportReceipt } from "./data";
+import { type ExportReceipt, friendsCents, spendReceipt } from "./data";
 import { buildXlsx, type Sheet } from "./xlsx";
 
 type Tree = Awaited<ReturnType<typeof loadCategoryTree>>;
@@ -24,6 +24,9 @@ function paidWith(x: ExportReceipt): string {
 export function workbookSheets(receipts: ExportReceipt[], tree: Tree): Sheet[] {
   const link = (id: string) => ({ url: `${env.appUrl}/receipts/${id}`, label: "Open" });
   let total = 0;
+  // Only there when something was bought for someone else.
+  const shared = receipts.some((x) => x.paidBy);
+  let friends = 0;
 
   const receiptsSheet: Sheet = {
     name: "Receipts",
@@ -44,10 +47,13 @@ export function workbookSheets(receipts: ExportReceipt[], tree: Tree): Sheet[] {
       { header: "Notes", type: "text", width: 30 },
       { header: "Status", type: "text", width: 13 },
       { header: "Receipt", type: "link", width: 9 },
+      ...(shared ? [{ header: "Paid by", type: "text" as const, width: 14 }, { header: "Friends' share", type: "money" as const, width: 14 }] : []),
     ],
     rows: receipts.map((x) => {
       const { category, subcategory } = categoryLabels(tree, x.categoryId);
       total += x.totalCents ?? 0;
+      const theirs = friendsCents(x);
+      friends += theirs;
       return [
         x.date,
         x.merchant ?? "",
@@ -65,11 +71,12 @@ export function workbookSheets(receipts: ExportReceipt[], tree: Tree): Sheet[] {
         x.notes ?? "",
         STATUS[x.status] ?? x.status,
         link(x.id),
+        ...(shared ? [x.paidBy ?? x.owner ?? "", theirs || null] : []),
       ];
     }),
   };
   if (receipts.length) {
-    receiptsSheet.rows.push(["Total", "", "", "", total]);
+    receiptsSheet.rows.push(["Total", "", "", "", total, ...(shared ? [...Array<string>(12).fill(""), friends || null] : [])]);
     receiptsSheet.boldRows = [receiptsSheet.rows.length - 1];
   }
 
@@ -95,12 +102,12 @@ export function workbookSheets(receipts: ExportReceipt[], tree: Tree): Sheet[] {
     ),
   };
 
-  // Month × top-level category, split by line item the same way the dashboard does.
+  // Month × top-level category, split by line item the same way the dashboard does, without friends' shares.
   const byMonth = new Map<string, Map<string, number>>();
   const catTotals = new Map<string, number>();
   for (const x of receipts) {
     if (x.totalCents === null) continue;
-    const allocs = allocate({ id: x.id, date: x.date, ownerId: x.ownerId, categoryId: x.categoryId, totalCents: x.totalCents, merchantId: x.merchantId, merchantName: x.merchant, items: x.items });
+    const allocs = allocate(spendReceipt(x));
     for (const a of allocs) {
       const month = a.date.slice(0, 7);
       const cat = categoryLabels(tree, tree.top(a.categoryId)).category;

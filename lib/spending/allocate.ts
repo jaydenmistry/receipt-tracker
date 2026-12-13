@@ -1,3 +1,5 @@
+import { lineWeight, shareOut, type SplitInput, splitProportionally, type Who, whoId } from "@/lib/split/shares";
+
 /**
  * Where the money went. Pure functions, unit-tested.
  *
@@ -8,6 +10,8 @@
  * receipt's category.
  */
 
+export { splitProportionally };
+
 export interface SpendReceipt {
   id: string;
   date: string; // YYYY-MM-DD
@@ -16,12 +20,15 @@ export interface SpendReceipt {
   totalCents: number;
   merchantId: string | null;
   merchantName: string | null;
-  items: { categoryId: string | null; totalCents: number }[];
+  items: { categoryId: string | null; totalCents: number; who?: Who[] }[];
+  /** When it's for several people, or someone without an account. `outside`: friends, whose share isn't our spending. */
+  split?: Pick<SplitInput, "payer" | "mode" | "people"> & { outside: ReadonlySet<Who> };
 }
 
 export interface Allocation {
   receiptId: string;
   date: string;
+  /** Whose spending it is: a user, or a relative without an account. */
   ownerId: string | null;
   categoryId: string | null;
   cents: number;
@@ -29,26 +36,25 @@ export interface Allocation {
   merchantName: string | null;
 }
 
-/** Split `total` across weights so the parts are integers that add up exactly (largest remainder). */
-export function splitProportionally(total: number, weights: number[]): number[] {
-  const sum = weights.reduce((a, b) => a + b, 0);
-  if (weights.length === 0) return [];
-  if (sum <= 0) return weights.map((_, i) => (i === 0 ? total : 0));
-  const sign = total < 0 ? -1 : 1;
-  const abs = Math.abs(total);
-  const raw = weights.map((w) => (abs * w) / sum);
-  const floors = raw.map(Math.floor);
-  let left = abs - floors.reduce((a, b) => a + b, 0);
-  const order = raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0]);
-  for (const [, i] of order) {
-    if (left <= 0) break;
-    floors[i]! += 1;
-    left -= 1;
-  }
-  return floors.map((f) => f * sign);
+export function allocate(r: SpendReceipt): Allocation[] {
+  const whole = byCategory(r);
+  if (!r.split) return whole;
+  const { payer, mode, people, outside } = r.split;
+  const lines = r.items.map((it) => ({ cents: it.totalCents, who: it.who ?? [], categoryId: it.categoryId ?? r.categoryId }));
+  const base = { receiptId: r.id, date: r.date, merchantId: r.merchantId, merchantName: r.merchantName };
+  return [...shareOut({ total: r.totalCents, payer, mode, people, lines }).parts].flatMap(([who, cents]) => {
+    if (outside.has(who)) return [];
+    // By item, someone's share is in the categories of their own items; otherwise in the receipt's.
+    const weights = new Map<string | null, number>();
+    const add = (id: string | null, w: number) => w > 0 && weights.set(id, (weights.get(id) ?? 0) + w);
+    if (mode === "item") for (const l of lines) if (l.who.length ? l.who.includes(who) : who === payer) add(l.categoryId, lineWeight(l.cents, r.totalCents) / Math.max(1, l.who.length));
+    if (weights.size === 0) for (const a of whole) add(a.categoryId, Math.abs(a.cents));
+    const cats = [...weights];
+    return splitProportionally(cents, cats.map(([, w]) => w)).flatMap((c, i) => (c === 0 ? [] : [{ ...base, ownerId: whoId(who), categoryId: cats[i]![0], cents: c }]));
+  });
 }
 
-export function allocate(r: SpendReceipt): Allocation[] {
+function byCategory(r: SpendReceipt): Allocation[] {
   const base = { receiptId: r.id, date: r.date, ownerId: r.ownerId, merchantId: r.merchantId, merchantName: r.merchantName };
   const groups = new Map<string | null, number>();
   for (const it of r.items) {
