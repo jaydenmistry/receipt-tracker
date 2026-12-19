@@ -1,13 +1,18 @@
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthEndpoint, formCsrfMiddleware, getIP } from "better-auth/api";
+import { setSessionCookie } from "better-auth/cookies";
 import { nextCookies } from "better-auth/next-js";
 import { passkey } from "@better-auth/passkey";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { db, schema } from "@/lib/db";
+import { deviceName } from "@/lib/device";
 import { env } from "@/lib/env";
 import { INVITE_COOKIE, findLiveInviteByToken, normalizeEmail, readCookie } from "@/lib/invites";
+import { notifySystem } from "@/lib/notify";
 import { pickUserColor } from "@/lib/people";
+import { redeemPhoneCode } from "@/lib/phone-codes";
 
 /**
  * Invite-only authentication.
@@ -19,6 +24,27 @@ import { pickUserColor } from "@/lib/people";
  * exact email. The cookie is set by /invite/[token] after it validates the token,
  * so knowing someone's email is not enough: you need the link.
  */
+
+/** Signs a phone in with a code an admin made for it. The limits are in lib/phone-codes.ts. */
+const phoneCodeSignIn = () =>
+  ({
+    id: "phone-code",
+    endpoints: {
+      signInPhoneCode: createAuthEndpoint("/sign-in/phone-code", { method: "POST", body: z.object({ code: z.string().max(40) }), requireHeaders: true, use: [formCsrfMiddleware] }, async (ctx) => {
+        const r = await redeemPhoneCode(ctx.body.code, getIP(ctx.headers, ctx.context.options) ?? "unknown", deviceName(ctx.headers.get("user-agent")));
+        if (!r.ok) {
+          if (r.cancelled > 0) await notifySystem("phone-codes", "Setup codes cancelled", "Too many wrong codes were typed, so every open phone setup code was cancelled. Make a new one if you still need it.", "/settings/system");
+          throw new APIError(r.reason === "wait" ? "TOO_MANY_REQUESTS" : "UNAUTHORIZED", { message: r.reason === "wait" ? "Too many wrong codes. Wait 15 minutes, then try again." : "That code didn’t work. Check it, or ask for a new one." });
+        }
+        const user = await ctx.context.internalAdapter.findUserById(r.userId);
+        // The session hook below still refuses a disabled account.
+        const session = user && (await ctx.context.internalAdapter.createSession(user.id));
+        if (!session) throw new APIError("INTERNAL_SERVER_ERROR", { message: "Couldn’t sign in. Ask for a new code." });
+        await setSessionCookie(ctx, { session, user });
+        return ctx.json({ ok: true });
+      }),
+    },
+  }) satisfies BetterAuthPlugin;
 
 function buildAuth() {
   const appUrl = env.appUrl;
@@ -75,8 +101,9 @@ function buildAuth() {
       },
     },
     session: {
-      // Family phones: stay signed in for two months, refreshed daily while used.
-      expiresIn: 60 * 60 * 24 * 60,
+      // Family phones: stay signed in for a year since the app was last opened, refreshed daily while used.
+      // A lost one is cut off by an admin (Settings → People) or from Your account.
+      expiresIn: 60 * 60 * 24 * 365,
       updateAge: 60 * 60 * 24,
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
@@ -87,6 +114,7 @@ function buildAuth() {
       customRules: {
         "/sign-in/email": { window: 300, max: 10 },
         "/sign-up/email": { window: 3600, max: 10 },
+        "/sign-in/phone-code": { window: 60, max: 10 },
         "/passkey/*": { window: 60, max: 30 },
       },
     },
@@ -154,6 +182,7 @@ function buildAuth() {
         origin: appUrl,
         authenticatorSelection: { residentKey: "preferred", userVerification: "preferred" },
       }),
+      phoneCodeSignIn(),
       // Must be last: lets server actions set auth cookies.
       nextCookies(),
     ],

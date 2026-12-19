@@ -5,6 +5,7 @@ import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { formatDate } from "@/lib/format";
 import { requireUser } from "@/lib/session";
+import { SetUpPhone } from "./SetUpPhone";
 import { InviteForm, PersonRow, RevokeInvite } from "./HouseholdControls";
 
 export const metadata = { title: "People" };
@@ -29,6 +30,10 @@ export default async function HouseholdPage() {
     <>
       <PageHeader title="People" subtitle="Who can sign in, and what they can do." back={{ href: "/settings", label: "Settings" }} />
       <PageBody narrow className="space-y-6">
+        <Group>
+          <SetUpPhone people={people.filter((p) => !p.disabled && p.role !== "admin").map((p) => ({ id: p.id, name: p.name, color: p.color }))} />
+        </Group>
+
         <Group title="People" id="g-people" note="Tap someone to change their role or the addresses they forward receipts from.">
           {people.map((p) => (
             <PersonRow
@@ -48,7 +53,7 @@ export default async function HouseholdPage() {
           ))}
         </Group>
 
-        <Group title="Invite someone" id="g-invite" note="Only people with an invite link can create an account.">
+        <Group title="Invite with a link" id="g-invite" note="For someone who’d rather sign up by themselves, with a password or Google.">
           <div className="p-4">
             <InviteForm />
           </div>

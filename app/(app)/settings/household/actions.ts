@@ -1,11 +1,15 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { and, count, eq, isNull, ne } from "drizzle-orm";
 import { refresh } from "next/cache";
+import { renderSVG } from "uqr";
 import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { createInvite, INVITE_TTL_DAYS, normalizeEmail } from "@/lib/invites";
+import { pickUserColor } from "@/lib/people";
+import { createPhoneCode } from "@/lib/phone-codes";
 import { sendInviteEmail } from "@/lib/mail";
 import { assertUser, AuthError } from "@/lib/session";
 
@@ -92,6 +96,72 @@ export async function inviteSomeone(emailRaw: string, roleRaw: string): Promise<
   } catch (err) {
     return fail(err);
   }
+}
+
+const SetUp = z.object({
+  who: z.union([z.object({ id: z.string().max(100) }), z.object({ name: z.string().trim().min(1, "Enter their name.").max(60), email: Email })]),
+  /** A lost or replaced phone: sign out everything they're signed in on now. */
+  signOutOthers: z.boolean(),
+});
+
+export interface PhoneSetup {
+  id: string;
+  userId: string;
+  name: string;
+  /** "48219037" */
+  code: string;
+  expiresAt: number;
+  /** Where the phone goes first, and the same as a QR code. */
+  link: string;
+  qr: string;
+}
+
+/** A code that signs someone's phone in, making their account first if they're new. */
+export async function setUpPhone(raw: z.infer<typeof SetUp>): Promise<{ ok: true; setup: PhoneSetup } | { ok: false; error: string }> {
+  try {
+    const me = await assertUser("admin");
+    const v = SetUp.parse(raw);
+    let person: { id: string; name: string };
+    if ("id" in v.who) {
+      const found = await db.query.user.findFirst({ where: eq(schema.user.id, v.who.id) });
+      if (!found || found.disabled) return { ok: false, error: "No such person." };
+      if (found.role === "admin") return { ok: false, error: "Admins sign in with a password, Google or a passkey. A code can’t open an admin’s account." };
+      person = found;
+      if (v.signOutOthers) {
+        await db.delete(schema.session).where(eq(schema.session.userId, found.id));
+        await db.delete(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.userId, found.id));
+      }
+    } else {
+      const { name, email } = v.who;
+      if (await db.query.user.findFirst({ where: eq(schema.user.email, email) })) return { ok: false, error: `${email} is already in the household. Pick them from the list.` };
+      if (await db.query.userAliases.findFirst({ where: eq(schema.userAliases.email, email) })) return { ok: false, error: `${email} is listed as an address someone else forwards receipts from.` };
+      const color = await pickUserColor();
+      person = await db.transaction(async (tx) => {
+        const [made] = await tx.insert(schema.user).values({ id: randomUUID(), name, email, role: "member", color }).returning();
+        await tx.insert(schema.notificationPrefs).values({ userId: made!.id }).onConflictDoNothing();
+        // An invite link to the same address has nothing left to do.
+        await tx
+          .update(schema.invites)
+          .set({ revokedAt: new Date() })
+          .where(and(eq(schema.invites.email, email), isNull(schema.invites.revokedAt), isNull(schema.invites.acceptedAt)));
+        return made!;
+      });
+    }
+    const made = await createPhoneCode({ userId: person.id, createdById: me.id });
+    if (!made) return { ok: false, error: "Couldn’t make a code. Try again." };
+    refresh();
+    const link = `${env.appUrl}/setup`;
+    return { ok: true, setup: { id: made.id, userId: person.id, name: person.name, code: made.code, expiresAt: made.expiresAt.getTime(), link, qr: `data:image/svg+xml,${encodeURIComponent(renderSVG(link, { border: 2 }))}` } };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Whether a code has been used, so the admin's screen can say so. */
+export async function phoneCodeState(id: string): Promise<"live" | "used" | "over"> {
+  await assertUser("admin");
+  const c = await db.query.phoneCodes.findFirst({ where: eq(schema.phoneCodes.id, z.string().uuid().parse(id)) });
+  return c?.usedAt ? "used" : !c || c.cancelledAt || c.expiresAt < new Date() ? "over" : "live";
 }
 
 export async function revokeInvite(id: string): Promise<ActionResult> {

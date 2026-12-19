@@ -7,6 +7,7 @@ import { backupProblem, readBackupStatus } from "@/lib/backups";
 import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { plural } from "@/lib/format";
+import { phoneCodeLog } from "@/lib/phone-codes";
 import { requireUser } from "@/lib/session";
 import { getSetting } from "@/lib/settings";
 import { ProviderSwitch, RetryFailed } from "./SystemControls";
@@ -133,6 +134,7 @@ async function load() {
 
 export default async function SystemPage() {
   await requireUser("admin");
+  const codes = await phoneCodeLog();
   const { ai, lastError, lastSuccess, workerSeen, email, backup, failed, processing, jobsBy, failedJobs, workerUp, aiTone, aiStatus, providerLocked, shownChoice, emailOn, emailTone, emailStatus, backupTone, backupStatus } = await load();
 
   return (
@@ -191,6 +193,24 @@ export default async function SystemPage() {
                   ))}
                 </ul>
               </div>
+            )}
+          </Section>
+
+          <Section title="Phone setup codes" tone={codes.guessed ? "warn" : "good"} status={codes.wrongToday ? `${plural(codes.wrongToday, "wrong code")} typed in the last day.` : "No wrong codes typed in the last day."}>
+            {codes.codes.length > 0 && (
+              <ul className="divide-y divide-line text-callout">
+                {codes.codes.map((c) => (
+                  <li key={c.id} className="py-1.5">
+                    <p>
+                      {c.name}: {c.usedAt ? `used on ${c.usedOn}, ${when(c.usedAt.toISOString())}` : c.cancelledFor === "guesses" ? "cancelled after too many wrong codes" : c.cancelledAt ? "replaced by a newer code" : c.expiresAt < new Date() ? "not used" : "waiting"}
+                    </p>
+                    <p className="text-footnote text-ink-3">
+                      Made {c.by ? `by ${c.by}, ` : ""}
+                      {when(c.createdAt.toISOString())}
+                    </p>
+                  </li>
+                ))}
+              </ul>
             )}
           </Section>
 

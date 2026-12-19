@@ -44,6 +44,8 @@ export const user = pgTable("user", {
   appearance: text("appearance").notNull().default("system"),
   /** People who pay together share one balance. */
   settleGroupId: uuid("settle_group_id").references(() => settleGroups.id, { onDelete: "set null" }),
+  /** When they finished or skipped the short tour. Empty: show it. */
+  tourSeenAt: ts("tour_seen_at"),
   createdAt: created(),
   updatedAt: updated(),
 });
@@ -156,6 +158,42 @@ export const invites = pgTable("invites", {
   revokedAt: ts("revoked_at"),
   createdAt: created(),
 });
+
+/** One-time codes that sign a phone in (lib/phone-codes.ts). Kept afterwards as a log. */
+export const phoneCodes = pgTable(
+  "phone_codes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Keyed hash; the code itself is never stored. */
+    codeHash: text("code_hash").notNull(),
+    expiresAt: ts("expires_at").notNull(),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    /** Wrong codes typed by anyone while this one was live. */
+    wrongTries: integer("wrong_tries").notNull().default(0),
+    usedAt: ts("used_at"),
+    /** "Chrome on Android" */
+    usedOn: text("used_on"),
+    cancelledAt: ts("cancelled_at"),
+    /** replaced | guesses */
+    cancelledFor: text("cancelled_for"),
+    createdAt: created(),
+  },
+  (t) => [index("phone_codes_user_idx").on(t.userId), index("phone_codes_created_idx").on(t.createdAt)],
+);
+
+/** Wrong codes, by address, to slow down guessing. Dropped after a day. */
+export const phoneCodeTries = pgTable(
+  "phone_code_tries",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    address: text("address").notNull(),
+    createdAt: created(),
+  },
+  (t) => [index("phone_code_tries_idx").on(t.address, t.createdAt)],
+);
 
 /** Extra addresses a person forwards e-receipts from (their own email is implicit). */
 export const userAliases = pgTable("user_aliases", {
