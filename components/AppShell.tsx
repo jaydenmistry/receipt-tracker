@@ -20,9 +20,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, ViewTransition } from "react";
+import { useEffect, useState, ViewTransition } from "react";
 import { MotionProvider } from "@/components/MotionProvider";
 import { Toaster } from "@/components/Toaster";
+import { Tour } from "@/components/Tour";
 import { initials } from "@/lib/format";
 import { navDirection } from "@/lib/nav-direction";
 
@@ -44,9 +45,11 @@ function isActive(pathname: string, href: string): boolean {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function AppShell({ user, reviewCount, children }: { user: ShellUser; reviewCount: number; children: React.ReactNode }) {
+export function AppShell({ user, reviewCount, tour, children }: { user: ShellUser; reviewCount: number; tour: boolean; children: React.ReactNode }) {
   const pathname = usePathname();
   const canEdit = user.role !== "viewer";
+  // The tab the tour is talking about.
+  const [pointed, setPointed] = useState<string | null>(null);
 
   const primary: NavItem[] = [
     { href: "/", label: "Home", icon: Home },
@@ -183,7 +186,7 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
         >
           <div className="mx-auto grid h-14 max-w-md grid-cols-5">
             {tabs.slice(0, 2).map((t) => (
-              <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} />
+              <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} pointed={pointed === t.href} />
             ))}
             {canEdit ? (
               <Link
@@ -192,7 +195,7 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
                 aria-current={isActive(pathname, "/scan") ? "page" : undefined}
                 className="pressable flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-accent"
               >
-                <span className="flex h-8 w-12 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-float)]">
+                <span className={`flex h-8 w-12 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-float)] ${pointed === "/scan" ? POINTED : ""}`}>
                   <Camera className="size-5" aria-hidden />
                 </span>
                 Add
@@ -201,22 +204,26 @@ export function AppShell({ user, reviewCount, children }: { user: ShellUser; rev
               <TabLink item={{ href: "/insights", label: "Insights", icon: BarChart3 }} active={isActive(pathname, "/insights")} />
             )}
             {tabs.slice(2).map((t) => (
-              <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} />
+              <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} pointed={pointed === t.href} />
             ))}
           </div>
         </nav>
         <Toaster />
+        {tour && <Tour canEdit={canEdit} onPoint={setPointed} />}
       </div>
     </MotionProvider>
   );
 }
 
-function TabLink({ item, active }: { item: NavItem; active: boolean }) {
+/** A ring around what the tour is pointing at. */
+const POINTED = "ring-4 ring-accent/35";
+
+function TabLink({ item, active, pointed = false }: { item: NavItem; active: boolean; pointed?: boolean }) {
   return (
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
-      className={`pressable relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? "text-accent" : "text-ink-3"}`}
+      className={`pressable relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? "text-accent" : "text-ink-3"} ${pointed ? `rounded-2xl ${POINTED} ring-inset` : ""}`}
     >
       <item.icon className="size-6" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
       {item.label}

@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { GoogleIcon } from "@/components/GoogleIcon";
 import { authClient } from "@/lib/client/auth-client";
 import type { Appearance } from "@/lib/appearance";
+import { deviceLabel } from "@/lib/device";
 import { setAppearance, updateProfile } from "./actions";
 
 function Note({ note }: { note: { ok: boolean; text: string } | null }) {
@@ -182,18 +183,6 @@ export function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
   );
 }
 
-function deviceLabel(): string {
-  const ua = navigator.userAgent;
-  if (/iPhone/.test(ua)) return "iPhone";
-  if (/iPad/.test(ua)) return "iPad";
-  if (/Android/.test(ua)) return "Android phone";
-  if (/Mac OS X/.test(ua)) return "Mac";
-  if (/Windows/.test(ua)) return "Windows PC";
-  if (/CrOS/.test(ua)) return "Chromebook";
-  if (/Linux/.test(ua)) return "Linux computer";
-  return "Passkey";
-}
-
 export function Passkeys({ passkeys }: { passkeys: { id: string; name: string; added: string; synced: boolean }[] }) {
   const router = useRouter();
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -241,7 +230,7 @@ export function Passkeys({ passkeys }: { passkeys: { id: string; name: string; a
           onClick={() =>
             start(async () => {
               setNote(null);
-              const res = await authClient.passkey.addPasskey({ name: deviceLabel() });
+              const res = await authClient.passkey.addPasskey({ name: deviceLabel(navigator.userAgent) });
               if (res?.error) {
                 // Cancelling the system sheet isn't worth an error message.
                 if (!/cancel|abort|not allowed/i.test(res.error.message ?? "")) setNote({ ok: false, text: res.error.message ?? "Couldn't add it." });

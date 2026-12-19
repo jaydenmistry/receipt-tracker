@@ -9,6 +9,7 @@ import { env } from "@/lib/env";
 import { formatDate } from "@/lib/format";
 import { PERSON_COLORS } from "@/lib/people";
 import { requireUser } from "@/lib/session";
+import { showTourAgain } from "../../tour-actions";
 import { AppearancePicker, GoogleLink, Passkeys, PasswordForm, ProfileForm, Sessions } from "./AccountForms";
 
 export const metadata = { title: "Your account" };
@@ -66,6 +67,14 @@ export default async function AccountPage() {
           <div className="p-4">
             <PasswordForm hasPassword={hasPassword} />
           </div>
+        </Group>
+
+        <Group>
+          <form action={showTourAgain}>
+            <button type="submit" className="flex min-h-12 w-full items-center px-4 text-left text-body text-accent hover:bg-surface-2">
+              Show the tour again
+            </button>
+          </form>
         </Group>
 
         <Group title="Signed in on" id="g-sessions">
