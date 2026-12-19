@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "playwright/test";
 import { e2eEnv } from "./env.mjs";
+import { sql } from "./helpers";
 
 const run = (...args: string[]) => execFileSync("npx", ["tsx", "--conditions=react-server", ...args], { env: e2eEnv, encoding: "utf8" });
 
@@ -23,5 +24,7 @@ test("join by invite and seed", async ({ browser }) => {
     if (role === "admin") await context.storageState({ path: "data/e2e/admin.json" });
     await context.close();
   }
+  // The tour has its own test; here it would cover the tab bar.
+  await sql(`update "user" set tour_seen_at = now()`);
   run("scripts/dev-seed.ts");
 });
