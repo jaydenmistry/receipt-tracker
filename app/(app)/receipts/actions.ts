@@ -1,6 +1,6 @@
 "use server";
 
-import { and, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -9,9 +9,11 @@ import { db, schema } from "@/lib/db";
 import { parseMoney } from "@/lib/format";
 import { enqueue } from "@/lib/jobs";
 import { merchantKey, tidyMerchantName } from "@/lib/merchants";
+import { type Answer, answered, questionsFor } from "@/lib/questions";
 import { canEdit, findReceipt, visibleTo } from "@/lib/receipts/access";
 import { linkItems } from "@/lib/products/link";
-import { buildSearchText } from "@/lib/receipts/extract";
+import { validDate } from "@/lib/receipts/derive";
+import { buildSearchText, todayIso } from "@/lib/receipts/extract";
 import { assertUser, AuthError } from "@/lib/session";
 import { canPick, loadPeople, saveSplit } from "@/lib/split";
 import { resolveStore } from "@/lib/stores";
@@ -233,6 +235,103 @@ export async function approveReceipt(id: string): Promise<ActionResult> {
     await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "reviewed", data: { quick: true, from: receipt.status, reasons: receipt.reviewReasons } });
     const month = receipt.purchaseDate.slice(0, 7);
     await enqueue("budget-check", { month }, { dedupeKey: `budget-check:${month}`, runAt: new Date(Date.now() + 60_000) });
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+const AnswerInput = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("receipt") }),
+  z.object({ kind: z.literal("duplicate") }),
+  z.object({ kind: z.literal("total"), cents: z.number().int().min(-100_000_000).max(100_000_000) }),
+  z.object({ kind: z.literal("date"), date: z.string() }),
+  z.object({ kind: z.literal("category"), categoryId: uuid }),
+]);
+
+/** One answer from Review. Files the receipt once nothing is left to ask. */
+export async function answerQuestion(id: string, raw: Answer): Promise<{ ok: true; filed: boolean } | { ok: false; error: string }> {
+  try {
+    const { user, receipt } = await editable(uuid.parse(id));
+    const a = AnswerInput.parse(raw);
+    if (receipt.status !== "needs_review") return { ok: false, error: "Someone checked this one already." };
+    if (a.kind === "date" && (!validDate(a.date) || a.date > todayIso())) return { ok: false, error: "Pick a day that isn’t in the future." };
+    const category = a.kind === "category" ? await db.query.categories.findFirst({ where: eq(schema.categories.id, a.categoryId) }) : null;
+    if (a.kind === "category" && !category) return { ok: false, error: "Pick a category." };
+    const r = schema.receipts;
+    const hasOther = receipt.duplicateOfId !== null && (await db.$count(r, and(eq(r.id, receipt.duplicateOfId), visibleTo(user.id)))) > 0;
+
+    const next = answered({ status: receipt.status, reasons: receipt.reviewReasons, totalCents: receipt.totalCents, purchaseDate: receipt.purchaseDate, categoryId: receipt.categoryId, hasOther }, a);
+    const filed = questionsFor(next).length === 0 && next.totalCents !== null && next.purchaseDate !== null;
+    const now = new Date();
+    await db.transaction(async (tx) => {
+      const li = schema.lineItems;
+      const lines = category ? await tx.update(li).set({ categoryId: category.id }).where(and(eq(li.receiptId, id), isNull(li.categoryId))).returning({ id: li.id }) : [];
+      await tx
+        .update(r)
+        .set({
+          status: filed ? "filed" : "needs_review",
+          reviewReasons: filed ? [] : [...next.reasons],
+          totalCents: next.totalCents,
+          purchaseDate: next.purchaseDate,
+          categoryId: next.categoryId,
+          ...(category ? { taxType: receipt.taxType ?? category.taxType, searchText: `${receipt.searchText} ${category.name.toLowerCase()}`.trim() } : {}),
+          ...(a.kind === "duplicate" ? { duplicateOfId: null } : {}),
+          // A person said so: reading it again on its own won't overwrite it.
+          reviewedById: user.id,
+          reviewedAt: now,
+          updatedAt: now,
+        })
+        .where(eq(r.id, id));
+      // Exactly how it was, for Undo.
+      const { status, reviewReasons, totalCents, purchaseDate, categoryId, taxType, duplicateOfId, reviewedById } = receipt;
+      const was = { status, reviewReasons, totalCents, purchaseDate, categoryId, taxType, duplicateOfId, reviewedById, reviewedAt: receipt.reviewedAt?.toISOString() ?? null };
+      await tx.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: filed ? "reviewed" : "answered", data: { question: a.kind, was, lines: lines.map((l) => l.id) } });
+    });
+    if (filed) {
+      const month = next.purchaseDate!.slice(0, 7);
+      await enqueue("budget-check", { month }, { dedupeKey: `budget-check:${month}`, runAt: new Date(Date.now() + 60_000) });
+    }
+    await rematch();
+    refresh();
+    return { ok: true, filed };
+  } catch (err) {
+    return fail(err) as { ok: false; error: string };
+  }
+}
+
+const Was = z.object({
+  was: z.object({
+    status: z.string(),
+    reviewReasons: z.array(z.string()),
+    totalCents: z.number().nullable(),
+    purchaseDate: z.string().nullable(),
+    categoryId: z.string().nullable(),
+    taxType: z.string().nullable(),
+    duplicateOfId: z.string().nullable(),
+    reviewedById: z.string().nullable(),
+    reviewedAt: z.coerce.date().nullable(),
+  }),
+  lines: z.array(z.string()),
+});
+
+/** Takes back the last answer, if nothing else has happened to the receipt since. */
+export async function undoAnswer(id: string): Promise<ActionResult> {
+  try {
+    const { user } = await editable(uuid.parse(id));
+    const e = schema.receiptEvents;
+    const [last] = await db.select().from(e).where(eq(e.receiptId, id)).orderBy(desc(e.id)).limit(1);
+    const data = Was.safeParse(last?.data);
+    if (!last || !data.success || last.userId !== user.id || Date.now() - last.createdAt.getTime() > UNDO_WINDOW_MS) {
+      return { ok: false, error: "It's too late to undo that. Open the receipt to change it." };
+    }
+    await db.transaction(async (tx) => {
+      await tx.update(schema.receipts).set({ ...data.data.was, updatedAt: new Date() }).where(eq(schema.receipts.id, id));
+      if (data.data.lines.length) await tx.update(schema.lineItems).set({ categoryId: null }).where(inArray(schema.lineItems.id, data.data.lines));
+      await tx.insert(e).values({ receiptId: id, userId: user.id, type: "unanswered" });
+    });
+    await rematch();
     refresh();
     return { ok: true };
   } catch (err) {

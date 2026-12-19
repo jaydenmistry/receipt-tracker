@@ -13,6 +13,7 @@ export const REVIEW_REASON_LABELS: Record<string, string> = {
   ocr_only: "Read with local OCR only; check the numbers",
   ai_failed: "Claude couldn't read it",
   foreign_currency: "Not in US dollars",
+  check_date: "Check the date",
 };
 
 /** Fields a reason casts doubt on, so the editor and the review stack can point at them. */
@@ -23,6 +24,7 @@ const REASON_FIELDS: Record<string, ReviewField[]> = {
   missing_date: ["purchaseDate"],
   future_date: ["purchaseDate"],
   old_date: ["purchaseDate"],
+  check_date: ["purchaseDate"],
   totals_mismatch: ["subtotal", "tax", "total"],
   items_mismatch: ["items"],
   unknown_category: ["categoryId"],

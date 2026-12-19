@@ -607,7 +607,7 @@ function RecentRow({ r }: { r: Recent }) {
           ? [<CheckCircle2 key="i" size={20} className="shrink-0 text-good" aria-hidden />, s.merchantName ?? "Receipt", `Filed · ${money(s.totalCents)}`]
           : [<TriangleAlert key="i" size={20} className="shrink-0 text-warn" aria-hidden />, s?.merchantName ?? "Receipt", s?.status === "failed" ? "Couldn't be read" : "Needs a quick check"];
   return (
-    <Link href={`/receipts/${r.id}`} data-nav="forward" className={`${row} hover:bg-surface-2`}>
+    <Link href={s?.status === "needs_review" ? `/review?id=${r.id}` : `/receipts/${r.id}`} data-nav="forward" className={`${row} hover:bg-surface-2`}>
       {icon}
       <span className="min-w-0 flex-1" aria-live="polite">
         <span className="block truncate text-body">{title}</span>

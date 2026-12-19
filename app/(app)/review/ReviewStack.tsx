@@ -11,7 +11,9 @@ import { toast } from "@/components/Toaster";
 import { SLOP, project, releaseVelocity, rubberband, type Sample } from "@/lib/client/gesture";
 import { formatDate, money, plural } from "@/lib/format";
 import { doubtedFields, reasonLabel } from "@/lib/review";
-import { approveReceipt, rereadReceipt, unapproveReceipt } from "../receipts/actions";
+import { type Answer, answered, MAX_QUESTIONS, questionsFor } from "@/lib/questions";
+import { answerQuestion, approveReceipt, deleteReceipt, rereadReceipt, restoreReceipt, unapproveReceipt, undoAnswer } from "../receipts/actions";
+import { type CategoryChoice, QuestionPanel } from "./QuestionPanel";
 
 export interface ReviewItem {
   id: string;
@@ -26,24 +28,38 @@ export interface ReviewItem {
   itemCount: number;
   itemsCents: number;
   pages: ViewerPage[];
+  categoryId: string | null;
+  /** The receipt this might be a copy of. */
+  other: { merchantName: string | null; purchaseDate: string | null; totalCents: number | null; photoId: string | null } | null;
+  /** Categories it's probably in. */
+  likely: CategoryChoice[];
 }
 
 const name = (r: ReviewItem) => r.merchantName ?? "this receipt";
 const canApprove = (r: ReviewItem) => r.totalCents !== null && Boolean(r.purchaseDate);
+const unclear = (r: ReviewItem) => ({ status: r.status, reasons: r.reasons, totalCents: r.totalCents, purchaseDate: r.purchaseDate, categoryId: r.categoryId, hasOther: r.other !== null });
+/** The answer a swipe to the right gives, for questions with a plain yes. */
+function yesTo(r: ReviewItem): Answer | null {
+  const [q] = questionsFor(unclear(r));
+  return q?.kind === "receipt" ? { kind: "receipt" } : q?.kind === "total" && q.confirm ? { kind: "total", cents: r.totalCents! } : null;
+}
 
 /**
- * Receipts to check, one at a time: the photo, then the fields Claude was
- * unsure of, marked. "Looks right" files it (with Undo), "Edit" opens it.
- * On touch, swiping the card right files it and left puts it at the back,
+ * Receipts to check, one at a time: the photo, then one question about what
+ * wasn't clear, until nothing is left to ask and it files itself (with Undo).
+ * What a question can't settle shows its fields instead, with "Looks right"
+ * and "Edit". On touch, swiping right says yes and left puts it at the back,
  * as shortcuts for the same buttons.
  */
-export function ReviewStack({ items }: { items: ReviewItem[] }) {
+export function ReviewStack({ items, first, today, yesterday, categories }: { items: ReviewItem[]; first: string | null; today: string; yesterday: string; categories: CategoryChoice[] }) {
   // Optimistic layer over the server's list (which `refresh()` updates).
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const [later, setLater] = useState<string[]>([]);
-  const [front, setFront] = useState<string | null>(null);
+  const [front, setFront] = useState<string | null>(first);
   const [moved, setMoved] = useState(false);
-  const [, start] = useTransition();
+  const [busy, start] = useTransition();
+  // Questions answered per receipt in this sitting: after a few, the rest can wait.
+  const [asked, setAsked] = useState<Record<string, number>>({});
 
   const stack = useMemo(() => {
     const rank = (r: ReviewItem) => (r.id === front ? -1 : later.includes(r.id) ? 1 + later.indexOf(r.id) : 0);
@@ -88,6 +104,66 @@ export function ReviewStack({ items }: { items: ReviewItem[] }) {
     });
   }
 
+  function answer(r: ReviewItem, a: Answer) {
+    const last = questionsFor(answered(unclear(r), a)).length === 0;
+    const enough = (asked[r.id] ?? 0) + 1 >= MAX_QUESTIONS;
+    setMoved(true);
+    if (last) setGone((g) => new Set(g).add(r.id));
+    else setFront(r.id); // the next question is about the same one
+    start(async () => {
+      const res = await answerQuestion(r.id, a);
+      if (!res.ok) {
+        unhide(r.id);
+        setFront(r.id);
+        toast({ message: res.error, tone: "error" });
+        return;
+      }
+      setAsked((n) => ({ ...n, [r.id]: (n[r.id] ?? 0) + 1 }));
+      if (!res.filed) {
+        unhide(r.id);
+        if (enough) skip(r);
+      }
+      toast({
+        message: res.filed ? `Filed ${name(r)}` : enough ? "Thanks. The rest can wait" : "Got it",
+        action: {
+          label: "Undo",
+          run: async () => {
+            const back = await undoAnswer(r.id);
+            if (!back.ok) return void toast({ message: back.error, tone: "error" });
+            unhide(r.id);
+            setLater((l) => l.filter((id) => id !== r.id));
+            setFront(r.id);
+          },
+        },
+      });
+    });
+  }
+
+  function remove(r: ReviewItem, why: "copy" | "not a receipt") {
+    setMoved(true);
+    setGone((g) => new Set(g).add(r.id));
+    start(async () => {
+      const res = await deleteReceipt(r.id);
+      if (!res.ok) {
+        unhide(r.id);
+        toast({ message: res.error, tone: "error" });
+        return;
+      }
+      toast({
+        message: why === "copy" ? "Removed the new one" : "Deleted",
+        action: {
+          label: "Undo",
+          run: async () => {
+            const back = await restoreReceipt(r.id);
+            if (!back.ok) return void toast({ message: back.error, tone: "error" });
+            unhide(r.id);
+            setFront(r.id);
+          },
+        },
+      });
+    });
+  }
+
   function skip(r: ReviewItem) {
     setMoved(true);
     setFront((f) => (f === r.id ? null : f));
@@ -119,13 +195,29 @@ export function ReviewStack({ items }: { items: ReviewItem[] }) {
     );
   }
 
+  // Everything left was put off just now: don't go round in circles.
+  if (stack.every((r) => later.includes(r.id)) && top.id !== front) {
+    return (
+      <div className="card flex flex-col items-center gap-3 px-6 py-14 text-center">
+        <CheckCircle2 size={36} className="text-good" aria-hidden />
+        <h2 className="text-headline">That’s all for now</h2>
+        <p className="text-callout text-ink-2">{plural(stack.length, "receipt")} left for later, or for someone else.</p>
+        <button type="button" className="btn-secondary mt-2" onClick={() => (setLater([]), setAsked({}))}>
+          Look again
+        </button>
+      </div>
+    );
+  }
+
+  const [question] = questionsFor(unclear(top));
+  const yes = question ? yesTo(top) : null;
   return (
     <div className="mx-auto max-w-lg lg:max-w-4xl">
       <div className="mb-2 flex min-h-11 items-center justify-between px-1">
         <p className="text-footnote font-semibold text-ink-2" aria-live="polite">
           {stack.length === 1 ? "Last one" : `${plural(stack.length, "receipt")} to check`}
         </p>
-        {stack.length > 1 && (
+        {stack.length > 1 && !question && (
           <button type="button" className="pressable -mr-2 flex min-h-11 items-center gap-0.5 rounded-lg px-2 text-callout font-medium text-accent" onClick={() => skip(top)}>
             Later <ChevronRight size={17} aria-hidden />
           </button>
@@ -136,22 +228,24 @@ export function ReviewStack({ items }: { items: ReviewItem[] }) {
         {/* The rest of the stack, peeking out underneath. */}
         {stack.length > 2 && <div aria-hidden className="absolute inset-x-6 -bottom-4 h-12 rounded-3xl bg-surface opacity-50 shadow-[var(--shadow-card)] ring-1 ring-[var(--hairline)]" />}
         {stack.length > 1 && <div aria-hidden className="absolute inset-x-3 -bottom-2 h-12 rounded-3xl bg-surface opacity-80 shadow-[var(--shadow-card)] ring-1 ring-[var(--hairline)]" />}
-        <Card key={top.id} r={top} enter={moved} onApprove={() => approve(top)} onLater={stack.length > 1 ? () => skip(top) : null} />
+        <Card key={top.id} r={top} enter={moved} yes={question ? "Yes" : "Looks right"} onApprove={question ? yes && !busy && (() => answer(top, yes)) : canApprove(top) && (() => approve(top))} onLater={question || stack.length > 1 ? () => skip(top) : null}>
+          {question && <QuestionPanel key={`${question.kind}-${asked[top.id] ?? 0}`} r={top} q={question} today={today} yesterday={yesterday} categories={categories} busy={busy} onAnswer={(a) => answer(top, a)} onDelete={(why) => remove(top, why)} onUnsure={() => skip(top)} />}
+        </Card>
       </div>
 
-      <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.75rem)] z-10 mt-6 grid grid-cols-2 gap-2 lg:bottom-4">
+      {!question && <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.75rem)] z-10 mt-6 grid grid-cols-2 gap-2 lg:bottom-4">
         {top.status === "failed" && !canApprove(top) ? (
           <>
             <button type="button" className="btn-secondary h-12 shadow-[var(--shadow-float)]" onClick={() => reread(top)}>
               <RotateCcw size={17} aria-hidden /> Read again
             </button>
-            <Link href={`/receipts/${top.id}`} data-nav="forward" className="btn-primary h-12 shadow-[var(--shadow-float)]">
+            <Link href={`/receipts/${top.id}?edit=1`} data-nav="forward" className="btn-primary h-12 shadow-[var(--shadow-float)]">
               Fill it in
             </Link>
           </>
         ) : canApprove(top) ? (
           <>
-            <Link href={`/receipts/${top.id}`} data-nav="forward" className="btn-secondary h-12 shadow-[var(--shadow-float)]">
+            <Link href={`/receipts/${top.id}?edit=1`} data-nav="forward" className="btn-secondary h-12 shadow-[var(--shadow-float)]">
               Edit
             </Link>
             <button type="button" className="btn-primary h-12 shadow-[var(--shadow-float)]" onClick={() => approve(top)} data-approve>
@@ -159,17 +253,17 @@ export function ReviewStack({ items }: { items: ReviewItem[] }) {
             </button>
           </>
         ) : (
-          <Link href={`/receipts/${top.id}`} data-nav="forward" className="btn-primary col-span-2 h-12 shadow-[var(--shadow-float)]">
+          <Link href={`/receipts/${top.id}?edit=1`} data-nav="forward" className="btn-primary col-span-2 h-12 shadow-[var(--shadow-float)]">
             Add the {top.totalCents === null ? "total" : "date"}
           </Link>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
 
 /** The top card: the receipt, and the drag that files it or puts it back. */
-function Card({ r, enter, onApprove, onLater }: { r: ReviewItem; enter: boolean; onApprove: () => void; onLater: (() => void) | null }) {
+function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: ReviewItem; enter: boolean; yes: string; onApprove: (() => void) | false | null; onLater: (() => void) | null; children?: React.ReactNode }) {
   const reduce = useReducedMotion() ?? false;
   const card = useRef<HTMLDivElement>(null);
   const img = useRef<HTMLImageElement>(null);
@@ -179,7 +273,7 @@ function Card({ r, enter, onApprove, onLater }: { r: ReviewItem; enter: boolean;
   const rotate = useTransform(x, [-400, 0, 400], [-5, 0, 5]);
   const yes = useTransform(x, [16, 110], [0, 1]);
   const no = useTransform(x, [-16, -110], [0, 1]);
-  const approvable = canApprove(r);
+  const approvable = Boolean(onApprove);
   const g = useRef<{ id: number; x0: number; y0: number; mode: "pending" | "drag" | "scroll"; samples: Sample[]; armed: boolean } | null>(null);
   const dragged = useRef(false);
 
@@ -196,7 +290,8 @@ function Card({ r, enter, onApprove, onLater }: { r: ReviewItem; enter: boolean;
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.pointerType === "mouse" || g.current) return;
+    // A sheet opened from the card is inside it, but isn’t it.
+    if (e.pointerType === "mouse" || g.current || (e.target as Element).closest("dialog")) return;
     x.stop();
     g.current = { id: e.pointerId, x0: e.clientX - x.get(), y0: e.clientY, mode: "pending", samples: [{ t: e.timeStamp, v: e.clientX }], armed: false };
   };
@@ -241,7 +336,7 @@ function Card({ r, enter, onApprove, onLater }: { r: ReviewItem; enter: boolean;
     const at = x.get();
     // Snappier deceleration than scrolling: filing takes a deliberate throw, not a nudge.
     const projected = at + project(v, 0.99);
-    if (approvable && at > 0 && projected > width * 0.4) return fling(1, v, onApprove);
+    if (onApprove && at > 0 && projected > width * 0.4) return fling(1, v, onApprove);
     if (onLater && at < 0 && projected < -width * 0.4) return fling(-1, v, onLater);
     animate(x, 0, { type: "spring", bounce: Math.abs(v) > 400 ? 0.2 : 0, duration: 0.35, velocity: v });
   };
@@ -269,7 +364,7 @@ function Card({ r, enter, onApprove, onLater }: { r: ReviewItem; enter: boolean;
     >
       {/* What letting go would do, fading in with the drag. */}
       <m.span aria-hidden style={{ opacity: yes }} className="pointer-events-none absolute top-4 left-4 z-10 flex items-center gap-1 rounded-full bg-good px-3 py-1.5 text-callout font-semibold text-surface shadow-[var(--shadow-card)]">
-        <Check size={16} /> Looks right
+        <Check size={16} /> {yesLabel}
       </m.span>
       <m.span aria-hidden style={{ opacity: no }} className="pointer-events-none absolute top-4 right-4 z-10 rounded-full bg-ink-2 px-3 py-1.5 text-callout font-semibold text-surface shadow-[var(--shadow-card)]">
         Later
@@ -314,7 +409,7 @@ function Card({ r, enter, onApprove, onLater }: { r: ReviewItem; enter: boolean;
         )}
       </div>
 
-      <div className="min-w-0">
+      {children || <div className="min-w-0">
         <ul className="space-y-1 bg-warn-soft/60 px-4 py-3 text-callout text-warn">
           {r.reasons.map((reason) => (
             <li key={reason} className="flex gap-2">
@@ -361,7 +456,7 @@ function Card({ r, enter, onApprove, onLater }: { r: ReviewItem; enter: boolean;
             )}
           </Row>
         </div>
-      </div>
+      </div>}
 
       {shown && (
         <PhotoViewer

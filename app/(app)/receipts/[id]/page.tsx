@@ -1,9 +1,10 @@
 import { Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Group } from "@/components/Grouped";
 import { cardHolder, cardNames, receiptCharges } from "@/lib/bank";
 import { env } from "@/lib/env";
 import { centsToInput, formatDate, money } from "@/lib/format";
+import { questionsFor } from "@/lib/questions";
 import { categoryOptions, getReceiptDetail } from "@/lib/receipts/queries";
 import { reasonLabel } from "@/lib/review";
 import { requireUser } from "@/lib/session";
@@ -29,18 +30,22 @@ const EVENT_TEXT: Record<string, string> = {
   reviewed: "Checked and filed",
   unreviewed: "Put back to check",
   reread: "Sent back to Claude",
+  answered: "Answered a question",
+  unanswered: "Took an answer back",
   split: "Said who it’s for",
   not_duplicate: "Marked as not a duplicate",
   deleted: "Deleted",
   restored: "Restored",
 };
 
-export default async function ReceiptPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ReceiptPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
   const { id } = await params;
   const detail = await getReceiptDetail(user.id, id);
   if (!detail) notFound();
   const { receipt, files, items, events, warranties, duplicateOf } = detail;
+  // Something a question can settle: ask it, rather than opening the whole editor. "Edit everything" comes back here.
+  if (user.role !== "viewer" && !(await searchParams).edit && questionsFor({ ...receipt, reasons: receipt.reviewReasons, hasOther: duplicateOf !== null }).length > 0) redirect(`/review?id=${receipt.id}`);
   const [cats, people, splits, holder, charges, cards, tracked] = await Promise.all([
     categoryOptions(),
     loadPeople(),

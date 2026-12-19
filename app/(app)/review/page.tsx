@@ -1,20 +1,28 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { Loader2 } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { db, schema } from "@/lib/db";
 import { plural } from "@/lib/format";
+import { env } from "@/lib/env";
 import { visibleTo } from "@/lib/receipts/access";
+import { todayIso } from "@/lib/receipts/extract";
+import { categoryOptions } from "@/lib/receipts/queries";
 import { requireUser } from "@/lib/session";
 import { AutoRefresh } from "../receipts/[id]/AutoRefresh";
 import { ReviewStack, type ReviewItem } from "./ReviewStack";
 
 export const metadata = { title: "Review" };
 
-export default async function ReviewPage() {
+/** Categories offered first when the question is "What was this for?" */
+const LIKELY = 4;
+
+export default async function ReviewPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser("member");
+  const { id } = await searchParams;
+  const first = typeof id === "string" && /^[0-9a-f-]{36}$/.test(id) ? id : null;
   const r = schema.receipts;
   const c = schema.categories;
-  const [queue, [reading]] = await Promise.all([
+  const [queue, [reading], categories] = await Promise.all([
     db
       .select({
         id: r.id,
@@ -25,6 +33,9 @@ export default async function ReviewPage() {
         subtotalCents: r.subtotalCents,
         taxCents: r.taxCents,
         reviewReasons: r.reviewReasons,
+        merchantId: r.merchantId,
+        categoryId: r.categoryId,
+        duplicateOfId: r.duplicateOfId,
         categoryName: c.name,
         categoryIcon: c.icon,
         categoryColor: c.color,
@@ -32,12 +43,14 @@ export default async function ReviewPage() {
       .from(r)
       .leftJoin(c, eq(c.id, r.categoryId))
       .where(and(visibleTo(user.id), inArray(r.status, ["needs_review", "failed"])))
-      .orderBy(asc(r.createdAt))
+      // The one that was asked for is always in the list.
+      .orderBy(...(first ? [sql`${r.id} = ${first} desc`] : []), asc(r.createdAt))
       .limit(200),
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(r)
       .where(and(visibleTo(user.id), eq(r.status, "processing"))),
+    categoryOptions(),
   ]);
 
   const ids = queue.map((q) => q.id);
@@ -56,6 +69,33 @@ export default async function ReviewPage() {
       ])
     : [[], []];
 
+  // Only for the questions that need them: what this might be a copy of, and where receipts like it usually go.
+  const others = queue.flatMap((q) => (q.duplicateOfId && q.reviewReasons.includes("possible_duplicate") ? [q.duplicateOfId] : []));
+  const unfiled = queue.filter((q) => !q.categoryId);
+  const [copies, used] = await Promise.all([
+    others.length
+      ? db
+          .select({ id: r.id, merchantName: r.merchantName, purchaseDate: r.purchaseDate, totalCents: r.totalCents, photoId: sql<string | null>`(select f.id from receipt_files f where f.receipt_id = "receipts"."id" and f.kind = 'page' order by f.page_no limit 1)` })
+          .from(r)
+          .where(and(visibleTo(user.id), inArray(r.id, others)))
+      : [],
+    unfiled.length
+      ? db
+          .select({ merchantId: r.merchantId, categoryId: r.categoryId, n: sql<number>`count(*)::int` })
+          .from(r)
+          .where(and(visibleTo(user.id), isNotNull(r.categoryId), sql`${r.createdAt} > now() - interval '1 year'`))
+          .groupBy(r.merchantId, r.categoryId)
+      : [],
+  ]);
+  const choice = new Map(categories.map((x) => [x.id, { id: x.id, name: x.name, icon: x.icon, color: x.color }]));
+  const likelyFor = (merchantId: string | null) => {
+    const score = new Map<string, number>();
+    // The same store outweighs everything else.
+    for (const u of used) score.set(u.categoryId!, (score.get(u.categoryId!) ?? 0) + u.n * (merchantId && u.merchantId === merchantId ? 10_000 : 1));
+    const ranked = [...score].sort((a, b) => b[1] - a[1]).flatMap(([cid]) => choice.get(cid) ?? []);
+    return [...ranked, ...[...choice.values()].filter((x) => !score.has(x.id))].slice(0, LIKELY);
+  };
+
   const items: ReviewItem[] = queue.map((q) => {
     const sum = sums.find((s) => s.receiptId === q.id);
     return {
@@ -70,10 +110,15 @@ export default async function ReviewPage() {
       reasons: q.status === "failed" ? ["ai_failed"] : q.reviewReasons.length ? q.reviewReasons : ["low_confidence"],
       itemCount: sum?.n ?? 0,
       itemsCents: sum?.cents ?? 0,
+      categoryId: q.categoryId,
+      other: copies.find((x) => x.id === q.duplicateOfId) ?? null,
+      likely: q.categoryId ? [] : likelyFor(q.merchantId),
       pages: files.filter((f) => f.receiptId === q.id).map(({ id, pageNo, width, height }) => ({ id, pageNo, width, height })),
     };
   });
 
+  const today = todayIso(env.timezone);
+  const yesterday = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
   const stillReading = reading?.n ?? 0;
   return (
     <>
@@ -87,7 +132,7 @@ export default async function ReviewPage() {
             <AutoRefresh />
           </div>
         )}
-        <ReviewStack items={items} />
+        <ReviewStack key={first} items={items} first={first} today={today} yesterday={yesterday} categories={[...choice.values()]} />
       </PageBody>
     </>
   );
