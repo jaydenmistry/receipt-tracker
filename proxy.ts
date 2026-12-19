@@ -9,7 +9,7 @@ import { API_CSP, SW_CSP, buildPageCsp } from "@/lib/security-headers";
  *     happens in every page/route via lib/session.ts; this only saves a render.
  */
 
-const PUBLIC_PAGES = ["/login", "/invite", "/offline", "/manifest.webmanifest"];
+const PUBLIC_PAGES = ["/login", "/invite", "/setup", "/offline", "/manifest.webmanifest"];
 
 function isPublicPage(path: string): boolean {
   return PUBLIC_PAGES.some((p) => path === p || path.startsWith(`${p}/`));
@@ -36,7 +36,8 @@ export function proxy(request: NextRequest) {
   if (!hasSession && !isPublicPage(pathname) && pathname !== "/share-target") {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.search = pathname === "/" ? "" : `?next=${encodeURIComponent(pathname + request.nextUrl.search)}`;
+    // Opened from the Home Screen icon: sign-in asks for a code first.
+    url.search = pathname === "/" ? (request.nextUrl.searchParams.get("source") === "pwa" ? "?source=pwa" : "") : `?next=${encodeURIComponent(pathname + request.nextUrl.search)}`;
     const res = NextResponse.redirect(url);
     // No body, but scanners grade the first response they see: give it a CSP too.
     res.headers.set("Content-Security-Policy", API_CSP);

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { env } from "@/lib/env";
 import { getCurrentUser } from "@/lib/session";
-import { LoginForm } from "./LoginForm";
+import { SignIn } from "./SignIn";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -12,8 +12,8 @@ function safeNext(next: string | undefined): string {
   return next;
 }
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const { next } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; source?: string }> }) {
+  const { next, source } = await searchParams;
   const target = safeNext(next);
   if (await getCurrentUser()) redirect(target);
   return (
@@ -23,7 +23,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <h1 className="text-title">Receipts</h1>
         <p className="mt-1 text-callout text-ink-2">The Mistry household receipt tracker</p>
       </div>
-      <LoginForm next={target} googleEnabled={env.google !== null} />
+      <SignIn next={target} googleEnabled={env.google !== null} fromIcon={source === "pwa"} />
       <p className="mt-8 text-center text-footnote text-ink-3">Invite only. Ask a household admin for a link.</p>
     </main>
   );
