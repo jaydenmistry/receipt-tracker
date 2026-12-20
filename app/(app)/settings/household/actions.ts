@@ -137,7 +137,7 @@ export async function setUpPhone(raw: z.infer<typeof SetUp>): Promise<{ ok: true
       if (await db.query.userAliases.findFirst({ where: eq(schema.userAliases.email, email) })) return { ok: false, error: `${email} is listed as an address someone else forwards receipts from.` };
       const color = await pickUserColor();
       person = await db.transaction(async (tx) => {
-        const [made] = await tx.insert(schema.user).values({ id: randomUUID(), name, email, role: "member", color }).returning();
+        const [made] = await tx.insert(schema.user).values({ id: randomUUID(), name, email, emailVerified: true, role: "member", color }).returning();
         await tx.insert(schema.notificationPrefs).values({ userId: made!.id }).onConflictDoNothing();
         // An invite link to the same address has nothing left to do.
         await tx

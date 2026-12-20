@@ -88,11 +88,12 @@ function buildAuth() {
     account: {
       accountLinking: {
         enabled: true,
-        // Google verifies email ownership, so a Google sign-in may attach to the
-        // existing password account with the same address.
-        trustedProviders: ["google"],
+        // A Google sign-in attaches to the existing account with the same address,
+        // as long as Google has verified it and ours is marked verified (below).
       },
     },
+    // A Google sign-in that can't be matched to the attempt that started it.
+    onAPIError: { errorURL: `${appUrl}/login` },
     user: {
       additionalFields: {
         role: { type: "string", required: false, input: false, defaultValue: "member" },
@@ -135,16 +136,19 @@ function buildAuth() {
             const invite = token ? await findLiveInviteByToken(token) : null;
             if (!invite) {
               throw new APIError("FORBIDDEN", {
+                code: "invite_only",
                 message: "This app is invite-only. Ask a household admin for an invite link.",
               });
             }
             if (invite.email !== email) {
               throw new APIError("FORBIDDEN", {
+                code: "wrong_invite",
                 message: `This invite is for ${invite.email}. Sign up with that address.`,
               });
             }
             return {
-              data: { ...user, email, role: invite.role, color: await pickUserColor(), disabled: false },
+              // An admin gave this person the link for this address. There's no other email check, and without one Google can't be linked.
+              data: { ...user, email, emailVerified: true, role: invite.role, color: await pickUserColor(), disabled: false },
             };
           },
           after: async (user, ctx) => {
@@ -169,7 +173,7 @@ function buildAuth() {
               .where(eq(schema.user.id, session.userId))
               .limit(1);
             if (!u || u.disabled) {
-              throw new APIError("FORBIDDEN", { message: "This account has been disabled." });
+              throw new APIError("FORBIDDEN", { code: "account_disabled", message: "This account has been disabled." });
             }
           },
         },
