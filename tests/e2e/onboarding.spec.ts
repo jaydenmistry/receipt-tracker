@@ -155,3 +155,15 @@ test("the right steps for each browser", async ({ browser }) => {
     await page.context().close();
   }
 });
+
+test("a Google sign-in that fails says why, and accounts are ready to be linked", async ({ browser }) => {
+  const page = await phone(browser, "203.0.113.90");
+  // From the icon the code comes first, but not when there's something to say about Google.
+  await page.goto("/login?source=pwa&error=access_denied");
+  await expect(page.getByText("Google sign-in was cancelled.")).toBeVisible();
+  await page.goto("/login?error=anything&error_description=Call+555-0100");
+  await expect(page.getByText("Google sign-in didn’t work.")).toBeVisible();
+  await expect(page.getByText("555-0100")).toHaveCount(0);
+  await page.context().close();
+  expect((await sql<{ v: boolean }>(`select email_verified v from "user" where email in ('alex@example.com', 'sam@example.com', 'robin@example.com')`)).map((u) => u.v)).toEqual([true, true, true]);
+});
