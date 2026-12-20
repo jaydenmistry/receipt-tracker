@@ -68,7 +68,8 @@ test("one question at a time, and Undo", async ({ page }) => {
   await expect(toast(page)).toContainText("Filed Blurry Bakery");
   await expect.poll(async () => (await row(id)).status).toBe("filed");
   expect(await row(id)).toMatchObject({ category: "Groceries", reasons: [] });
-  await toast(page).getByRole("button", { name: "Undo" }).tap();
+  // The message before it may still be fading out, with an Undo of its own.
+  await toast(page).locator("div").filter({ hasText: "Filed Blurry Bakery" }).getByRole("button", { name: "Undo" }).tap();
   await expect(page.getByRole("heading", { name: "What was this for?" })).toBeVisible();
   expect(await row(id)).toMatchObject({ status: "needs_review", total: 1840, category: null, reasons: ["unknown_category"] });
   // Everything is still one tap away.
