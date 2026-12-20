@@ -6,12 +6,12 @@ import { useEffect, useState } from "react";
 import { GoogleIcon } from "@/components/GoogleIcon";
 import { authClient } from "@/lib/client/auth-client";
 
-export function LoginForm({ next, googleEnabled }: { next: string; googleEnabled: boolean }) {
+export function LoginForm({ next, googleEnabled, googleError }: { next: string; googleEnabled: boolean; googleError: string | null }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState<null | "password" | "passkey" | "google">(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(googleError);
 
   // Passkey autofill: the browser offers saved passkeys from the email field.
   useEffect(() => {

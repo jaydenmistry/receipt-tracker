@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { env } from "@/lib/env";
+import { googleError } from "@/lib/google-errors";
 import { findLiveInviteByToken } from "@/lib/invites";
 import { AcceptInviteForm } from "./AcceptInviteForm";
 
@@ -12,8 +13,9 @@ const ROLE_COPY: Record<string, string> = {
   viewer: "a viewer (you can look at receipts and reports)",
 };
 
-export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
+export default async function InvitePage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ error?: string }> }) {
   const { token } = await params;
+  const { error } = await searchParams;
   const invite = await findLiveInviteByToken(token);
 
   return (
@@ -27,7 +29,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
           <p className="mb-5 text-center text-callout text-ink-2">
             You&apos;re invited as {ROLE_COPY[invite.role] ?? "a member"}.
           </p>
-          <AcceptInviteForm token={token} email={invite.email} googleEnabled={env.google !== null} />
+          <AcceptInviteForm token={token} email={invite.email} googleEnabled={env.google !== null} googleError={googleError(error)} />
         </>
       ) : (
         <div className="card p-5 text-center">

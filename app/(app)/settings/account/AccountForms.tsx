@@ -249,11 +249,11 @@ export function Passkeys({ passkeys }: { passkeys: { id: string; name: string; a
   );
 }
 
-export function GoogleLink({ accountId, canUnlink }: { accountId: string | null; canUnlink: boolean }) {
+export function GoogleLink({ accountId, canUnlink, error }: { accountId: string | null; canUnlink: boolean; error: string | null }) {
   const linked = accountId !== null;
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(error && !linked ? { ok: false, text: error } : null);
   return (
     <div className="flex flex-wrap items-center gap-3">
       <GoogleIcon className="size-5" />
@@ -282,7 +282,7 @@ export function GoogleLink({ accountId, canUnlink }: { accountId: string | null;
           disabled={pending}
           onClick={() =>
             start(async () => {
-              const res = await authClient.linkSocial({ provider: "google", callbackURL: "/settings/account" });
+              const res = await authClient.linkSocial({ provider: "google", callbackURL: "/settings/account", errorCallbackURL: "/settings/account" });
               if (res.error) setNote({ ok: false, text: res.error.message ?? "Couldn't start Google sign-in." });
             })
           }

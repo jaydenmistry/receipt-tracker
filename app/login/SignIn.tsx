@@ -14,13 +14,13 @@ const subscribe = (cb: () => void) => {
 };
 
 /** In the installed app the code comes first, for a phone someone is setting up. In a browser, the usual ways to sign in do. */
-export function SignIn({ next, googleEnabled, fromIcon }: { next: string; googleEnabled: boolean; fromIcon: boolean }) {
+export function SignIn({ next, googleEnabled, fromIcon, googleError }: { next: string; googleEnabled: boolean; fromIcon: boolean; googleError: string | null }) {
   const app = useSyncExternalStore(
     subscribe,
     () => matchMedia(standalone).matches,
     () => false,
   );
-  const [chosen, setChosen] = useState<"code" | "other" | null>(null);
+  const [chosen, setChosen] = useState<"code" | "other" | null>(googleError ? "other" : null);
   const view = chosen ?? (fromIcon || app ? "code" : "other");
   const link = "pressable mx-auto flex min-h-11 items-center gap-1 rounded-lg px-3 text-callout font-medium text-accent";
   return view === "code" ? (
@@ -32,7 +32,7 @@ export function SignIn({ next, googleEnabled, fromIcon }: { next: string; google
     </div>
   ) : (
     <div className="space-y-3">
-      <LoginForm next={next} googleEnabled={googleEnabled} />
+      <LoginForm next={next} googleEnabled={googleEnabled} googleError={googleError} />
       <button type="button" className={link} onClick={() => setChosen("code")}>
         {(fromIcon || app) && <ChevronLeft size={18} aria-hidden />} I have a code
       </button>

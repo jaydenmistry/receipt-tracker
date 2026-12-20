@@ -7,6 +7,7 @@ import { db, schema } from "@/lib/db";
 import { deviceName } from "@/lib/device";
 import { env } from "@/lib/env";
 import { formatDate } from "@/lib/format";
+import { googleError } from "@/lib/google-errors";
 import { PERSON_COLORS } from "@/lib/people";
 import { requireUser } from "@/lib/session";
 import { showTourAgain } from "../../tour-actions";
@@ -16,7 +17,8 @@ export const metadata = { title: "Your account" };
 
 const day = (d: Date | null) => (d ? formatDate(d.toISOString().slice(0, 10)) : "a while ago");
 
-export default async function AccountPage() {
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const { error } = await searchParams;
   const user = await requireUser();
   const [current, passkeys, accounts, sessions] = await Promise.all([
     getAuth().api.getSession({ headers: await headers() }),
@@ -58,7 +60,7 @@ export default async function AccountPage() {
         {env.google && (
           <Group title="Google" id="g-google">
             <div className="p-4">
-              <GoogleLink accountId={googleAccount} canUnlink={hasPassword || passkeys.length > 0} />
+              <GoogleLink accountId={googleAccount} canUnlink={hasPassword || passkeys.length > 0} error={googleError(error)} />
             </div>
           </Group>
         )}

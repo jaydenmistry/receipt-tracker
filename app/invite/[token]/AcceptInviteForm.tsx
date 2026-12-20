@@ -7,13 +7,13 @@ import { GoogleIcon } from "@/components/GoogleIcon";
 import { authClient } from "@/lib/client/auth-client";
 import { armInvite } from "../actions";
 
-export function AcceptInviteForm({ token, email, googleEnabled }: { token: string; email: string; googleEnabled: boolean }) {
+export function AcceptInviteForm({ token, email, googleEnabled, googleError }: { token: string; email: string; googleEnabled: boolean; googleError: string | null }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState<null | "password" | "google">(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(googleError);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
