@@ -148,10 +148,11 @@ passkeys, Google sign-in, email forwarding via IMAP.
 Monthly insights, CSV/Excel export, PDF expense report, year-end ZIP archive, backup sidecar with
 tiered retention + health check, deploy script + systemd units, docs, handoff to homelab-home-2.
 
-**After that:** stores with price history, bank CSV matching, and splitting: see [next-features-plan.md](next-features-plan.md). All three are built. Next: [easier onboarding](onboarding-plan.md).
+**After that:** stores with price history, bank CSV matching, and splitting: see [next-features-plan.md](next-features-plan.md). All three are built, and so is [easier onboarding](onboarding-plan.md).
 
 ## 6. Security
 
+* Phone setup codes: eight digits, 15 minutes, one use, never for an admin, cancelled after ten wrong guesses.
 * Invite-only: sign-up is disabled; Google sign-in only for emails that already have an account.
 * Better Auth rate limiting on auth routes, trusting `X-Forwarded-For` only from Traefik (the app
   is reachable only via `traefik_net`).

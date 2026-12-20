@@ -1,6 +1,6 @@
 # Onboarding: a phone set up in a few minutes
 
-Status: planned December 22, 2026. Built after bank matching and splitting ([next-features-plan.md](next-features-plan.md)), so the tour can show paying back too.
+Status: built December 22, 2026, after the features in [next-features-plan.md](next-features-plan.md). What’s left is the list at the end: things only a real phone can show.
 
 For people who don't want to deal with accounts, passwords or settings. An admin does the setup with them, in person or on a call. After that they tap an icon and they're in.
 
@@ -27,8 +27,8 @@ For people who don't want to deal with accounts, passwords or settings. An admin
 The app goes on the Home Screen **before** signing in. On an iPhone the Home Screen app usually keeps its own sign-in, separate from Safari's, so signing in first could mean doing it twice. The same order works on Android.
 
 **The admin, once per person**
-1. Settings → Household → **Set up a phone**. Pick the person, or add a new one with a name and email.
-2. The screen shows a QR code for the setup page, a link to text instead, and an 8-digit code like `4821 9037` with the time left.
+1. Settings → People → **Set up a phone**. Pick the person, or add a new one with a name and email.
+2. The screen shows a QR code for the setup page, a link to text instead, and an 8-digit code like `4821 9037` with the time left. It says so when the phone is signed in.
 
 **On their phone**
 1. **Scan or tap the link.** The page has one job: "Put Receipts on your Home Screen." It shows an Install button when the browser offers one, else pictured steps for that browser (Safari, Chrome, Samsung Internet).
@@ -47,7 +47,7 @@ Four short cards on the real screens, each with one sentence, a Next button and 
 3. **Questions:** "If a receipt is hard to read, we'll ask you one thing about it."
 4. **Paying back:** "See what you owe, and mark it paid."
 
-It shows once per person, on any phone. Settings → Your account can show it again. It moves with fades only when reduced motion is on, works with a screen reader, and never blocks the app if something fails.
+It shows once per person, on any phone. Settings → Your account can show it again. People who had an account before the tour existed don’t get it by themselves. It moves with fades only when reduced motion is on, works with a screen reader, and never blocks the app if something fails.
 
 ## One question at a time
 
@@ -62,7 +62,8 @@ Instead of the editor, a receipt that needs checking asks about the first thing 
 | Might be a duplicate | Is this the same receipt? (both shown) | Yes, remove the new one · No, keep both |
 | Not a receipt | Is this a receipt? | Yes · No, delete it |
 
-- Every question has **I'm not sure**, which leaves the receipt in Review for someone else.
+- Every question has **I'm not sure**, which leaves the receipt in Review for someone else. When only those are left, Review says that’s all for now.
+- Opening a receipt that needs checking leads here too, also from "Just added" and from a notification.
 - Most receipts need one answer. When more is in doubt, the next question follows. Never more than three; the rest stays in Review.
 - Answers can be undone, like filing today. Foreign currency and unreadable photos go straight to the full editor.
 - **Edit everything** is always one tap away.
@@ -72,19 +73,18 @@ Instead of the editor, a receipt that needs checking asks about the first thing 
 The site is on the public internet, so a short code has to be hard to guess.
 - Made only by an admin, for one person. Works once, for 15 minutes. A new code cancels the old one.
 - Stored only as a keyed hash.
-- Five wrong tries from one address means a wait. Ten wrong tries from anywhere cancels every live code and tells the admins.
+- Five wrong tries from one address means a 15-minute wait. Ten wrong tries from anywhere while a code is live cancels it and tells the admins. Tries are counted one at a time, so sending many at once doesn’t help.
 - Codes never sign in to an **admin** account.
 - Making and using a code is logged on the System page.
 - A lost or new phone: make another code, with a switch to sign out their other devices. A phone stays signed in for a year, so this is how a lost one is cut off.
 - The current invite link stays for people who'd rather have a password or Google.
 
-## Build order
+## Where it lives
 
-1. Codes: table, sign-in, limits, the household screen. Tests for expiry, reuse, wrong tries, and admin accounts being refused.
-2. The setup page with steps per browser, and the code screen in the installed app.
-3. Fingerprint or face step.
-4. One question at a time in Review.
-5. The tour, last, because it shows the rest.
+- Codes: `lib/phone-codes.ts` (limits), the `phone-code` plugin in `lib/auth.ts` (signing in), `phone_codes` and `phone_code_tries`.
+- Setup: `app/setup` (steps per browser in `lib/install-steps.ts`), `app/login/SignIn.tsx`, `app/welcome`.
+- Questions: `lib/questions.ts` decides what to ask, `app/(app)/review` asks it.
+- Tour: `components/Tour.tsx`.
 
 ## To check on real phones
 

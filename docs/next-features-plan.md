@@ -1,6 +1,6 @@
 # Next features: stores, bank matching, splitting
 
-Status: planned December 22, 2026. All three are built. Next comes [onboarding](onboarding-plan.md).
+Status: planned December 22, 2026. All three are built, and [onboarding](onboarding-plan.md) after them.
 
 1. **Stores:** a page per store, with price history for things bought often.
 2. **Bank matching:** upload a bank or card CSV and find the charges with no receipt.
