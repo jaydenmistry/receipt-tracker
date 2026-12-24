@@ -10,6 +10,8 @@ export interface ViewerPage {
   pageNo: number;
   width: number | null;
   height: number | null;
+  /** What it's of, when photos of different receipts are looked through together. */
+  label?: string;
 }
 
 const MAX = 5;
@@ -56,9 +58,9 @@ export function PhotoViewer({
   const [natural, setNatural] = useState<Record<string, { w: number; h: number }>>({});
   const page = pages[index]!;
 
-  const latest = useRef({ onClose, onIndex, index, pages });
+  const latest = useRef({ onClose, onIndex, index, pages, open });
   useEffect(() => {
-    latest.current = { onClose, onIndex, index, pages };
+    latest.current = { onClose, onIndex, index, pages, open };
   });
 
   // The photo's size at scale 1: as large as fits the screen.
@@ -182,6 +184,7 @@ export function PhotoViewer({
       return set(next);
     }
     animate(x, -dir * view.w, spring(velocity, 0.3)).then(() => {
+      if (!latest.current.open) return; // closed in the middle of the swipe
       set(next);
       x.set(dir * view.w);
       animate(x, 0, spring(0, 0.35));
@@ -384,7 +387,7 @@ export function PhotoViewer({
   return (
     <dialog
       ref={dialog}
-      aria-label={pages.length > 1 ? `Receipt photo, page ${index + 1} of ${pages.length}` : "Receipt photo"}
+      aria-label={`Receipt photo${page.label ? `, ${page.label}` : ""}${pages.length > 1 ? `, ${page.label ? "" : "page "}${index + 1} of ${pages.length}` : ""}`}
       onKeyDown={onKeyDown}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-transparent"
     >
@@ -420,12 +423,15 @@ export function PhotoViewer({
         className={`pointer-events-none absolute inset-x-0 top-0 transition-opacity duration-200 ${chrome ? "" : "!opacity-0"}`}
       >
         <div className="flex items-center justify-between bg-linear-to-b from-black/50 to-transparent px-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-6 text-white">
-          <button type="button" onClick={() => close()} aria-label="Close" className={`pointer-events-auto ${button}`}>
+          <OverButton onPress={() => close()} aria-label="Close" className={`pointer-events-auto ${button}`}>
             <X size={22} aria-hidden />
-          </button>
+          </OverButton>
           {pages.length > 1 && (
-            <p className="tnum text-callout font-medium" aria-hidden>
-              {index + 1} of {pages.length}
+            <p className="tnum min-w-0 px-2 text-center text-callout font-medium" aria-hidden>
+              {page.label && <span className="block">{page.label}</span>}
+              <span className={page.label ? "block text-footnote opacity-80" : ""}>
+                {index + 1} of {pages.length}
+              </span>
             </p>
           )}
           <a href={downloadHref} aria-label="Download original" className={`pointer-events-auto ${button}`}>
@@ -440,9 +446,9 @@ export function PhotoViewer({
         className={`pointer-events-none absolute inset-x-0 bottom-0 flex justify-center gap-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] transition-opacity duration-200 ${chrome ? "" : "!opacity-0"}`}
       >
         {pages.length > 1 && (
-          <button type="button" onClick={() => goTo(index - 1, -1)} disabled={index === 0} aria-label="Previous page" className={`pointer-events-auto disabled:opacity-40 ${button}`}>
+          <OverButton onPress={() => goTo(index - 1, -1)} disabled={index === 0} aria-label={page.label ? "Previous photo" : "Previous page"} className={`pointer-events-auto disabled:opacity-40 ${button}`}>
             <ChevronLeft size={22} aria-hidden />
-          </button>
+          </OverButton>
         )}
         <span className="hidden gap-3 pointer-fine:flex">
           <button type="button" onClick={() => zoomTo(s.get() / 1.6)} aria-label="Zoom out" className={`pointer-events-auto ${button}`}>
@@ -453,12 +459,35 @@ export function PhotoViewer({
           </button>
         </span>
         {pages.length > 1 && (
-          <button type="button" onClick={() => goTo(index + 1, 1)} disabled={index === pages.length - 1} aria-label="Next page" className={`pointer-events-auto disabled:opacity-40 ${button}`}>
+          <OverButton onPress={() => goTo(index + 1, 1)} disabled={index === pages.length - 1} aria-label={page.label ? "Next photo" : "Next page"} className={`pointer-events-auto disabled:opacity-40 ${button}`}>
             <ChevronRight size={22} aria-hidden />
-          </button>
+          </OverButton>
         )}
       </m.div>
     </dialog>
+  );
+}
+
+/**
+ * A button over the photo. On touch it acts as the finger lifts, because
+ * Chrome drops the click of a tap that comes right after a swipe.
+ */
+function OverButton({ onPress, ...rest }: { onPress: () => void } & Omit<React.ComponentProps<"button">, "onClick" | "onPointerUp" | "type">) {
+  const lifted = useRef(-Infinity);
+  return (
+    <button
+      type="button"
+      {...rest}
+      onPointerUp={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        // Slid off the button before letting go: changed their mind.
+        if (e.pointerType === "mouse" || rest.disabled || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+        lifted.current = e.timeStamp;
+        onPress();
+      }}
+      // A mouse, a keyboard, or the click that follows a touch that was already dealt with.
+      onClick={(e) => e.timeStamp - lifted.current > 700 && onPress()}
+    />
   );
 }
 
