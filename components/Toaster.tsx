@@ -13,17 +13,24 @@ interface Toast {
   tone?: "default" | "error";
   /** Nothing happened that's worth a buzz. */
   quiet?: boolean;
+  /** News, not an answer to a tap: it waits for the one that's showing, which may have an Undo. */
+  polite?: boolean;
 }
 
 // One toast at a time: a new one replaces the last. The store lives in the
 // module, so a toast raised just before navigating (delete, then back to the
 // list) survives the navigation.
 let current: Toast | null = null;
+let next: Omit<Toast, "id"> | null = null;
 let nextId = 1;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
 export function toast(t: Omit<Toast, "id">): number {
+  if (t.polite && current) {
+    next = t;
+    return 0;
+  }
   current = { ...t, id: nextId++ };
   if (!t.quiet) buzz(t.tone === "error" ? "wrong" : "done");
   emit();
@@ -34,6 +41,10 @@ export function dismissToast(id?: number) {
   if (!current || (id !== undefined && current.id !== id)) return;
   current = null;
   emit();
+  if (!next) return;
+  const t = next;
+  next = null;
+  toast(t);
 }
 
 const subscribe = (l: () => void) => {
