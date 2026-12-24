@@ -32,3 +32,21 @@ test("add a subcategory, archive it and undo", async ({ page }) => {
   await toast(page).getByRole("button", { name: "Undo" }).tap();
   await expect(snacks).toBeVisible();
 });
+
+test("the System page says when Claude turned the server's sign-in down", async ({ page }) => {
+  const put = (key: string, value: unknown) => sql("insert into settings (key, value) values ($1, $2) on conflict (key) do update set value = $2", [key, JSON.stringify(value)]);
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  await put("aiStatus", { provider: "subscription", configured: true, apiKeyAvailable: false, model: "claude-test", at: ago(0) });
+  await page.goto("/settings/system");
+  await expect(page.getByText("Ready, but it hasn’t read a receipt yet.")).toBeVisible();
+
+  // Days old and still not fixed: it stays.
+  await put("aiLastError", { at: ago(3 * 24 * 60), kind: "NotAuthenticated", message: "Claude rejected the subscription token (authentication_failed)." });
+  await page.reload();
+  await expect(page.getByText(/Claude rejected the token on the server/)).toBeVisible();
+
+  await put("aiLastSuccessAt", ago(1));
+  await page.reload();
+  await expect(page.getByText("Reading receipts.")).toBeVisible();
+  await sql("delete from settings where key in ('aiStatus', 'aiLastError', 'aiLastSuccessAt')");
+});

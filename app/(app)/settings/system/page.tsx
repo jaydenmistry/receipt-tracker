@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck, CircleDashed, type LucideIcon } from "lucide-
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { PageBody, PageHeader } from "@/components/PageHeader";
+import { signInRejected } from "@/lib/ai/problem";
 import { backupProblem, readBackupStatus } from "@/lib/backups";
 import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -100,14 +101,14 @@ async function load() {
 
   // Claude
   const limited = limitedUntil && Date.parse(limitedUntil) > Date.now() ? limitedUntil : null;
-  const recentError = lastError && Date.now() - Date.parse(lastError.at) < 24 * 3_600_000 && (!lastSuccess || Date.parse(lastError.at) > Date.parse(lastSuccess)) ? lastError : null;
   let aiTone: Tone = "good";
   let aiStatus = "Reading receipts.";
   if (!ai) [aiTone, aiStatus] = ["idle", "Waiting for the background worker to report in."];
   else if (ai.provider === "off") [aiTone, aiStatus] = ["idle", "Switched off on the server (AI_PROVIDER=off). Receipts get basic OCR only."];
   else if (!ai.configured) [aiTone, aiStatus] = ["bad", ai.provider === "api" ? "No API key on the server." : "No Claude token on the server (RECEIPT_CLAUDE_OAUTH_TOKEN)."];
-  else if (recentError) [aiTone, aiStatus] = ["bad", recentError.kind === "Auth" ? "Claude rejected the sign-in. The token may need renewing." : "The last read failed."];
+  else if (signInRejected(lastError, lastSuccess)) [aiTone, aiStatus] = ["bad", ai.provider === "api" ? "Claude rejected the API key on the server (RECEIPT_ANTHROPIC_API_KEY)." : "Claude rejected the token on the server (RECEIPT_CLAUDE_OAUTH_TOKEN). It may be cut short or have run out."];
   else if (limited) [aiTone, aiStatus] = ["warn", `Usage limit reached. Full reads resume ${when(limited)}; until then receipts get a quick OCR read.`];
+  else if (!lastSuccess) [aiTone, aiStatus] = ["idle", "Ready, but it hasn’t read a receipt yet."];
   const providerLocked = env.aiProvider === "api" ? "Set to API on the server (AI_PROVIDER=api)." : env.aiProvider === "off" ? "AI is off on the server (AI_PROVIDER=off)." : null;
   const shownChoice = ai?.provider === "api" ? "api" : choice;
 
