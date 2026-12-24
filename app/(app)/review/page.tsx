@@ -137,7 +137,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
         {stillReading > 0 && (
           <div className="mx-auto flex max-w-lg items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3 text-callout lg:max-w-4xl">
             <Loader2 size={18} className="shrink-0 animate-spin text-accent" aria-hidden />
-            Claude is still reading {plural(stillReading, "receipt")}. Any that need a look will join the stack.
+            Still reading {plural(stillReading, "receipt")}. Any with something to check will join these.
             <AutoRefresh />
           </div>
         )}

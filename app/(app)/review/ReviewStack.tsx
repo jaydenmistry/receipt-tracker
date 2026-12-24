@@ -220,7 +220,7 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
       if (!res.ok) {
         unhide(r.id);
         toast({ message: res.error, tone: "error" });
-      } else toast({ message: `Claude is reading ${name(r)} again` });
+      } else toast({ message: `Reading ${name(r)} again` });
     });
   }
 
@@ -229,7 +229,7 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
       <div className="card flex flex-col items-center gap-3 px-6 py-14 text-center">
         <CheckCircle2 size={36} className="text-good" aria-hidden />
         <h2 className="text-headline">All caught up</h2>
-        <p className="text-callout text-ink-2">Receipts Claude isn&apos;t sure about will show up here.</p>
+        <p className="text-callout text-ink-2">Receipts we aren&apos;t sure about show up here.</p>
         <Link href="/receipts" className="btn-secondary mt-2">
           All receipts
         </Link>
