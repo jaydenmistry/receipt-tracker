@@ -85,6 +85,13 @@
       "when": 1798105917565,
       "tag": "0011_returns_and_retakes",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798112184989,
+      "tag": "0012_shipping_and_fees",
+      "breakpoints": true
     }
   ]
 }

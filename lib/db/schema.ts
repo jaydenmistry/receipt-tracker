@@ -312,6 +312,8 @@ export const receipts = pgTable(
     subtotalCents: integer("subtotal_cents"),
     taxCents: integer("tax_cents"),
     tipCents: integer("tip_cents"),
+    /** Shipping, delivery, service and card fees, when they come on top of the subtotal. */
+    feesCents: integer("fees_cents"),
     discountCents: integer("discount_cents"),
     totalCents: integer("total_cents"),
     currency: text("currency").notNull().default("USD"),
