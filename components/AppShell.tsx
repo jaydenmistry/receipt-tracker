@@ -19,13 +19,14 @@ import {
   Download,
 } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, ViewTransition } from "react";
 import { AutoUpdate } from "@/components/AutoUpdate";
 import { MotionProvider } from "@/components/MotionProvider";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { Toaster } from "@/components/Toaster";
 import { Tour } from "@/components/Tour";
+import { Trouble } from "@/components/Trouble";
 import { initials } from "@/lib/format";
 import { navDirection } from "@/lib/nav-direction";
 
@@ -49,6 +50,7 @@ function isActive(pathname: string, href: string): boolean {
 
 export function AppShell({ user, reviewCount, tour, children }: { user: ShellUser; reviewCount: number; tour: boolean; children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const canEdit = user.role !== "viewer";
   // The tab the tour is talking about.
   const [pointed, setPointed] = useState<string | null>(null);
@@ -56,7 +58,11 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
   // and after a moment an outline of its page takes the old one's place.
   const [going, setGoing] = useState<string | null>(null);
   const report = useCallback((href: string, pending: boolean) => setGoing((g) => (pending ? href : g === href ? null : g)), []);
-  const at = going ?? pathname;
+  // Somewhere they tapped with no connection. Following the link would swap the
+  // whole app for the browser's error page; this keeps the tabs around it.
+  const [stuck, setStuck] = useState<{ to: string; from: string } | null>(null);
+  const offline = stuck?.from === pathname ? stuck.to : null;
+  const at = going ?? offline?.split("?")[0] ?? pathname;
 
   const primary: NavItem[] = [
     { href: "/", label: "Home", icon: Home },
@@ -91,6 +97,11 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
       if (!a || a.target || a.hasAttribute("download")) return;
       const to = new URL(a.href, location.href);
       if (to.origin !== location.origin) return;
+      // The Add page has an offline copy of its own (public/sw.js).
+      if (!navigator.onLine && to.pathname !== "/scan") {
+        e.preventDefault();
+        return setStuck(to.pathname === location.pathname ? null : { to: to.pathname + to.search, from: location.pathname });
+      }
       const root = document.documentElement;
       root.dataset.nav = navDirection(location.pathname, to.pathname, { hint: a.dataset.nav, fromNav: !!a.closest("[data-app-nav]") });
       root.dataset.navTo = to.pathname;
@@ -179,11 +190,14 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
         </aside>
 
         <div className="min-w-0 flex-1 pb-28 lg:pb-10">
-          <PullToRefresh>
-            <ViewTransition key={pathname} enter="page" exit="page" default="none">
-              <div>{children}</div>
-            </ViewTransition>
-          </PullToRefresh>
+          {offline !== null && <Trouble retry={() => (navigator.onLine ? router.push(offline) : undefined)} />}
+          <div hidden={offline !== null}>
+            <PullToRefresh>
+              <ViewTransition key={pathname} enter="page" exit="page" default="none">
+                <div>{children}</div>
+              </ViewTransition>
+            </PullToRefresh>
+          </div>
         </div>
         <UploadQueue userId={user.id} />
 
