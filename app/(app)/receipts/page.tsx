@@ -1,6 +1,7 @@
 import { Camera, ChevronRight, ClipboardCheck, ReceiptText, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { PageBody, PageHeader } from "@/components/PageHeader";
+import { rangeOf } from "@/lib/date-ranges";
 import { env } from "@/lib/env";
 import { formatDate, formatMonth, money, plural } from "@/lib/format";
 import { todayIso } from "@/lib/receipts/extract";
@@ -39,6 +40,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
   ]);
   const store = filters.store ? await getStore(user.id, filters.store) : null;
   const filtered = Object.values(filters).some(Boolean);
+  const today = todayIso(env.timezone);
 
   const groups = new Map<string, ReceiptRow[]>();
   for (const row of rows) {
@@ -46,9 +48,9 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
     groups.set(k, [...(groups.get(k) ?? []), row]);
   }
 
-  const pageHref = (p: number, without?: keyof ReceiptFilters) => {
+  const pageHref = (p: number, ...without: (keyof ReceiptFilters)[]) => {
     const q = new URLSearchParams();
-    for (const [k, v] of Object.entries(filters)) if (v && k !== without) q.set(k, v);
+    for (const [k, v] of Object.entries(filters)) if (v && !without.includes(k as keyof ReceiptFilters)) q.set(k, v);
     if (p > 1) q.set("page", String(p));
     return `/receipts${q.size ? `?${q}` : ""}`;
   };
@@ -56,11 +58,13 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
   // The filters in force, each a chip that removes itself.
   const STATUS_LABEL: Record<string, string> = { needs_review: "To check", processing: "Reading", filed: "Filed", failed: "Couldn’t be read" };
   const chips: [keyof ReceiptFilters, string][] = [];
+  const range = rangeOf(filters.from, filters.to, today);
+  if (range) chips.push(["from", range.label]);
   if (filters.category) chips.push(["category", filters.category === "none" ? "Uncategorized" : (cats.find((c) => c.id === filters.category)?.name ?? "Category")]);
   if (filters.person) chips.push(["person", filters.person === user.id ? "Mine" : (people.find((p) => p.id === filters.person)?.name ?? "Person")]);
   if (filters.status) chips.push(["status", STATUS_LABEL[filters.status] ?? filters.status]);
-  if (filters.from) chips.push(["from", `From ${formatDate(filters.from)}`]);
-  if (filters.to) chips.push(["to", `To ${formatDate(filters.to)}`]);
+  if (filters.from && !range) chips.push(["from", `From ${formatDate(filters.from)}`]);
+  if (filters.to && !range) chips.push(["to", `To ${formatDate(filters.to)}`]);
   if (filters.store) chips.push(["store", store?.name ?? "Store"]);
   if (filters.tax) chips.push(["tax", "Tax-deductible"]);
 
@@ -82,14 +86,15 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
           <ReceiptFilterBar
             filters={filters}
             categories={cats.map((c) => ({ id: c.id, name: c.name, depth: c.depth }))}
-            people={people.map((p) => ({ id: p.id, name: p.id === user.id ? `${p.name} (me)` : p.name }))}
+            people={people.map((p) => ({ id: p.id, name: p.id === user.id ? "Me" : p.name }))}
+            today={today}
           />
           {chips.length > 0 && (
             <ul className="flex flex-wrap gap-2" aria-label="Filters in use">
               {chips.map(([k, label]) => (
                 <li key={k}>
                   <Link
-                    href={pageHref(1, k)}
+                    href={range && k === "from" ? pageHref(1, "from", "to") : pageHref(1, k)}
                     scroll={false}
                     className="pressable inline-flex min-h-9 items-center gap-1.5 rounded-full bg-accent-soft pr-2.5 pl-3.5 text-callout font-medium text-accent"
                     aria-label={`Remove filter: ${label}`}
@@ -139,7 +144,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
               </Link>
             )}
             <ReceiptList
-              today={todayIso(env.timezone)}
+              today={today}
               me={user.id}
               canEdit={user.role !== "viewer"}
               showOwner={!filters.person}
