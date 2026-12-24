@@ -1,7 +1,9 @@
 import { Camera, ChevronRight, ClipboardCheck, ReceiptText, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { PageBody, PageHeader } from "@/components/PageHeader";
+import { env } from "@/lib/env";
 import { formatDate, formatMonth, money, plural } from "@/lib/format";
+import { todayIso } from "@/lib/receipts/extract";
 import { categoryOptions, deletedCount, listReceipts, reviewCount, type ReceiptFilters, type ReceiptRow } from "@/lib/receipts/queries";
 import { requireUser } from "@/lib/session";
 import { spenders } from "@/lib/split";
@@ -137,6 +139,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
               </Link>
             )}
             <ReceiptList
+              today={todayIso(env.timezone)}
               me={user.id}
               canEdit={user.role !== "viewer"}
               showOwner={!filters.person}

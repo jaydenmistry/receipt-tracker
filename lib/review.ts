@@ -50,5 +50,5 @@ export const STATUS_LABELS: Record<string, string> = {
   processing: "Reading…",
   needs_review: "To check",
   filed: "Filed",
-  failed: "Failed",
+  failed: "Couldn't be read",
 };

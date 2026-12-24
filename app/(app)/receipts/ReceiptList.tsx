@@ -27,7 +27,7 @@ const nameOf = (r: ReceiptRow) => r.merchantName ?? "This receipt";
  * the same actions in a sheet, or use the buttons that show on hover and
  * keyboard focus. Deleting is undoable from the toast instead of confirmed.
  */
-export function ReceiptList({ groups, me, canEdit, showOwner }: { groups: ReceiptGroup[]; me: string; canEdit: boolean; showOwner: boolean }) {
+export function ReceiptList({ groups, today, me, canEdit, showOwner }: { groups: ReceiptGroup[]; today: string; me: string; canEdit: boolean; showOwner: boolean }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const [menuRow, setMenuRow] = useState<ReceiptRow | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -106,7 +106,7 @@ export function ReceiptList({ groups, me, canEdit, showOwner }: { groups: Receip
                 if (!canEdit)
                   return (
                     <li key={r.id}>
-                      <ReceiptListItem r={r} showOwner={showOwner} />
+                      <ReceiptListItem r={r} today={today} underMonth showOwner={showOwner} />
                     </li>
                   );
                 const { leading, trailing } = actionsFor(r);
@@ -120,7 +120,7 @@ export function ReceiptList({ groups, me, canEdit, showOwner }: { groups: Receip
                         setMenuOpen(true);
                       }}
                     >
-                      <ReceiptListItem r={r} showOwner={showOwner} className="group-hover/row:bg-surface-2 group-has-focus-visible/row:bg-surface-2" />
+                      <ReceiptListItem r={r} today={today} underMonth showOwner={showOwner} className="group-hover/row:bg-surface-2 group-has-focus-visible/row:bg-surface-2" />
                       {/* Pointer and keyboard: the swipe actions as buttons, over the amount. */}
                       <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center gap-1.5 bg-linear-to-l from-surface-2 from-75% to-transparent pr-3 pl-10 opacity-0 transition-opacity duration-150 group-has-focus-visible/row:pointer-events-auto group-has-focus-visible/row:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100 sm:pr-4">
                         {[leading, trailing].map(

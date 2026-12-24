@@ -27,7 +27,8 @@ export default async function StorePage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   const store = await getStore(user.id, id);
   if (!store) notFound();
-  const month = todayIso(env.timezone).slice(0, 7);
+  const today = todayIso(env.timezone);
+  const month = today.slice(0, 7);
   const editable = user.role !== "viewer";
   const [often, recent, all] = await Promise.all([
     oftenBought({ viewerId: user.id }, store.id),
@@ -89,7 +90,7 @@ export default async function StorePage({ params }: { params: Promise<{ id: stri
           )}
           <Group title="Receipts" id="g-receipts">
             {recent.rows.map((r) => (
-              <ReceiptListItem key={r.id} r={r} />
+              <ReceiptListItem key={r.id} r={r} today={today} />
             ))}
             {recent.count > RECENT && (
               <Link href={`/receipts?store=${store.id}`} data-nav="forward" className="flex min-h-12 items-center px-4 text-body text-accent hover:bg-surface-2">
