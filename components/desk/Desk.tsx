@@ -101,9 +101,16 @@ function Column({ id }: { id: string }) {
   const [today] = useState(() => new Date().toLocaleDateString("en-CA"));
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLDivElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const opening = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const searching = useRef<ReturnType<typeof setTimeout>>(undefined);
   const asked = useRef(0);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(opening.current);
+      clearTimeout(searching.current);
+    },
+    [],
+  );
 
   const load = useCallback(
     async (text: string) => {
@@ -154,8 +161,8 @@ function Column({ id }: { id: string }) {
         const to = moveThroughRows(e, input);
         if (!to) return;
         // Held down, it passes by them without opening each one.
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => {
+        clearTimeout(opening.current);
+        opening.current = setTimeout(() => {
           if (!mayLeave()) return;
           document.documentElement.dataset.nav = "tab";
           document.documentElement.dataset.navTo = to.pathname;
@@ -176,8 +183,8 @@ function Column({ id }: { id: string }) {
             shortcut
             onChange={(text) => {
               setQ(text);
-              clearTimeout(timer.current);
-              timer.current = setTimeout(() => void load(text.trim()), text ? 220 : 0);
+              clearTimeout(searching.current);
+              searching.current = setTimeout(() => void load(text.trim()), text ? 220 : 0);
             }}
           />
         </div>
