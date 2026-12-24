@@ -44,6 +44,7 @@ export default async function ScanPage({ searchParams }: { searchParams: Promise
           maxMb={Math.round(env.maxUploadBytes / 1_048_576)}
           // Only once the worker is actually reading the mailbox.
           forwardTo={env.imapAddress && email.lastCheckAt ? env.imapAddress : null}
+          email={user.email}
         />
         {splits.length > 0 && (
           <div className="mx-auto max-w-xl">

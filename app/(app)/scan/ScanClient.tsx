@@ -10,19 +10,20 @@ import { Group } from "@/components/Grouped";
 import { RetakeButton } from "@/components/RetakeButton";
 import { money, plural } from "@/lib/format";
 import type { ReceiptStatus } from "@/lib/receipts/queries";
+import { ShareFromIphone } from "./ShareFromIphone";
 
 const noChange = () => () => {};
-/** Apps on an iPhone can't share into a web app; on Android they can (app/manifest.ts). */
-const takesShares = () => /Android/.test(navigator.userAgent);
+/** Apps on Android can share into this one (app/manifest.ts); on an iPhone they can't. */
+const phone = () => (/Android/.test(navigator.userAgent) ? "android" : /iPhone|iPad/.test(navigator.userAgent) ? "iphone" : null);
 
 /**
  * The Add page: what was added today, each one printed as it's done. Taking
  * the photo and saving it happen in components/capture, which every page has.
  */
-export function ScanClient({ today, charge: asked, aiNote, maxMb, forwardTo }: { today: ReceiptStatus[]; /** Opened from a bank charge with no receipt: the photo is for that one. */ charge: { id: string; label: string } | null; aiNote: string | null; maxMb: number; forwardTo: string | null }) {
+export function ScanClient({ today, charge: asked, aiNote, maxMb, forwardTo, email }: { today: ReceiptStatus[]; /** Opened from a bank charge with no receipt: the photo is for that one. */ charge: { id: string; label: string } | null; aiNote: string | null; maxMb: number; forwardTo: string | null; /** Their own. */ email: string }) {
   const { recent, brought, bring, lookAgain, fresh, printed, follow, takePhoto, chooseFiles, add, charge, setCharge, error, setError } = useCapture();
   const [landed, setLanded] = useState<string | null>(null);
-  const android = useSyncExternalStore(noChange, takesShares, () => false);
+  const on = useSyncExternalStore(noChange, phone, () => null);
 
   // The server's list is the truth when the page opens; the rest is followed from there.
   useEffect(() => bring(today), [bring, today]);
@@ -152,7 +153,7 @@ export function ScanClient({ today, charge: asked, aiNote, maxMb, forwardTo }: {
         </div>
       )}
 
-      {(forwardTo || android) && (
+      {(forwardTo || on === "android") && (
         <div className="space-y-1.5 text-center text-footnote text-ink-3">
           {forwardTo && (
             <p>
@@ -160,7 +161,8 @@ export function ScanClient({ today, charge: asked, aiNote, maxMb, forwardTo }: {
               Or forward emailed receipts to <span className="font-medium wrap-anywhere text-ink-2 select-all">{forwardTo}</span>
             </p>
           )}
-          {android && <p>You can also share a photo or PDF to Receipts from another app.</p>}
+          {on === "android" && <p>You can also share a photo or PDF to Receipts from another app.</p>}
+          {on === "iphone" && forwardTo && <ShareFromIphone address={forwardTo} email={email} />}
         </div>
       )}
     </div>
