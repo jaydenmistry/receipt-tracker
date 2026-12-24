@@ -1,4 +1,4 @@
-import { BarChart3, ChevronRight, ClipboardCheck, CreditCard, Download, HandCoins, Landmark, Settings, ShieldCheck, Store } from "lucide-react";
+import { BarChart3, ChevronRight, ClipboardCheck, CreditCard, Download, Landmark, PiggyBank, Settings, ShieldCheck, Store, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { Avatar } from "@/components/Badges";
 import { Group, NavRow } from "@/components/Grouped";
@@ -27,15 +27,19 @@ export default async function MorePage() {
           <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
         </Link>
 
-        <Group>
-          {user.role !== "viewer" && <NavRow href="/review" icon={ClipboardCheck} tile="orange" label="Review" badge={n} />}
+        <Group title="Every day" id="g-everyday">
+          {user.role !== "viewer" && <NavRow href="/review" icon={ClipboardCheck} tile="orange" label="To check" badge={n} />}
+          <NavRow href="/budgets" icon={PiggyBank} tile="blue" label="Budgets" />
+          <NavRow href="/warranties" icon={ShieldCheck} tile="teal" label="Warranties & returns" />
+        </Group>
+
+        <Group title="Records" id="g-records">
           <NavRow href="/insights" icon={BarChart3} tile="indigo" label="Insights" />
           <NavRow href="/stores" icon={Store} tile="pink" label="Stores" />
           <NavRow href="/bank" icon={CreditCard} tile="purple" label="Bank charges" />
-          <NavRow href="/payback" icon={HandCoins} tile="orange" label="Paying back" />
-          <NavRow href="/warranties" icon={ShieldCheck} tile="teal" label="Warranties & returns" />
           <NavRow href="/taxes" icon={Landmark} tile="green" label="Taxes" />
           <NavRow href="/exports" icon={Download} tile="blue" label="Exports" />
+          {user.role !== "viewer" && <NavRow href="/receipts/deleted" icon={Trash2} tile="gray" label="Recently deleted" />}
         </Group>
 
         <Group>
