@@ -5,7 +5,6 @@ import { Group, NavRow } from "@/components/Grouped";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { reviewCount } from "@/lib/receipts/queries";
 import { requireUser } from "@/lib/session";
-import { SignOutButton } from "./SignOutButton";
 
 export const metadata = { title: "More" };
 
@@ -41,10 +40,6 @@ export default async function MorePage() {
 
         <Group>
           <NavRow href="/settings" icon={Settings} tile="gray" label="Settings" />
-        </Group>
-
-        <Group>
-          <SignOutButton />
         </Group>
       </PageBody>
     </>

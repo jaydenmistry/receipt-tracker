@@ -1,4 +1,4 @@
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ne } from "drizzle-orm";
 import { headers } from "next/headers";
 import { Group } from "@/components/Grouped";
 import { PageBody, PageHeader } from "@/components/PageHeader";
@@ -12,6 +12,7 @@ import { PERSON_COLORS } from "@/lib/people";
 import { requireUser } from "@/lib/session";
 import { showTourAgain } from "../../tour-actions";
 import { AppearancePicker, GoogleLink, Passkeys, PasswordForm, ProfileForm, Sessions } from "./AccountForms";
+import { SignOut } from "./SignOut";
 
 export const metadata = { title: "Your account" };
 
@@ -20,7 +21,7 @@ const day = (d: Date | null) => (d ? formatDate(d.toISOString().slice(0, 10)) : 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   const user = await requireUser();
-  const [current, passkeys, accounts, sessions] = await Promise.all([
+  const [current, passkeys, accounts, sessions, [admin]] = await Promise.all([
     getAuth().api.getSession({ headers: await headers() }),
     db.select().from(schema.passkey).where(eq(schema.passkey.userId, user.id)).orderBy(desc(schema.passkey.createdAt)),
     db.select({ id: schema.account.id, providerId: schema.account.providerId }).from(schema.account).where(eq(schema.account.userId, user.id)),
@@ -30,6 +31,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       .where(and(eq(schema.session.userId, user.id), gt(schema.session.expiresAt, new Date())))
       .orderBy(desc(schema.session.updatedAt))
       .limit(20),
+    db
+      .select({ name: schema.user.name })
+      .from(schema.user)
+      .where(and(eq(schema.user.role, "admin"), eq(schema.user.disabled, false), ne(schema.user.id, user.id)))
+      .orderBy(asc(schema.user.createdAt))
+      .limit(1),
   ]);
   const providers = new Set(accounts.map((a) => a.providerId));
   const hasPassword = providers.has("credential");
@@ -90,6 +97,10 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
               }))}
             />
           </div>
+        </Group>
+
+        <Group>
+          <SignOut wayBack={hasPassword || googleAccount !== null || passkeys.length > 0} admin={admin?.name.split(" ")[0] ?? null} />
         </Group>
       </PageBody>
     </>
