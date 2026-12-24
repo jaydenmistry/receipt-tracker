@@ -1,5 +1,5 @@
 import "server-only";
-import { aliasedTable, and, asc, desc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { aliasedTable, and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { deletedFor, visibleTo } from "@/lib/receipts/access";
 import { forPerson } from "@/lib/spending";
@@ -229,14 +229,25 @@ export interface ReceiptStatus {
   totalCents: number | null;
   /** It didn't come out well, and it's one photo that can be taken again. */
   retake: boolean;
+  thumbId: string | null;
 }
 
 /** Where receipts just added stand. Ones that are gone, or aren't theirs to see, are left out. */
 export async function receiptStatuses(userId: string, ids: string[]): Promise<ReceiptStatus[]> {
-  if (ids.length === 0) return [];
+  return ids.length ? statusesWhere(and(inArray(r.id, ids), visibleTo(userId))!) : [];
+}
+
+async function statusesWhere(where: SQL): Promise<ReceiptStatus[]> {
   const photos = sql<number>`(select count(*) from receipt_files f where f.receipt_id = "receipts"."id" and f.kind = 'page' and f.display_key is distinct from f.original_key)::int`;
-  const rows = await db.select({ id: r.id, status: r.status, merchantName: r.merchantName, totalCents: r.totalCents, reasons: r.reviewReasons, photos }).from(r).where(and(inArray(r.id, ids), visibleTo(userId)));
+  const thumbId = sql<string | null>`(select f.id from receipt_files f where f.receipt_id = "receipts"."id" and f.kind = 'page' order by f.page_no limit 1)`;
+  const rows = await db.select({ id: r.id, status: r.status, merchantName: r.merchantName, totalCents: r.totalCents, reasons: r.reviewReasons, photos, thumbId }).from(r).where(where).orderBy(desc(r.createdAt), desc(r.id)).limit(50);
   return rows.map(({ reasons, photos: n, ...x }) => ({ ...x, retake: n === 1 && blamesPhoto(x.status, reasons) }));
+}
+
+/** What this person added today, the last one first. Just after midnight, the last few hours too. Not ones typed in or made from a bank charge: there's no paper to put away. */
+export async function addedToday(userId: string, tz: string): Promise<ReceiptStatus[]> {
+  const since = sql`least(date_trunc('day', now() at time zone ${tz}) at time zone ${tz}, now() - interval '3 hours')`;
+  return statusesWhere(and(eq(r.uploadedById, userId), visibleTo(userId), ne(r.source, "manual"), gte(r.createdAt, since))!);
 }
 
 export async function reviewCount(userId: string): Promise<number> {
