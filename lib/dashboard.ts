@@ -37,13 +37,14 @@ export async function dashboardData(userId: string, month: string, ownerId: stri
 
   const trend = monthsBetween(first, month).map((m) => ({ month: m, cents: allocs.filter((a) => a.date.startsWith(m)).reduce((s, a) => s + a.cents, 0) }));
 
+  // The overall budget is the one with no category. It isn't a budget for spending that has none.
   const budgetByCat = new Map(budgets.map((b) => [b.categoryId, b.amountCents]));
   const byTop = sumBy(inMonth, (a) => tree.top(a.categoryId));
   const categories: CategorySpend[] = [...byTop.entries()]
     .filter(([, cents]) => cents !== 0)
     .map(([id, cents]) => {
       const c = id ? tree.byId.get(id) : null;
-      return { id, name: c?.name ?? "Uncategorized", icon: c?.icon ?? "tag", color: c?.color ?? "#64748b", cents, budgetCents: budgetByCat.get(id) ?? null };
+      return { id, name: c?.name ?? "Uncategorized", icon: c?.icon ?? "tag", color: c?.color ?? "#64748b", cents, budgetCents: id ? (budgetByCat.get(id) ?? null) : null };
     })
     .sort((a, b) => b.cents - a.cents);
   // Budgeted categories with nothing spent yet still belong on the list.
