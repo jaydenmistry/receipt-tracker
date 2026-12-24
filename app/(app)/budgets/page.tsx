@@ -70,7 +70,7 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
           )}
         </nav>
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="space-y-4">
             <section className="card p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

@@ -35,7 +35,7 @@ export function ProviderSwitch({ choice, apiKeyAvailable, locked }: { choice: "s
               />
               <span className="min-w-0">
                 <span className="block text-callout font-medium">{o.label}</span>
-                <span className="block text-callout text-ink-2">{o.hint}</span>
+                <span className="block text-callout wrap-anywhere text-ink-2">{o.hint}</span>
               </span>
             </label>
           );
