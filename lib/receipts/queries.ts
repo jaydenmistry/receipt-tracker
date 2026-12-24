@@ -73,7 +73,8 @@ function filterSql(userId: string, f: ReceiptFilters): SQL {
   return and(...parts)!;
 }
 
-export async function listReceipts(userId: string, f: ReceiptFilters, page = 1, pageSize = 50) {
+/** `by`: the day it was bought, or when it was added. */
+export async function listReceipts(userId: string, f: ReceiptFilters, page = 1, pageSize = 50, by: "bought" | "added" = "bought") {
   const where = filterSql(userId, f);
   const owner = aliasedTable(schema.user, "owner");
   const rows: ReceiptRow[] = await db
@@ -102,7 +103,7 @@ export async function listReceipts(userId: string, f: ReceiptFilters, page = 1, 
     .leftJoin(c, eq(c.id, r.categoryId))
     .leftJoin(owner, eq(owner.id, r.ownerId))
     .where(where)
-    .orderBy(sql`${r.purchaseDate} desc nulls first`, desc(r.createdAt))
+    .orderBy(...(by === "added" ? [desc(r.createdAt)] : [sql`${r.purchaseDate} desc nulls first`, desc(r.createdAt)]))
     .limit(pageSize + 1)
     .offset((page - 1) * pageSize);
 
