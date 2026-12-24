@@ -145,3 +145,34 @@ test("holding the camera button offers the other ways to add one", async ({ page
   await expect(page).toHaveURL(/\/scan$/);
   await expect(sheet(page)).toHaveCount(0);
 });
+
+test("what's being read is asked about again when they come back hours later", async ({ browser }) => {
+  const { context, page } = await joinAs(browser, "Una Birch", "una@example.com", "203.0.113.194");
+  const { default: sharp } = await import("sharp");
+  await page.clock.install();
+  await page.goto("/");
+  await page.locator("input[capture]").first().setInputFiles({ name: "a.jpg", mimeType: "image/jpeg", buffer: await sharp({ create: { width: 700, height: 1000, channels: 3, background: "#dcd6e7" } }).jpeg().toBuffer() });
+  await sheet(page).getByRole("switch", { name: "Private" }).tap();
+  await sheet(page).getByRole("button", { name: "Save receipt" }).tap();
+  await added(page);
+  const row = page.locator("#g-recent").locator("..").getByRole("link");
+  await expect(row).toContainText("Reading receipt…");
+  await page.clock.fastForward("02:00:00");
+  await sql(`update receipts set status = 'filed', merchant_name = 'Late Bakery', total_cents = 640, purchase_date = current_date where uploaded_by_id = (select id from "user" where email = 'una@example.com')`);
+  await page.waitForTimeout(3500); // it has stopped asking by itself
+  await expect(row).toContainText("Reading receipt…");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(row).toContainText("Filed · $6.40", { timeout: 8000 });
+
+  // And the next receipt starts as theirs, shared, whatever the last one was.
+  await page.goto("/more");
+  const again = async () => page.locator("input[capture]").first().setInputFiles({ name: "b.jpg", mimeType: "image/jpeg", buffer: await sharp({ create: { width: 700, height: 1000, channels: 3, background: "#e7dcd6" } }).jpeg().toBuffer() });
+  await again();
+  await sheet(page).getByRole("switch", { name: "Private" }).tap();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Discard" }).tap();
+  await again();
+  await expect(sheet(page).getByRole("switch", { name: "Private" })).not.toBeChecked();
+  await sql(`delete from receipts where uploaded_by_id = (select id from "user" where email = 'una@example.com')`);
+  await context.close();
+});
