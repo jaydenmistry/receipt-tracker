@@ -21,12 +21,13 @@ const base: Extraction = {
   category: "groceries",
   tax_type: null,
   line_items: [
-    { description: "BANANAS", name: null, product: null, size: null, size_unit: null, quantity: null, unit_price: null, total: 1.99, category: "groceries", tax_type: null, warranty_months: null },
-    { description: "STUFF", name: null, product: null, size: null, size_unit: null, quantity: 1, unit_price: null, total: 41.92, category: "groceries", tax_type: null, warranty_months: null },
+    { description: "BANANAS", name: null, product: null, size: null, size_unit: null, quantity: null, unit_price: null, total: 1.99, category: "groceries", tax_type: null, warranty_months: null, returned: false },
+    { description: "STUFF", name: null, product: null, size: null, size_unit: null, quantity: 1, unit_price: null, total: 41.92, category: "groceries", tax_type: null, warranty_months: null, returned: false },
   ],
   return_days: 30,
   return_by: null,
   return_policy: null,
+  original_date: null,
   confidence: 0.95,
   issues: [],
 };
@@ -40,6 +41,17 @@ describe("deriveExtraction", () => {
     expect(d.totalCents).toBe(4604);
     expect(d.categoryId).toBe("cat-g");
     expect(d.returnBy).toBe("2027-01-13");
+  });
+  it("reads money coming back as negative, however it was printed", () => {
+    const back = (total: number) => ({ ...base.line_items[0]!, total, returned: true, warranty_months: 12 });
+    const d = deriveExtraction({ ...base, subtotal: 44.99, tax: 3.37, total: 48.36, line_items: [back(25), back(19.99)] }, ctx);
+    expect(d).toMatchObject({ subtotalCents: -4499, taxCents: -337, totalCents: -4836, returnBy: null, reasons: [] });
+    expect(d.items.map((i) => [i.totalCents, i.returned, i.warrantyMonths])).toEqual([[-2500, true, null], [-1999, true, null]]);
+  });
+  it("only turns round what was given back in an exchange", () => {
+    const d = deriveExtraction({ ...base, subtotal: 25, tax: 1.88, total: 26.88, line_items: [{ ...base.line_items[0]!, total: 39.99, returned: true }, { ...base.line_items[1]!, total: 64.99 }] }, ctx);
+    expect(d).toMatchObject({ totalCents: 2688, taxCents: 188, reasons: [] });
+    expect(d.items.map((i) => i.totalCents)).toEqual([-3999, 6499]);
   });
   it("flags arithmetic that doesn't add up", () => {
     const d = deriveExtraction({ ...base, total: 50 }, ctx);

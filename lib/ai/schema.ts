@@ -20,7 +20,8 @@ export const LineItemSchema = z.object({
   size_unit: z.enum(UNIT_KEYS).nullable().describe("Unit of size; for items sold by weight, the unit of the weight (usually lb)"),
   quantity: z.number().nullable().describe("How many packages, or the weight for items sold by weight"),
   unit_price: money,
-  total: z.number().describe("Line total in dollars; negative for discounts/coupons on their own line"),
+  total: z.number().describe("Line total in dollars; negative for discounts/coupons on their own line, and for items given back"),
+  returned: z.boolean().describe("true only for an item given back for a refund; never for a coupon or discount"),
   category: z.string().nullable().describe("Category slug from the provided list"),
   tax_type: z.enum(["medical", "charitable", "business", "home_office", "education", "childcare"]).nullable(),
   warranty_months: z
@@ -51,6 +52,7 @@ export const ExtractionSchema = z.object({
   return_days: z.number().nullable().describe("Return window in days if the receipt states one"),
   return_by: z.string().nullable().describe("YYYY-MM-DD return deadline if printed or computable"),
   return_policy: z.string().nullable().describe("Short quote of the return policy, if printed"),
+  original_date: z.string().nullable().describe("On a return or refund receipt: the YYYY-MM-DD date of the original purchase, if printed"),
   confidence: z.number().describe("0 to 1: how sure you are the header fields are right"),
   issues: z.array(z.string()).describe("Problems, e.g. 'blurry', 'total cut off', 'handwritten amounts'"),
 });
@@ -80,6 +82,7 @@ export const FindSchema = z.object({
       top_right: Corner,
       bottom_right: Corner,
       bottom_left: Corner,
+      problem: z.enum(["blurry", "cut_off", "covered"]).nullable().describe("What will stop someone reading its store, date or total from this photo, or null"),
     }),
   ),
 });

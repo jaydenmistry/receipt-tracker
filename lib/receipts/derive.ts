@@ -36,6 +36,8 @@ export interface DerivedItem {
   categoryId: string | null;
   taxType: string | null;
   warrantyMonths: number | null;
+  /** Given back for a refund. */
+  returned: boolean;
 }
 
 export interface Derived {
@@ -108,8 +110,12 @@ export function deriveExtraction(
   const purchaseDate = validDate(x.purchase_date);
   const time = x.purchase_time && /^\d{1,2}:\d{2}$/.test(x.purchase_time) ? x.purchase_time.padStart(5, "0") : null;
 
-  const items: DerivedItem[] = x.line_items
-    .filter((li) => li.description?.trim())
+  const lines = x.line_items.filter((li) => li.description?.trim());
+  // Whatever sign it was read with: money that comes back is negative.
+  const allBack = lines.length > 0 && lines.every((li) => li.returned);
+  const back = (n: number | null) => (allBack && n !== null ? -Math.abs(n) : n);
+
+  const items: DerivedItem[] = lines
     .map((li, i) => ({
       position: i,
       description: li.description.trim().slice(0, 300),
@@ -119,10 +125,11 @@ export function deriveExtraction(
       unit: li.size && li.size > 0 ? li.size_unit : null,
       quantity: li.quantity && li.quantity > 0 ? li.quantity : 1,
       unitPriceCents: toCents(li.unit_price),
-      totalCents: toCents(li.total) ?? 0,
+      totalCents: li.returned ? -Math.abs(toCents(li.total) ?? 0) : (toCents(li.total) ?? 0),
       categoryId: cat(li.category),
       taxType: tax(li.tax_type),
-      warrantyMonths: li.warranty_months && li.warranty_months > 0 && li.warranty_months <= 120 ? Math.round(li.warranty_months) : null,
+      warrantyMonths: !li.returned && li.warranty_months && li.warranty_months > 0 && li.warranty_months <= 120 ? Math.round(li.warranty_months) : null,
+      returned: li.returned,
     }));
 
   const d: Derived = {
@@ -130,18 +137,19 @@ export function deriveExtraction(
     merchantAddress: x.merchant_address?.trim() || null,
     purchaseDate,
     purchaseTime: time,
-    subtotalCents: toCents(x.subtotal),
-    taxCents: toCents(x.tax),
+    subtotalCents: back(toCents(x.subtotal)),
+    taxCents: back(toCents(x.tax)),
     tipCents: toCents(x.tip),
     discountCents: x.discount !== null && x.discount !== undefined ? Math.abs(toCents(x.discount) ?? 0) : null,
-    totalCents: toCents(x.total),
+    totalCents: back(toCents(x.total)),
     currency: (x.currency || "USD").toUpperCase().slice(0, 3),
     paymentMethod: x.payment_method ?? null,
     cardBrand: x.card_brand?.trim() || null,
     cardLast4: x.card_last4 && /^\d{4}$/.test(x.card_last4.trim()) ? x.card_last4.trim() : null,
     categoryId: cat(x.category),
     taxType: tax(x.tax_type),
-    returnBy: validDate(x.return_by) ?? (purchaseDate && x.return_days && x.return_days > 0 && x.return_days <= 730 ? addDays(purchaseDate, Math.round(x.return_days)) : null),
+    // A return can't be returned: the policy on it is for next time.
+    returnBy: allBack ? null : validDate(x.return_by) ?? (purchaseDate && x.return_days && x.return_days > 0 && x.return_days <= 730 ? addDays(purchaseDate, Math.round(x.return_days)) : null),
     returnPolicy: x.return_policy?.trim().slice(0, 500) || null,
     confidence: Math.max(0, Math.min(1, Number.isFinite(x.confidence) ? x.confidence : 0)),
     issues: (x.issues ?? []).map((s) => s.slice(0, 500)).slice(0, 10),
