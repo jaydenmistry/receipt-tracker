@@ -36,6 +36,7 @@ export function PhotoViewer({
   open,
   onClose,
   source,
+  focus,
   downloadHref,
 }: {
   pages: ViewerPage[];
@@ -45,6 +46,8 @@ export function PhotoViewer({
   onClose: () => void;
   /** The on-page image this grows out of and returns to. */
   source: () => HTMLElement | null;
+  /** Opens zoomed in on this: a point on the photo, and how much of its width goes across the screen (all as shares). */
+  focus?: { x: number; y: number; w: number } | null;
   downloadHref: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -81,6 +84,14 @@ export function PhotoViewer({
     if (!r.width) return null;
     return { x: r.left + r.width / 2 - v.w / 2, y: r.top + r.height / 2 - v.h / 2, s: r.width / fitIn(v).w, el };
   };
+  /** Where `focus` ends up, kept within the photo's edges. */
+  const zoomedIn = (v: { w: number; h: number }) => {
+    if (!focus) return { x: 0, y: 0, s: 1 };
+    const f = fitIn(v);
+    const k = clamp(v.w / (focus.w * f.w), 1, MAX);
+    const [bx, by] = [Math.max(0, (f.w * k - v.w) / 2), Math.max(0, (f.h * k - v.h) / 2)];
+    return { x: clamp((0.5 - focus.x) * f.w * k, -bx, bx), y: clamp((0.5 - focus.y) * f.h * k, -by, by), s: k };
+  };
   const fade = useMotionValue(1);
   const hidden = useRef<HTMLElement | null>(null);
   const exitVelocity = useRef({ x: 0, y: 0 });
@@ -96,19 +107,20 @@ export function PhotoViewer({
       setView(v);
       setChrome(true);
       const from = sourceTransform(v);
+      const to = zoomedIn(v);
       if (from) {
         x.set(from.x);
         y.set(from.y);
         s.set(from.s);
         from.el.style.visibility = "hidden";
         hidden.current = from.el;
-        animate(x, 0, spring());
-        animate(y, 0, spring());
-        animate(s, 1, spring());
+        animate(x, to.x, spring());
+        animate(y, to.y, spring());
+        animate(s, to.s, spring());
       } else {
-        x.set(0);
-        y.set(0);
-        s.set(1);
+        x.set(to.x);
+        y.set(to.y);
+        s.set(to.s);
         fade.set(0);
         animate(fade, 1, { duration: 0.2 });
       }
