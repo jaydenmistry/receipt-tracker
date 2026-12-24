@@ -17,7 +17,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { Quad } from "@/lib/photo/quad";
+import type { Outline, Quad } from "@/lib/photo/quad";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 const created = () => ts("created_at").notNull().defaultNow();
@@ -341,6 +341,10 @@ export const receipts = pgTable(
     phash: text("phash"),
     sha256: text("sha256"),
     duplicateOfId: uuid("duplicate_of_id"),
+    /** For a return: the purchase it came from, when that's here (lib/returns). */
+    returnOfId: uuid("return_of_id").references((): AnyPgColumn => receipts.id, { onDelete: "set null" }),
+    /** For a return: when someone said what it came from, or that it isn't here. Only purchases added later are offered again. */
+    returnSettledAt: ts("return_settled_at"),
     emailMessageId: text("email_message_id"),
 
     /** Merchant + items + notes, maintained by the app, indexed for full-text search. */
@@ -359,6 +363,7 @@ export const receipts = pgTable(
     index("receipts_category_idx").on(t.categoryId),
     index("receipts_merchant_idx").on(t.merchantId),
     index("receipts_sha_idx").on(t.sha256),
+    index("receipts_return_idx").on(t.returnOfId),
     uniqueIndex("receipts_email_msg_idx").on(t.emailMessageId),
     index("receipts_search_idx").using("gin", sql`to_tsvector('english', ${t.searchText})`),
   ],
@@ -371,7 +376,7 @@ export const receiptFiles = pgTable(
     receiptId: uuid("receipt_id")
       .notNull()
       .references(() => receipts.id, { onDelete: "cascade" }),
-    /** page | pdf | email */
+    /** page | pdf | email | replaced (a page that was photographed again) */
     kind: text("kind").notNull(),
     pageNo: integer("page_no").notNull().default(1),
     /** Paths relative to UPLOAD_DIR. Never taken from the client. */
@@ -406,6 +411,10 @@ export const photoSplits = pgTable(
     sha256: text("sha256").notNull(),
     /** What Claude found, in reading order. */
     found: jsonb("found").$type<Quad[]>().notNull().default([]),
+    /** One for each of `found`: what may stop it being read, and the photo taken of just that one, if any. */
+    details: jsonb("details").$type<Omit<Outline, "q">[]>().notNull().default([]),
+    /** The long side of the photo as it was sent, in pixels: `width` and `height` are of a smaller copy. */
+    longSide: integer("long_side"),
     /** Why nothing was found: off | limit | login | failed | skipped. The outlines can still be drawn by hand. */
     problem: text("problem"),
     /** What was chosen on the Add screen, for every receipt in the photo. */
@@ -444,8 +453,12 @@ export const lineItems = pgTable(
     taxType: text("tax_type"),
     isWarrantyCandidate: boolean("is_warranty_candidate").notNull().default(false),
     productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
+    /** Given back for a refund, rather than a coupon or a discount. */
+    returned: boolean("returned").notNull().default(false),
+    /** The line of the purchase it gives back. */
+    returnOfLineId: uuid("return_of_line_id").references((): AnyPgColumn => lineItems.id, { onDelete: "set null" }),
   },
-  (t) => [index("line_items_receipt_idx").on(t.receiptId), index("line_items_category_idx").on(t.categoryId), index("line_items_product_idx").on(t.productId)],
+  (t) => [index("line_items_receipt_idx").on(t.receiptId), index("line_items_category_idx").on(t.categoryId), index("line_items_product_idx").on(t.productId), index("line_items_return_idx").on(t.returnOfLineId)],
 );
 
 /** Who a receipt is for, when that isn't simply its owner. Amounts are worked out in lib/split/shares.ts. */
