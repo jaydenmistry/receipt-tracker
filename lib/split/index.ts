@@ -76,18 +76,17 @@ export interface LoadedSplit {
 }
 
 /** Who each of these receipts is split between. Ones that aren't split are left out. */
-export async function loadSplits(receiptIds: string[]): Promise<Map<string, LoadedSplit>> {
+export async function loadSplits(receiptIds: string[], q: Pick<typeof db, "select"> = db): Promise<Map<string, LoadedSplit>> {
   const out = new Map<string, LoadedSplit>();
   for (let i = 0; i < receiptIds.length; i += 1000) {
     const ids = receiptIds.slice(i, i + 1000);
-    const [people, lines] = await Promise.all([
-      db.select().from(rs).where(inArray(rs.receiptId, ids)).orderBy(asc(rs.position)),
-      db
-        .select({ receiptId: schema.lineItems.receiptId, lineId: ls.lineItemId, userId: ls.userId, contactId: ls.contactId })
-        .from(ls)
-        .innerJoin(schema.lineItems, eq(schema.lineItems.id, ls.lineItemId))
-        .where(inArray(schema.lineItems.receiptId, ids)),
-    ]);
+    // One after the other: a transaction has a single connection.
+    const people = await q.select().from(rs).where(inArray(rs.receiptId, ids)).orderBy(asc(rs.position));
+    const lines = await q
+      .select({ receiptId: schema.lineItems.receiptId, lineId: ls.lineItemId, userId: ls.userId, contactId: ls.contactId })
+      .from(ls)
+      .innerJoin(schema.lineItems, eq(schema.lineItems.id, ls.lineItemId))
+      .where(inArray(schema.lineItems.receiptId, ids));
     for (const p of people) {
       const s = out.get(p.receiptId) ?? { people: [], lines: new Map<string, Who[]>() };
       s.people.push({ who: whoOf(p), cents: p.cents });

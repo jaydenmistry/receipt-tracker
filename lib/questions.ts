@@ -13,6 +13,8 @@ export type Question =
   | { kind: "total"; confirm: boolean }
   /** `keep`: the date is old rather than impossible, so it may be right. */
   | { kind: "date"; keep: boolean }
+  /** A return, and more than one purchase it could be from. */
+  | { kind: "purchase" }
   | { kind: "category" };
 
 export type Answer =
@@ -24,6 +26,8 @@ export type Answer =
   | { kind: "duplicate" }
   | { kind: "total"; cents: number }
   | { kind: "date"; date: string }
+  /** Null: the purchase isn't here. */
+  | { kind: "purchase"; receiptId: string | null }
   | { kind: "category"; categoryId: string };
 
 export interface Unclear {
@@ -34,6 +38,8 @@ export interface Unclear {
   categoryId: string | null;
   /** The receipt it might be a copy of can be shown. */
   hasOther: boolean;
+  /** There are purchases to choose from, for a return. */
+  hasPurchases?: boolean;
 }
 
 /** Asked at most this many in a row; the rest waits in Review. */
@@ -45,6 +51,7 @@ const SETTLES: Record<Answer["kind"], string[]> = {
   duplicate: ["possible_duplicate"],
   total: ["missing_total", "totals_mismatch", "items_mismatch", "low_confidence", "ocr_only"],
   date: ["missing_date", "future_date", "old_date", "check_date"],
+  purchase: ["which_purchase"],
   category: ["unknown_category"],
 };
 /** Needs the full editor: there's no single question to ask. */
@@ -60,6 +67,7 @@ export function questionsFor(x: Unclear): Question[] {
   if (has("duplicate") && x.hasOther) out.push({ kind: "duplicate" });
   if (x.totalCents === null || has("total")) out.push({ kind: "total", confirm: x.totalCents !== null });
   if (x.purchaseDate === null || has("date")) out.push({ kind: "date", keep: x.purchaseDate !== null && !x.reasons.includes("future_date") });
+  if (has("purchase") && x.hasPurchases) out.push({ kind: "purchase" });
   if (has("category") && x.categoryId === null) out.push({ kind: "category" });
   return out;
 }

@@ -22,6 +22,12 @@ describe("what to ask", () => {
     expect(kinds(u)).toEqual(["several", "total"]);
     expect(kinds(answered(u, { kind: "several" }))).toEqual(["total"]);
   });
+  it("asks which purchase a return is from, when there are some to choose from", () => {
+    const u = x({ reasons: ["which_purchase", "unknown_category"], categoryId: null, totalCents: -2488, hasPurchases: true });
+    expect(kinds(u)).toEqual(["purchase", "category"]);
+    expect(kinds(answered(u, { kind: "purchase", receiptId: null }))).toEqual(["category"]);
+    expect(kinds({ ...u, hasPurchases: false })).toEqual(["category"]);
+  });
   it("leaves the hard ones to the full editor", () => {
     expect(questionsFor(x({ reasons: ["foreign_currency", "low_confidence"] }))).toEqual([]);
     expect(questionsFor(x({ status: "failed", reasons: ["ai_failed"], totalCents: null }))).toEqual([]);

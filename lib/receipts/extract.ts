@@ -4,7 +4,7 @@ import { AiError, getAiClient, type AiImage } from "@/lib/ai";
 import { buildExtractionInstructions, EXTRACTION_SYSTEM } from "@/lib/ai/prompt";
 import { extractionJsonSchema, ExtractionSchema, type Extraction } from "@/lib/ai/schema";
 import { noteAiError, noteAiSuccess } from "@/lib/ai/status";
-import { cardHolder, rematch } from "@/lib/bank";
+import { cardHolder } from "@/lib/bank";
 import { db, schema } from "@/lib/db";
 import type { Receipt, ReceiptFile } from "@/lib/db/schema";
 import { aiTiles, hammingHex } from "@/lib/images";
@@ -13,6 +13,7 @@ import { tidyMerchantName } from "@/lib/merchants";
 import { ocrImage } from "@/lib/ocr";
 import { parseOcrText } from "@/lib/ocr-parse";
 import { commonProducts, linkItems } from "@/lib/products/link";
+import { receiptsChanged } from "@/lib/receipts/changed";
 import { addMonths, deriveExtraction, statusFor, type Derived, type ReviewReason } from "@/lib/receipts/derive";
 import { applyRules, type Rule } from "@/lib/rules";
 import { env } from "@/lib/env";
@@ -287,6 +288,7 @@ async function saveExtraction(
               taxType: i.taxType,
               isWarrantyCandidate: i.warrantyMonths !== null,
               productId: productIds[n],
+              returned: i.returned,
             })),
           )
           .returning({ id: schema.lineItems.id, position: schema.lineItems.position })
@@ -375,7 +377,9 @@ async function saveExtraction(
 }
 
 async function afterFiled(receipt: Receipt, status: string, purchaseDate: string | null) {
-  await rematch();
+  await receiptsChanged();
+  // A return may have found its purchase, or have something to ask about it.
+  status = (await db.query.receipts.findFirst({ where: eq(schema.receipts.id, receipt.id), columns: { status: true } }))?.status ?? status;
   if (receipt.uploadedById) {
     await enqueue("notify", {
       kind: status === "filed" ? "receipt_filed" : "review_needed",

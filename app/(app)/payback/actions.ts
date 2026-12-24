@@ -7,6 +7,7 @@ import { db, schema } from "@/lib/db";
 import { enqueue } from "@/lib/jobs";
 import { PERSON_COLORS } from "@/lib/people";
 import { canEdit, findReceipt } from "@/lib/receipts/access";
+import { receiptsChanged } from "@/lib/receipts/changed";
 import { validDate } from "@/lib/receipts/derive";
 import { assertUser, AuthError } from "@/lib/session";
 import { canPick, loadBalances, loadPeople, type PersonOption, saveSplit } from "@/lib/split";
@@ -71,6 +72,7 @@ export async function setSplit(raw: SplitDraft): Promise<Result> {
       await saveSplit(tx, receipt.id, v);
       await tx.insert(schema.receiptEvents).values({ receiptId: receipt.id, userId: user.id, type: "split" });
     });
+    await receiptsChanged();
     if (receipt.purchaseDate) {
       const month = receipt.purchaseDate.slice(0, 7);
       await enqueue("budget-check", { month }, { dedupeKey: `budget-check:${month}`, runAt: new Date(Date.now() + 60_000) });

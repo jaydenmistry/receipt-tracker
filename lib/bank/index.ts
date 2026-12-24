@@ -93,9 +93,9 @@ export async function cardNames(userId: string): Promise<Map<string, string>> {
 }
 
 /** Whose card a number on a receipt is. Only shared cards: a receipt shows who paid. */
-export async function cardHolder(last4: string | null): Promise<string | null> {
+export async function cardHolder(last4: string | null, q: Pick<typeof db, "select"> = db): Promise<string | null> {
   if (!last4) return null;
-  const [x] = await db
+  const [x] = await q
     .select({ id: a.holderId })
     .from(a)
     .innerJoin(schema.user, and(eq(schema.user.id, a.holderId), eq(schema.user.disabled, false)))

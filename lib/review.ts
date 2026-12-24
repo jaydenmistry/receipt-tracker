@@ -15,6 +15,7 @@ export const REVIEW_REASON_LABELS: Record<string, string> = {
   ai_failed: "Claude couldn't read it",
   foreign_currency: "Not in US dollars",
   check_date: "Check the date",
+  which_purchase: "Which purchase is this return from?",
 };
 
 /** Fields a reason casts doubt on, so the editor and the review stack can point at them. */
@@ -35,6 +36,11 @@ const REASON_FIELDS: Record<string, ReviewField[]> = {
 export function doubtedFields(reasons: readonly string[]): ReadonlySet<string> {
   return new Set(reasons.flatMap((r) => REASON_FIELDS[r] ?? []));
 }
+
+const PHOTO_REASONS = ["not_a_receipt", "missing_total", "missing_date", "totals_mismatch", "items_mismatch", "low_confidence", "ai_failed"];
+
+/** It wasn't clear, and a better photo may be all it takes. */
+export const blamesPhoto = (status: string, reasons: readonly string[]): boolean => status === "failed" || (status === "needs_review" && reasons.some((r) => PHOTO_REASONS.includes(r)));
 
 export function reasonLabel(r: string): string {
   return REVIEW_REASON_LABELS[r] ?? r.replace(/_/g, " ");
