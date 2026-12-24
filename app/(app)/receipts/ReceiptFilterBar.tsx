@@ -1,8 +1,9 @@
 "use client";
 
-import { Search, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { SearchInput } from "@/components/SearchInput";
 import { Sheet } from "@/components/Sheet";
 import type { ReceiptFilters } from "@/lib/receipts/queries";
 
@@ -27,15 +28,21 @@ const STATUSES: [string, string][] = [
  */
 export function ReceiptFilterBar({ filters, categories, people }: { filters: ReceiptFilters; categories: Option[]; people: Option[] }) {
   const router = useRouter();
-  const search = useRef<HTMLInputElement>(null);
+  const [q, setQ] = useState(filters.q ?? "");
+  const [searched, setSearched] = useState(filters.q);
+  if (searched !== filters.q) {
+    // Searched some other way, like going back: the field says what the list shows.
+    setSearched(filters.q);
+    setQ(filters.q ?? "");
+  }
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(filters);
   const active = (["category", "person", "status", "from", "to", "tax"] as const).filter((k) => filters[k]).length;
 
   const go = (next: ReceiptFilters) => {
-    const q = new URLSearchParams();
-    for (const [k, v] of Object.entries(next)) if (v) q.set(k, v);
-    router.replace(`/receipts${q.size ? `?${q}` : ""}`, { scroll: false });
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(next)) if (v) params.set(k, v);
+    router.replace(`/receipts${params.size ? `?${params}` : ""}`, { scroll: false });
   };
   const set = (k: keyof ReceiptFilters, v: string) => setDraft((d) => ({ ...d, [k]: v }));
 
@@ -46,14 +53,10 @@ export function ReceiptFilterBar({ filters, categories, people }: { filters: Rec
         className="flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          go({ ...filters, q: search.current?.value.trim() ?? "" });
+          go({ ...filters, q: q.trim() });
         }}
       >
-        <label className="relative block flex-1">
-          <span className="sr-only">Search</span>
-          <Search size={17} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
-          <input ref={search} name="q" defaultValue={filters.q} className="input pl-10" placeholder="Search stores, items, notes" type="search" enterKeyHint="search" />
-        </label>
+        <SearchInput className="min-w-0 flex-1" value={q} onChange={setQ} onClear={() => filters.q && go({ ...filters, q: "" })} label="Search receipts" placeholder="Search stores, items, notes" />
         <button
           type="button"
           className={`btn shrink-0 border ${active ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-ink"}`}
@@ -92,7 +95,7 @@ export function ReceiptFilterBar({ filters, categories, people }: { filters: Rec
               className="btn-primary flex-1"
               onClick={() => {
                 setOpen(false);
-                go({ ...draft, q: search.current?.value.trim() ?? filters.q });
+                go({ ...draft, q: q.trim() });
               }}
             >
               Show receipts

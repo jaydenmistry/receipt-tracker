@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { CategoryIcon } from "@/components/CategoryIcon";
+import { SearchInput } from "@/components/SearchInput";
 import { money, plural } from "@/lib/format";
 
 export interface StoreItem {
@@ -24,11 +25,7 @@ export function StoreList({ stores }: { stores: StoreItem[] }) {
   const shown = stores.filter((s) => words.every((w) => s.name.toLowerCase().includes(w)));
   return (
     <>
-      <label className="relative block">
-        <span className="sr-only">Search stores</span>
-        <Search size={17} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
-        <input type="search" className="input pl-10" placeholder="Search stores" value={q} onChange={(e) => setQ(e.target.value)} />
-      </label>
+      <SearchInput value={q} onChange={setQ} label="Search stores" />
       {shown.length === 0 ? (
         <p className="card px-4 py-10 text-center text-ink-2">No stores match &ldquo;{q.trim()}&rdquo;.</p>
       ) : (
