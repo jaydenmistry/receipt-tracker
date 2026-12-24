@@ -111,6 +111,16 @@ Rules:
 
 **Where totals change:** `lib/spending/allocate.ts` divides by person as well as category, which carries through Home, budgets, reports, the workbook and the PDF. Taxes keep using whole amounts, minus friends' shares. The receipt list and store pages keep showing whole totals. With no splits, every number is identical to before.
 
+## Later additions
+
+**Several receipts in one photo.** A switch on the Add screen. Claude finds the corners of each receipt, the person checks the outlines (drag, turn, remove, add), and each is cut out of the full-size photo and filed like any other. A pile saved as one receipt is caught when it's read, and Review offers to separate it. `photo_splits`, `lib/photo/`.
+
+**Connecting a bank** (Plaid's Hosted Link, so there's no outside script and no bank password in the app). Everyone connects their own; only they see the connection. Cards are shared and checking accounts start private, as with files.
+- They pick which accounts to bring in and from which day. An account that's here already carries on, and a charge from a file is taken over rather than doubled.
+- The worker syncs every four hours. A bank that wants a new sign-in shows a banner and sends one notification.
+- Disconnecting ends Plaid's access and keeps the charges.
+- `bank_connections` (token encrypted with a key that's only on the server), `bank_links`, `lib/plaid/`.
+
 ## How each phase gets built
 
 - Migrations only add things, so the server's automatic rollback still works.
@@ -121,5 +131,4 @@ Rules:
 
 ## Not included
 
-- Connecting to banks directly (Plaid and similar): it costs money and hands bank access to a third party.
 - PDF statements, sending payments, and reminders to people who owe.

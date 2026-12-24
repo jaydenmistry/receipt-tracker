@@ -7,7 +7,7 @@ down to the line items. Receipts it's sure about file themselves; the rest wait 
 - **Reading:** Claude on your Claude subscription (or an API key, switchable in Settings → System), with Tesseract OCR as the fallback. Learned filing rules and duplicate detection.
 - **Tracking:** budgets with alerts, warranties and return windows with reminders, recurring bills and subscriptions, tax-relevant purchases.
 - **Stores:** a page per store, and price history for things bought often.
-- **Bank charges:** upload any bank's CSV to match charges to receipts and see which ones have none. The file is read in the browser and never sent.
+- **Bank charges:** upload any bank's CSV to match charges to receipts and see which ones have none. The file is read in the browser and never sent. Or connect a bank through Plaid and its charges come in by themselves.
 - **Splitting:** say who paid and who it was for, evenly, by amount or by item. Balances add up per person, with Settle up.
 - **Insights:** a short report on the 1st of each month: compared with last month and budgets, bigger-than-usual purchases, bills that changed.
 - **Exports:** an Excel workbook, a PDF summary, a tax packet with receipt photos, and a year-end zip with every original.
@@ -81,6 +81,12 @@ Updates: a timer on the server runs the deploy script when `main` moves. It back
 Forward receipts to the household's Gmail address and they're filed like photos. Only mail from a household member's address (or an alias added under Settings → People) that passes
 Gmail's DKIM/DMARC checks is filed; everything else is moved to a "Not filed" folder and listed under Settings → System. To turn it on, create a Gmail
 [app password](https://myaccount.google.com/apppasswords) and set `RECEIPT_IMAP_PASSWORD` on the server. The same password sends invite emails.
+
+### Connecting banks
+
+Optional, through [Plaid](https://plaid.com) (its free trial plan covers 10 connections). Create an account, get production keys, and set `RECEIPT_PLAID_CLIENT_ID`, `RECEIPT_PLAID_SECRET` and
+`RECEIPT_PLAID_TOKEN_KEY` (`openssl rand -hex 32`) on the server. People sign in on Plaid's own page, so the app never sees a bank password; the access token it gets is stored encrypted. The
+worker fetches new charges every four hours. Pending charges are left out until they post.
 
 ### Claude: subscription or API key
 

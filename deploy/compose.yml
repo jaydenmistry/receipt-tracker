@@ -36,6 +36,10 @@ x-receipts-db: &receipts-db
   SMTP_FROM: "Receipts <receipt.tracker22@gmail.com>"
   DISCORD_WEBHOOK_URL: ${RECEIPT_DISCORD_WEBHOOK_URL:-}
   BACKUP_DIR: /backups
+  # Connecting to banks. Off until all three are set.
+  PLAID_CLIENT_ID: ${RECEIPT_PLAID_CLIENT_ID:-}
+  PLAID_SECRET: ${RECEIPT_PLAID_SECRET:-}
+  PLAID_TOKEN_KEY: ${RECEIPT_PLAID_TOKEN_KEY:-}
 
 services:
   receipts-db:
