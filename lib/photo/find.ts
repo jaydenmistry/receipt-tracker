@@ -2,8 +2,10 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import { AiError, getAiClient } from "@/lib/ai";
+import { findProblem } from "@/lib/ai/problem";
 import { FIND_SYSTEM, findInstructions } from "@/lib/ai/prompt";
 import { findJsonSchema, FindSchema } from "@/lib/ai/schema";
+import { noteAiError, noteAiSuccess } from "@/lib/ai/status";
 import { db, schema } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { getFile } from "@/lib/storage";
@@ -23,16 +25,18 @@ async function look(display: Buffer): Promise<{ found: Quad[]; problem: string |
     const res = await client.run({ system: FIND_SYSTEM, images: [{ data, mediaType: "image/jpeg" }], text: findInstructions(info.width, info.height), jsonSchema: findJsonSchema() });
     const parsed = FindSchema.safeParse(res.output);
     if (!parsed.success) throw new AiError("BadOutput", "Claude's answer didn't match the schema.");
+    await noteAiSuccess();
     const at = (p: { x: number; y: number }) => [p.x / info.width, p.y / info.height] as const;
     const quads = parsed.data.receipts.map((r): Quad => [at(r.top_left), at(r.top_right), at(r.bottom_right), at(r.bottom_left)]);
     return { found: tidy(quads).map((q) => grow(q)), problem: null };
   } catch (err) {
     console.error(err);
-    return { found: [], problem: err instanceof AiError && err.kind === "UsageLimited" ? "limit" : err instanceof AiError && err.kind === "NotConfigured" ? "off" : "failed" };
+    await noteAiError(err);
+    return { found: [], problem: findProblem(err) };
   }
 }
 
-/** Somebody is waiting on the screen for this, so it never retries later: whatever goes wrong, they draw the outlines themselves. */
+/** Somebody is waiting on the screen for this, so it never retries later: whatever goes wrong, they try again or draw the outlines themselves. */
 export async function runFind(splitId: string): Promise<void> {
   const s = schema.photoSplits;
   const [split] = await db.select().from(s).where(and(eq(s.id, splitId), eq(s.status, "finding")));

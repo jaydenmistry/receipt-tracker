@@ -406,7 +406,7 @@ export const photoSplits = pgTable(
     sha256: text("sha256").notNull(),
     /** What Claude found, in reading order. */
     found: jsonb("found").$type<Quad[]>().notNull().default([]),
-    /** Why nothing was looked for: off | limit | failed. The outlines can still be drawn by hand. */
+    /** Why nothing was found: off | limit | login | failed | skipped. The outlines can still be drawn by hand. */
     problem: text("problem"),
     /** What was chosen on the Add screen, for every receipt in the photo. */
     options: jsonb("options").$type<PhotoSplitOptions>().notNull(),
