@@ -5,18 +5,24 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Badges";
-import { FieldRow, Group, sheetInput, Switch } from "@/components/Grouped";
+import { FieldRow, Group, sheetInput } from "@/components/Grouped";
+import { RetakeButton } from "@/components/RetakeButton";
 import { Sheet } from "@/components/Sheet";
+import { SwitchField } from "@/components/Switch";
+import { buzz } from "@/lib/client/haptics";
+import { smallCopy } from "@/lib/client/preview";
 import { queueUpload } from "@/lib/client/upload-queue";
 import { money, plural } from "@/lib/format";
+import type { ReceiptStatus } from "@/lib/receipts/queries";
 import type { PersonOption } from "@/lib/split";
 import { isContact, userWho, type Who } from "@/lib/split/shares";
-import { receiptStatuses, type ReceiptStatus } from "../receipts/actions";
+import { checkOn } from "../receipts/actions";
 
 interface Picked {
   key: string;
   file: File;
-  url: string | null; // object URL for image previews
+  /** A small copy to show. Undefined while it's being made; null when there's nothing to show. */
+  url: string | null | undefined;
 }
 
 type Result = { id?: string; duplicate?: boolean; error?: string; name?: string };
@@ -30,8 +36,41 @@ type Recent =
 
 const ACCEPT = "image/*,application/pdf,.heic,.heif";
 const isPdf = (f: File) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf");
-const isHeic = (f: File) => /\.(heic|heif)$/i.test(f.name) || f.type === "image/heic" || f.type === "image/heif";
 let keySeq = 0;
+
+// "Just added", for coming back to it after opening one of them. Forgotten after a while.
+let kept: Recent[] = [];
+let forget: ReturnType<typeof setTimeout> | undefined;
+function keep(list: Recent[]) {
+  kept = list.slice(0, 50);
+  clearTimeout(forget);
+  forget = setTimeout(() => (kept = []), 60 * 60_000);
+}
+
+/** What was asked about, as it is now. Ones deleted since drop off the list. */
+function withStatuses(list: Recent[], asked: string[], found: ReceiptStatus[]): Recent[] {
+  const by = new Map(found.map((f) => [f.id, f]));
+  return list.flatMap((r) => (r.kind !== "saved" || !asked.includes(r.id) ? [r] : by.has(r.id) ? [{ ...r, status: by.get(r.id)! }] : []));
+}
+
+/** Whether photos on this device are usually of several receipts. */
+const SEVERAL = "rt-several";
+const usually = {
+  get: () => {
+    try {
+      return localStorage.getItem(SEVERAL) === "1";
+    } catch {
+      return false;
+    }
+  },
+  set: (on: boolean) => {
+    try {
+      localStorage.setItem(SEVERAL, on ? "1" : "0");
+    } catch {
+      // Private browsing: it just isn't remembered.
+    }
+  },
+};
 
 /**
  * Adding receipts. The phone's own camera takes the picture; each shot lands
@@ -39,7 +78,7 @@ let keySeq = 0;
  * receipt) and the few choices that matter, then uploads with progress. Saved
  * receipts collect under "Just added", where Claude's reading shows up live.
  */
-export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb, forwardTo }: { added: string[]; currentUserId: string; charge: { id: string; label: string } | null; people: PersonOption[]; aiNote: string | null; maxMb: number; forwardTo: string | null }) {
+export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb, forwardTo }: { added: ReceiptStatus[]; currentUserId: string; charge: { id: string; label: string } | null; people: PersonOption[]; aiNote: string | null; maxMb: number; forwardTo: string | null }) {
   const router = useRouter();
   const [picked, setPicked] = useState<Picked[]>([]);
   const [selected, setSelected] = useState(0);
@@ -58,7 +97,8 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [recent, setRecent] = useState<Recent[]>(() => added.map((id) => ({ key: id, kind: "saved", id, status: null })));
+  const [recent, setRecent] = useState<Recent[]>(() => [...added.map((s): Recent => ({ key: s.id, kind: "saved", id: s.id, status: s })), ...kept.filter((k) => !(k.kind === "saved" && added.some((s) => s.id === k.id)))]);
+  useEffect(() => keep(recent), [recent]);
   // The bank charge the next receipt is for, until it's saved.
   const [forCharge, setForCharge] = useState(charge);
   // The page's pickers start a receipt; the sheet's own add pages and retake
@@ -106,30 +146,40 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Come back to after a while away: they may have been read, checked or deleted since.
+  const [arrivedWith] = useState(() => recent.flatMap((r) => (r.kind === "saved" ? [r.id] : [])));
+  useEffect(() => {
+    if (arrivedWith.length)
+      checkOn(arrivedWith).then(
+        (found) => setRecent((list) => withStatuses(list, arrivedWith, found)),
+        () => {}, // Offline or signed out: what's known stays.
+      );
+  }, [arrivedWith]);
+
   // Follow what Claude makes of the receipts just saved, until it's done.
-  const waiting = recent.filter((r): r is Extract<Recent, { kind: "saved" }> => r.kind === "saved" && (!r.status || r.status.status === "processing")).map((r) => r.id);
-  const waitingKey = waiting.join(",");
+  const waitingKey = recent.flatMap((r) => (r.kind === "saved" && (!r.status || r.status.status === "processing") ? [r.id] : [])).join(",");
   useEffect(() => {
     if (!waitingKey) return;
     const ids = waitingKey.split(",");
     const started = Date.now();
     const timer = setInterval(async () => {
       if (Date.now() - started > 15 * 60_000) return clearInterval(timer);
-      try {
-        const found = await receiptStatuses(ids);
-        const by = new Map(found.map((f) => [f.id, f]));
-        setRecent((list) => list.map((r) => (r.kind === "saved" && by.has(r.id) ? { ...r, status: by.get(r.id)! } : r)));
-      } catch {
-        // Offline or signed out: try again next tick.
-      }
+      const found = await checkOn(ids).catch(() => null);
+      if (!found) return; // Offline or signed out: try again next tick.
+      setRecent((list) => withStatuses(list, ids, found));
+      if (found.length && found.every((f) => f.status !== "processing")) buzz(found.some((f) => f.retake) ? "wrong" : "done");
     }, 3000);
     return () => clearInterval(timer);
   }, [waitingKey]);
 
-  function urlFor(file: File) {
-    const url = !isPdf(file) && !isHeic(file) ? URL.createObjectURL(file) : null;
-    if (url) urls.current.add(url);
-    return url;
+  function pickedFrom(file: File): Picked {
+    const key = `p${++keySeq}`;
+    if (isPdf(file)) return { key, file, url: null };
+    void smallCopy(file).then((url) => {
+      if (url) urls.current.add(url);
+      setPicked((list) => list.map((p) => (p.key === key ? { ...p, url } : p)));
+    });
+    return { key, file, url: undefined };
   }
   function drop(p: Picked) {
     if (p.url) {
@@ -153,15 +203,16 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
     replacing.current = null;
     if (at !== null && list[0] && picked[at]) {
       drop(picked[at]);
-      const fresh = { key: `p${++keySeq}`, file: list[0], url: urlFor(list[0]) };
+      const fresh = pickedFrom(list[0]);
       setPicked(picked.map((x, i) => (i === at ? fresh : x)));
       setSelected(at);
       return;
     }
-    const all = [...picked, ...list.map((file) => ({ key: `p${++keySeq}`, file, url: urlFor(file) }))];
+    const all = [...picked, ...list.map(pickedFrom)];
     // Several files picked at once are usually several receipts; camera shots of one long receipt are pages.
     if (picked.length === 0) {
       setSource(from);
+      setSeveral(usually.get());
       setMode(from === "upload" && list.length > 1 ? "separate" : "pages");
     }
     if (all.some((x) => isPdf(x.file)) && all.length > 1) setMode("separate");
@@ -225,6 +276,7 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
   function upload() {
     if (count === 0) return;
     setError(null);
+    if (canCut) usually.set(several);
     if (!navigator.onLine) return void saveForLater();
     const form = new FormData();
     for (const p of picked) form.append("files", p.file, p.file.name);
@@ -260,6 +312,7 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
         return;
       }
       setProgress(null);
+      buzz("wrong");
       if (xhr.status === 422 && body?.receipts) setError(body.receipts.map((r) => r.error).join(" "));
       else if (xhr.status === 401) setError("You've been signed out. Sign in again and retry.");
       else setError(body?.error ?? `Upload failed (${xhr.status}).`);
@@ -350,7 +403,7 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
           </div>
           <div>
             <h2 className="text-title">Photograph a receipt</h2>
-            <p className="mt-1 text-callout text-ink-2">Lay it flat in good light. Got a pile? Lay them side by side and take one photo.</p>
+            <p className="mt-1 text-callout text-ink-2">Lay it flat in good light. Got a pile? Lay them side by side and take one photo. Long ones read best 3 or 4 at a time.</p>
           </div>
           <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
             <button type="button" className="btn-primary h-12 sm:min-w-44" onClick={() => pageCamera.current?.click()}>
@@ -376,9 +429,9 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
       )}
 
       {recent.length > 0 && (
-        <Group title="Just added" id="g-recent">
+        <Group title="Just added" id="g-recent" note={recent.length > 1 && waitingKey ? "Keep the receipts out until each one has a check mark, in case one needs a new photo." : undefined}>
           {recent.map((r) => (
-            <RecentRow key={r.key} r={r} />
+            <RecentRow key={r.key} r={r} onRetaken={(id) => setRecent((list) => list.map((x) => (x.kind === "saved" && x.id === id ? { ...x, status: null } : x)))} />
           ))}
         </Group>
       )}
@@ -387,7 +440,8 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
         open={sheet}
         onClose={() => !uploading && setSheet(false)}
         title={cutting ? "Several receipts" : count <= 1 ? "New receipt" : asPages ? `One receipt, ${count} pages` : `${count} receipts`}
-        description={camera && !cutting ? "A long receipt? Add a page for each part." : undefined}
+        // Always a line of it, so nothing below moves when a switch is flipped.
+        description={cutting ? "You’ll see each one before it’s saved." : camera ? "A long receipt? Add a page for each part." : "Check the photo, then save."}
         footer={
           <div className="space-y-2">
             {uploading && (
@@ -412,11 +466,14 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
 
         <div className="space-y-4">
           {current && (
-            <div className="relative overflow-hidden rounded-2xl bg-surface-2">
+            // The same height before there's a photo to show, so nothing below it moves.
+            <div className="relative h-[34dvh] overflow-hidden rounded-2xl bg-surface-2">
               {current.url ? (
-                <img src={current.url} alt={`Page ${selected + 1}`} className="mx-auto max-h-[38dvh] w-auto object-contain" />
+                <img src={current.url} alt={`Page ${selected + 1}`} className="size-full object-contain" />
+              ) : current.url === undefined ? (
+                <Loader2 size={24} className="absolute inset-0 m-auto animate-spin text-ink-3" aria-label="Opening the photo" />
               ) : (
-                <div className="flex h-40 flex-col items-center justify-center gap-2 p-4 text-ink-2">
+                <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-ink-2">
                   {isPdf(current.file) ? <FileText size={30} aria-hidden /> : <ImagePlus size={30} aria-hidden />}
                   <span className="line-clamp-2 text-center text-footnote break-all">{current.file.name}</span>
                 </div>
@@ -488,13 +545,7 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
           </ul>
 
           {canCut && (
-            <div className="flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-2">
-              <label htmlFor="scan-several" className="min-w-0">
-                <span className="block text-body">{count === 1 ? "Several receipts in this photo" : "Several receipts in each photo"}</span>
-                <span className="block text-footnote text-ink-2">{several ? "You’ll see each one before it’s saved. Long receipts read best 3 or 4 to a photo." : "Each one is cut out and saved on its own"}</span>
-              </label>
-              <Switch id="scan-several" checked={several} disabled={uploading} onChange={setSeveral} />
-            </div>
+            <SwitchField label={count === 1 ? "Several receipts in this photo" : "Several receipts in each photo"} detail="Each one is cut out and saved on its own" checked={several} disabled={uploading} onChange={setSeveral} className="rounded-2xl bg-surface-2" />
           )}
 
           {count > 1 && !cutting && (
@@ -571,13 +622,7 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
                 </select>
               </FieldRow>
             )}
-            <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
-              <label htmlFor="scan-private" className="min-w-0">
-                <span className="block text-body">Private</span>
-                <span className="block text-footnote text-ink-2">Only you and who it’s for see it</span>
-              </label>
-              <Switch id="scan-private" checked={visibility === "private"} disabled={uploading} onChange={(on) => setVisibility(on ? "private" : "household")} />
-            </div>
+            <SwitchField label="Private" detail="Only you and who it’s for see it" checked={visibility === "private"} disabled={uploading} onChange={(on) => setVisibility(on ? "private" : "household")} />
             <div className="px-4 py-3">
               <label className="mb-1.5 block text-footnote font-semibold text-ink-2" htmlFor="note">
                 Note for Claude <span className="font-normal">(optional)</span>
@@ -597,7 +642,7 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
   );
 }
 
-function RecentRow({ r }: { r: Recent }) {
+function RecentRow({ r, onRetaken }: { r: Recent; onRetaken: (id: string) => void }) {
   const row = "flex min-h-14 items-center gap-3 px-4 py-2.5";
   if (r.kind === "queued") {
     return (
@@ -627,15 +672,23 @@ function RecentRow({ r }: { r: Recent }) {
         ? [<Loader2 key="i" size={20} className="shrink-0 animate-spin text-accent" aria-hidden />, "Reading receipt…", "Claude usually takes under a minute"]
         : s?.status === "filed"
           ? [<CheckCircle2 key="i" size={20} className="shrink-0 text-good" aria-hidden />, s.merchantName ?? "Receipt", `Filed · ${money(s.totalCents)}`]
-          : [<TriangleAlert key="i" size={20} className="shrink-0 text-warn" aria-hidden />, s?.merchantName ?? "Receipt", s?.status === "failed" ? "Couldn't be read" : "Needs a quick check"];
-  return (
-    <Link href={s?.status === "needs_review" ? `/review?id=${r.id}` : `/receipts/${r.id}`} data-nav="forward" className={`${row} hover:bg-surface-2`}>
+          : [<TriangleAlert key="i" size={20} className="shrink-0 text-warn" aria-hidden />, s?.merchantName ?? "Receipt", s?.status === "failed" ? "Couldn't be read" : s?.retake ? "Hard to read. Check it, or retake it" : "Needs a quick check"];
+  const link = (
+    <Link href={s?.status === "needs_review" ? `/review?id=${r.id}` : `/receipts/${r.id}`} data-nav="forward" className={`${row} min-w-0 flex-1 hover:bg-surface-2`}>
       {icon}
       <span className="min-w-0 flex-1" aria-live="polite">
         <span className="block truncate text-body">{title}</span>
         <span className="block text-footnote text-ink-2">{detail}</span>
       </span>
-      <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
+      {!s?.retake && <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />}
     </Link>
+  );
+  return s?.retake ? (
+    <div className="flex items-center">
+      {link}
+      <RetakeButton receiptId={r.id} className="btn-secondary mr-3 h-auto min-h-11 shrink-0 px-3 py-1.5 text-callout" onSent={() => onRetaken(r.id)} />
+    </div>
+  ) : (
+    link
   );
 }

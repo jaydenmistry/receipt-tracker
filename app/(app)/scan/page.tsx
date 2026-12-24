@@ -4,6 +4,7 @@ import { getCharge } from "@/lib/bank";
 import { env } from "@/lib/env";
 import { formatDate, money } from "@/lib/format";
 import { getSplit, openSplits } from "@/lib/photo/splits";
+import { receiptStatuses } from "@/lib/receipts/queries";
 import { requireUser } from "@/lib/session";
 import { getSetting } from "@/lib/settings";
 import { peopleToPick } from "@/lib/split";
@@ -25,6 +26,7 @@ export default async function ScanPage({ searchParams }: { searchParams: Promise
     // Back from cutting up a photo: what came out of it.
     typeof addedId === "string" && /^[0-9a-f-]{36}$/.test(addedId) ? getSplit(user.id, addedId) : null,
   ]);
+  const statuses = new Map((await receiptStatuses(user.id, added?.receiptIds ?? [])).map((x) => [x.id, x]));
 
   let aiNote: string | null = null;
   // The worker holds the credentials and reports what it can use; no report yet means it hasn't started.
@@ -40,7 +42,7 @@ export default async function ScanPage({ searchParams }: { searchParams: Promise
       <PageBody className="space-y-6">
         <ScanClient
           key={charge?.id ?? added?.id}
-          added={added?.receiptIds ?? []}
+          added={(added?.receiptIds ?? []).flatMap((x) => statuses.get(x) ?? [])}
           currentUserId={user.id}
           charge={charge && charge.state !== "auto" && charge.state !== "confirmed" ? { id: charge.id, label: `${charge.store} · ${money(charge.cents)} · ${formatDate(charge.date)}` } : null}
           people={people}
