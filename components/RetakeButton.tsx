@@ -3,6 +3,7 @@
 import { Camera, Loader2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "@/components/Toaster";
+import { useBusy } from "@/lib/client/busy";
 
 /** Sends a photo somewhere. What went wrong comes back in words. */
 export async function sendPhoto<T>(url: string, photo: File, fields: Record<string, string> = {}): Promise<{ ok: true; body: T } | { ok: false; error: string }> {
@@ -43,9 +44,10 @@ export function useCamera(onPhoto: (photo: File) => void): { open: () => void; i
   };
 }
 
-/** Photographs a saved receipt again: the new photo takes the place of the old one, and Claude reads it afresh. */
+/** Photographs a saved receipt again: the new photo takes the place of the old one, and it's read afresh. */
 export function RetakeButton({ receiptId, page, label = "Retake", className, onSent }: { receiptId: string; /** Which page, when there are several. */ page?: string; label?: string; className: string; onSent: () => void }) {
   const [sending, setSending] = useState(false);
+  useBusy(sending);
   const camera = useCamera(async (photo) => {
     setSending(true);
     const r = await sendPhoto(`/api/receipts/${receiptId}/photo`, photo, page ? { page } : {});

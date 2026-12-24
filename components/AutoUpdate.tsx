@@ -24,6 +24,8 @@ export function AutoUpdate() {
     let latest: string | null = null;
     let askedAt = -Infinity;
     let touchedAt = Date.now();
+    // The camera or a file picker is open, or was a moment ago: what it brings back goes to this page.
+    let picking = false;
     const visible = () => document.visibilityState === "visible";
     const ask = async (wait = AGAIN) => {
       if (latest || !visible() || Date.now() - askedAt < wait) return;
@@ -35,15 +37,21 @@ export function AutoUpdate() {
       const at = Date.now();
       await ask();
       // Already tapping about by the time the answer came: leave it for when they pause.
-      if (latest && touchedAt <= at && !isBusy()) moveTo(latest);
+      if (latest && touchedAt <= at && !picking && !isBusy()) moveTo(latest);
     };
     const onTouch = () => {
       touchedAt = Date.now();
     };
     const onStale = () => void ask(0);
+    const onPick = (e: Event) => {
+      if (e.type === "pointerdown") picking = false; // Back on the page, whatever happened.
+      else if (e.target instanceof HTMLInputElement && e.target.type === "file") picking = e.type === "click";
+    };
+    const picks = ["click", "change", "cancel", "pointerdown"] as const;
+    for (const t of picks) addEventListener(t, onPick, { capture: true, passive: true });
     const timer = setInterval(async () => {
       await ask(EVERY);
-      if (latest && visible() && Date.now() - touchedAt > IDLE && !isBusy()) moveTo(latest);
+      if (latest && visible() && Date.now() - touchedAt > IDLE && !picking && !isBusy()) moveTo(latest);
     }, 10_000);
 
     document.addEventListener("visibilitychange", onBack);
@@ -57,6 +65,7 @@ export function AutoUpdate() {
       removeEventListener("pageshow", onBack);
       removeEventListener(STALE_EVENT, onStale);
       for (const t of touches) removeEventListener(t, onTouch, { capture: true });
+      for (const t of picks) removeEventListener(t, onPick, { capture: true });
     };
   }, []);
   return null;
