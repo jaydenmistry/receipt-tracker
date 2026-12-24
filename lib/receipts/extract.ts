@@ -3,6 +3,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizz
 import { AiError, getAiClient, type AiImage } from "@/lib/ai";
 import { buildExtractionInstructions, EXTRACTION_SYSTEM } from "@/lib/ai/prompt";
 import { extractionJsonSchema, ExtractionSchema, type Extraction } from "@/lib/ai/schema";
+import { noteAiError, noteAiSuccess } from "@/lib/ai/status";
 import { cardHolder, rematch } from "@/lib/bank";
 import { db, schema } from "@/lib/db";
 import type { Receipt, ReceiptFile } from "@/lib/db/schema";
@@ -133,7 +134,7 @@ export async function runExtraction(receiptId: string, job: { force?: boolean; a
 
     if (parsed.data.several_receipts && !(await couldBeSeveral(receipt.id, pages))) parsed.data.several_receipts = false;
 
-    await setSetting("aiLastSuccessAt", new Date().toISOString());
+    await noteAiSuccess();
     if (limitedUntil) await setSetting("aiLimitedUntil", null);
     await saveExtraction(receipt, parsed.data, { source: "claude", provider: res.provider, model: res.model }, cats, rules);
     return { kind: "done" };
@@ -151,7 +152,7 @@ export async function runExtraction(receiptId: string, job: { force?: boolean; a
       return { kind: "defer", until, reason: e.message };
     }
 
-    if (e.kind === "NotAuthenticated" || e.kind === "NotConfigured") await noteAiError(e);
+    await noteAiError(e);
 
     if (job.attempts >= job.maxAttempts || e.kind === "NotConfigured" || e.kind === "Refused") {
       await ocrFallback(receipt, pages, "ai_failed", `${e.kind}: ${e.message}`);
@@ -168,17 +169,6 @@ async function couldBeSeveral(receiptId: string, pages: ReceiptFile[]): Promise<
   if (pages.length !== 1 || pages[0]!.originalKey === pages[0]!.displayKey) return false;
   const e = schema.receiptEvents;
   return (await db.$count(e, and(eq(e.receiptId, receiptId), sql`${e.data}->>'cutOut' = 'true'`))) === 0;
-}
-
-async function noteAiError(err: unknown) {
-  const kind = err instanceof AiError ? err.kind : "Unavailable";
-  const message = err instanceof Error ? err.message : String(err);
-  await setSetting("aiLastError", { at: new Date().toISOString(), kind, message: message.slice(0, 500) });
-  await notifySystem(
-    `ai-${kind}`,
-    kind === "NotConfigured" ? "Claude isn't set up" : "Claude sign-in needs attention",
-    "Receipts are being read with local OCR only until this is fixed. Details are under Settings → System.",
-  );
 }
 
 async function markFailed(receipt: Receipt, error: string) {

@@ -2,6 +2,7 @@ import "server-only";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { AiError, getAiClient } from "@/lib/ai";
+import { noteAiError } from "@/lib/ai/status";
 import { db, schema } from "@/lib/db";
 import { formatMonth, money } from "@/lib/format";
 import { enqueue } from "@/lib/jobs";
@@ -186,6 +187,7 @@ export async function runInsights(month: string, opts: { notify?: boolean; attem
     const last = opts.attempts >= opts.maxAttempts;
     if (err instanceof AiError && err.kind === "UsageLimited" && !last) return { kind: "defer", until: err.resetsAt ?? new Date(Date.now() + 3_600_000), reason: err.message };
     if (err instanceof AiError && (err.kind === "Unavailable" || err.kind === "Timeout") && !last) return { kind: "retry", error: err.message };
+    await noteAiError(err);
     console.error(JSON.stringify({ msg: "insights: writing without Claude", month, error: err instanceof Error ? err.message : String(err) }));
   }
   report ??= plainReport(stats);
