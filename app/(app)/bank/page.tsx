@@ -1,4 +1,4 @@
-import { CreditCard, HandCoins } from "lucide-react";
+import { Building2, CreditCard, HandCoins } from "lucide-react";
 import Link from "next/link";
 import { Group, NavRow } from "@/components/Grouped";
 import { PageBody, PageHeader } from "@/components/PageHeader";
@@ -6,10 +6,12 @@ import { chargeCounts, listAccounts, listCharges, unchargedWhere, type View } fr
 import type { Columns } from "@/lib/bank/csv";
 import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
+import { listConnections, waitingLinks } from "@/lib/plaid/connections";
 import { categoryOptions, householdPeople } from "@/lib/receipts/queries";
 import { todayIso } from "@/lib/receipts/extract";
 import { requireUser } from "@/lib/session";
 import { countRepayments } from "@/lib/split";
+import { ConnectButton } from "./connect/ConnectButton";
 import { ChargeList } from "./ChargeList";
 import { UploadCharges } from "./UploadCharges";
 
@@ -35,7 +37,8 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
   const user = await requireUser();
   const sp = await searchParams;
   const editable = user.role !== "viewer";
-  const accounts = await listAccounts(user.id);
+  const live = editable && env.plaid !== null;
+  const [accounts, banks, waiting] = await Promise.all([listAccounts(user.id), live ? listConnections(user.id) : [], live ? waitingLinks(user.id) : 0]);
   const account = accounts.find((a) => a.id === one(sp.account))?.id ?? null;
   const asked = one(sp.view);
   const view: View = asked === "aside" ? "aside" : (TABS.find((t) => t.view === asked)?.view ?? "missing");
@@ -67,11 +70,32 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
     />
   );
 
+  // Half done: accounts not picked yet, or the phone never came back from the bank's page.
+  const unfinished = banks.some((b) => b.status === "setup") || waiting > 0;
+  const attention = (
+    <>
+      {unfinished && (
+        <Group>
+          <NavRow href="/bank/connect?back=1" icon={Building2} label="Finish connecting your bank" />
+        </Group>
+      )}
+      {banks
+        .filter((b) => b.status === "login")
+        .map((b) => (
+          <div key={b.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-warn-soft px-4 py-3 text-callout text-warn">
+            <p className="min-w-0 flex-[1_1_12rem]">{b.bank} wants you to sign in again. Until then, no new charges come in from there.</p>
+            <ConnectButton again={b.id} label="Sign in" className="btn-secondary shrink-0" />
+          </div>
+        ))}
+    </>
+  );
+
   if (accounts.length === 0)
     return (
       <>
         <PageHeader title="Bank charges" back={{ href: "/more", label: "More" }} />
-        <PageBody narrow>
+        <PageBody narrow className="space-y-4">
+          {attention}
           <div className="card flex flex-col items-center gap-4 px-6 py-12 text-center">
             <div className="flex size-16 items-center justify-center rounded-3xl bg-accent-soft text-accent">
               <CreditCard size={30} aria-hidden />
@@ -79,11 +103,16 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
             <div>
               <h2 className="text-title">Find charges with no receipt</h2>
               <p className="mt-1 text-callout text-ink-2">
-                {editable ? "On your bank’s website, download a card’s activity as a CSV file and add it here. Each charge is matched to its receipt, and you see what’s missing." : "Nobody has added a card’s charges yet."}
+                {live ? "Connect your bank and charges come in by themselves, or add a CSV file from its website. Each charge is matched to its receipt, and you see what’s missing." : editable ? "On your bank’s website, download a card’s activity as a CSV file and add it here. Each charge is matched to its receipt, and you see what’s missing." : "Nobody has added a card’s charges yet."}
               </p>
             </div>
+            {live && (
+              <Link href="/bank/connect" className="btn-primary h-12">
+                <Building2 size={18} aria-hidden /> Connect a bank
+              </Link>
+            )}
             {upload}
-            {editable && <p className="text-footnote text-ink-3">The file is read on this device. Only the charges are saved.</p>}
+            {editable && <p className="text-footnote text-ink-3">A CSV file is read on this device. Only the charges are saved.</p>}
           </div>
         </PageBody>
       </>
@@ -93,6 +122,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
     <>
       <PageHeader title="Bank charges" back={{ href: "/more", label: "More" }} actions={upload} />
       <PageBody narrow className="space-y-4">
+        {attention}
         {paidBack > 0 && (
           <Group>
             <NavRow href="/payback" icon={HandCoins} label={paidBack === 1 ? "Is this someone paying you back?" : `${paidBack} payments may be people paying you back`} />
@@ -139,6 +169,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
           <Group>
             {uncharged > 0 && <NavRow href="/bank/receipts" label="Receipts with no charge" detail="Paid by card, but not on its statement" value={uncharged} />}
             {counts.aside > 0 && <NavRow href={href({ view: "aside" })} label="Set aside" detail="Payments, transfers, fees and ignored" value={counts.aside} />}
+            {live && <NavRow href={banks.length ? "/settings/cards" : "/bank/connect"} label={banks.length ? "Connected banks" : "Connect a bank"} detail={banks.length ? banks.map((b) => b.bank).join(", ") : "Charges come in by themselves"} />}
             {editable && <NavRow href="/settings/cards" label="Cards and accounts" detail="Names, numbers and past uploads" />}
           </Group>
         )}

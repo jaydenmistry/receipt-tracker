@@ -3,7 +3,7 @@
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { accountSeenBy, getAccount, getCharge, linkCharge, receiptChoices, rematch } from "@/lib/bank";
+import { accountSeenBy, feedDays, getAccount, getCharge, linkCharge, receiptChoices, rematch } from "@/lib/bank";
 import { fingerprints, MAX_ROWS } from "@/lib/bank/csv";
 import { bankKey, CHARGE_KINDS, cleanDescription } from "@/lib/bank/describe";
 import { MAX_TIP } from "@/lib/bank/match";
@@ -59,14 +59,22 @@ export type UploadInput = z.infer<typeof Upload>;
 
 const tidy = (rows: z.infer<typeof Rows>) => rows.map((x) => ({ ...x, description: cleanDescription(x.description) }));
 
+/** Leaves out days a bank connection covers: the two word a charge differently, so it would be here twice. */
+async function notCovered(accountId: string, rows: ReturnType<typeof tidy>) {
+  const days = await feedDays(accountId);
+  const left = days ? rows.filter((x) => x.date < days.from || x.date > days.to) : rows;
+  return { rows: left, covered: rows.length - left.length };
+}
+
 /** How many of these charges an account already has. */
 export async function countKnown(accountId: string, input: UploadInput["rows"]): Promise<Result<{ known: number }>> {
   try {
     const user = await assertUser("member");
     const account = await getAccount(user.id, uuid.parse(accountId));
     if (!account) throw new AuthError(403, "You can't add to this account.");
-    const marks = fingerprints(tidy(Rows.parse(input)));
-    return { ok: true, known: await db.$count(c, and(eq(c.accountId, account.id), inArray(c.fingerprint, marks))) };
+    const { rows, covered } = await notCovered(account.id, tidy(Rows.parse(input)));
+    const marks = fingerprints(rows);
+    return { ok: true, known: covered + (marks.length ? await db.$count(c, and(eq(c.accountId, account.id), inArray(c.fingerprint, marks))) : 0) };
   } catch (err) {
     return fail(err);
   }
@@ -77,13 +85,14 @@ export async function addCharges(input: UploadInput): Promise<Result<{ importId:
   try {
     const user = await assertUser("member");
     const { account, rows: raw, format } = Upload.parse(input);
-    const rows = tidy(raw);
-    const marks = fingerprints(rows);
     if (typeof account !== "string" && account.holderId) {
       const holder = await db.query.user.findFirst({ where: and(eq(schema.user.id, account.holderId), eq(schema.user.disabled, false)) });
       if (!holder) return { ok: false, error: "Unknown person." };
     }
     if (typeof account === "string" && !(await getAccount(user.id, account))) throw new AuthError(403, "You can't add to this account.");
+    const { rows, covered } = typeof account === "string" ? await notCovered(account, tidy(raw)) : { rows: tidy(raw), covered: 0 };
+    if (rows.length === 0) return { ok: true, importId: null, added: 0, skipped: covered, matched: 0, check: 0 };
+    const marks = fingerprints(rows);
 
     const saved = await db.transaction(async (tx) => {
       let accountId: string;
@@ -118,7 +127,7 @@ export async function addCharges(input: UploadInput): Promise<Result<{ importId:
     const states = await db.select({ state: m.state, n: sql<number>`count(*)::int` }).from(m).innerJoin(c, eq(c.id, m.chargeId)).where(eq(c.importId, saved.importId)).groupBy(m.state);
     const n = (s: string) => states.find((x) => x.state === s)?.n ?? 0;
     refresh();
-    return { ok: true, importId: saved.ids.length ? saved.importId : null, added: saved.ids.length, skipped: rows.length - saved.ids.length, matched: n("auto"), check: n("suggested") };
+    return { ok: true, importId: saved.ids.length ? saved.importId : null, added: saved.ids.length, skipped: covered + rows.length - saved.ids.length, matched: n("auto"), check: n("suggested") };
   } catch (err) {
     return fail(err);
   }
@@ -129,7 +138,7 @@ export async function removeUpload(importId: string): Promise<Result> {
   try {
     const user = await assertUser("member");
     const i = schema.bankImports;
-    const [upload] = await db.select({ id: i.id }).from(i).innerJoin(a, eq(a.id, i.accountId)).where(and(eq(i.id, uuid.parse(importId)), accountSeenBy(user.id)));
+    const [upload] = await db.select({ id: i.id }).from(i).innerJoin(a, eq(a.id, i.accountId)).where(and(eq(i.id, uuid.parse(importId)), eq(i.source, "file"), accountSeenBy(user.id)));
     if (!upload) throw new AuthError(403, "You can't remove this upload.");
     await db.delete(i).where(eq(i.id, upload.id));
     await rematch();

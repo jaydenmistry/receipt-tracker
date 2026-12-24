@@ -8,6 +8,7 @@ import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { plural } from "@/lib/format";
 import { phoneCodeLog } from "@/lib/phone-codes";
+import { connectionHealth } from "@/lib/plaid/connections";
 import { requireUser } from "@/lib/session";
 import { getSetting } from "@/lib/settings";
 import { ProviderSwitch, RetryFailed } from "./SystemControls";
@@ -134,7 +135,7 @@ async function load() {
 
 export default async function SystemPage() {
   await requireUser("admin");
-  const codes = await phoneCodeLog();
+  const [codes, banks] = await Promise.all([phoneCodeLog(), connectionHealth()]);
   const { ai, lastError, lastSuccess, workerSeen, email, backup, failed, processing, jobsBy, failedJobs, workerUp, aiTone, aiStatus, providerLocked, shownChoice, emailOn, emailTone, emailStatus, backupTone, backupStatus } = await load();
 
   return (
@@ -163,6 +164,17 @@ export default async function SystemPage() {
             />
             {failed > 0 && <RetryFailed count={failed} />}
             <ProviderSwitch choice={shownChoice} apiKeyAvailable={Boolean(ai?.apiKeyAvailable)} locked={providerLocked} />
+          </Section>
+
+          <Section title="Bank connections" tone={!banks.on ? "idle" : banks.login || banks.problems ? "warn" : banks.total ? "good" : "idle"} status={!banks.on ? "Waiting for Plaid’s keys on the server (RECEIPT_PLAID_CLIENT_ID, RECEIPT_PLAID_SECRET and RECEIPT_PLAID_TOKEN_KEY)." : banks.total === 0 ? "Ready. Nobody has connected a bank yet." : `${plural(banks.total, "bank")} connected. New charges fetched ${when(banks.syncedAt?.toISOString())}.`}>
+            {(banks.login > 0 || banks.problems > 0) && (
+              <Facts
+                rows={[
+                  ["Need signing in", banks.login || "none"],
+                  ["Trouble last time", banks.problems || "none"],
+                ]}
+              />
+            )}
           </Section>
 
           <Section title="Email receipts" tone={emailTone} status={emailStatus}>

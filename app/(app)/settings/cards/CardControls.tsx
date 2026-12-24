@@ -20,6 +20,7 @@ interface Account {
   visibility: "household" | "private";
   mine: boolean;
   charges: number;
+  connected: boolean;
   uploads: { id: string; added: number; days: string }[];
 }
 interface Seen {
@@ -47,7 +48,7 @@ export function CardControls({ accounts, numbers, people, userId }: { accounts: 
             <span className="truncate">{a.name}</span>
             {a.visibility === "private" && <PrivateBadge />}
           </span>
-          <span className="block truncate text-footnote text-ink-2">{[a.last4s[0] && dots(a.last4s[0]), a.holderName, plural(a.charges, "charge")].filter(Boolean).join(" · ")}</span>
+          <span className="block truncate text-footnote text-ink-2">{[a.last4s[0] && dots(a.last4s[0]), a.holderName, plural(a.charges, "charge"), a.connected && "connected"].filter(Boolean).join(" · ")}</span>
         </span>
         <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
       </button>
