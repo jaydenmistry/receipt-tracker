@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, ne } from "drizzle-orm";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Group } from "@/components/Grouped";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { getAuth } from "@/lib/auth";
@@ -12,7 +12,9 @@ import { PERSON_COLORS } from "@/lib/people";
 import { requireUser } from "@/lib/session";
 import { showTourAgain } from "../../tour-actions";
 import { AppearancePicker, GoogleLink, Passkeys, PasswordForm, ProfileForm, Sessions } from "./AccountForms";
+import { chosenSize, CHOSEN } from "@/lib/text-size";
 import { SignOut } from "./SignOut";
+import { TextSizePicker } from "./TextSizePicker";
 
 export const metadata = { title: "Your account" };
 
@@ -55,6 +57,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <Group title="Appearance" id="g-appearance" note="System matches your phone or computer. Saved for you on every device.">
           <div className="p-4">
             <AppearancePicker value={user.appearance} />
+          </div>
+        </Group>
+
+        <Group title="Text size" id="g-text" note="For this phone or computer only. It adds to the size set on the phone itself.">
+          <div className="p-4">
+            <TextSizePicker value={chosenSize((await cookies()).get(CHOSEN)?.value)} />
           </div>
         </Group>
 
