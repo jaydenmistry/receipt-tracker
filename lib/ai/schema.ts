@@ -41,6 +41,7 @@ export const ExtractionSchema = z.object({
   subtotal: money,
   tax: money,
   tip: money,
+  fees: money.describe("Shipping, delivery, service, handling or card fees charged on top of the subtotal, added up"),
   discount: money.describe("Total savings/discounts as a POSITIVE number, if shown"),
   total: money.describe("The amount actually charged"),
   payment_method: z.enum(["card", "cash", "gift_card", "mobile", "check", "other"]).nullable(),

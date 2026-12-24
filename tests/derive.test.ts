@@ -13,6 +13,7 @@ const base: Extraction = {
   subtotal: 43.91,
   tax: 2.13,
   tip: null,
+  fees: null,
   discount: null,
   total: 46.04,
   payment_method: "card",
@@ -41,6 +42,26 @@ describe("deriveExtraction", () => {
     expect(d.totalCents).toBe(4604);
     expect(d.categoryId).toBe("cat-g");
     expect(d.returnBy).toBe("2027-01-13");
+  });
+  it("has a place for shipping and fees on top", () => {
+    const record = { ...base.line_items[0]!, description: "Vinyl LP", total: 59 };
+    const shipping = { ...base.line_items[0]!, description: "Shipping (Media Mail)", total: 7.5 };
+    const order = { ...base, subtotal: 59, tax: 5.16, total: 71.66 };
+    const want = { feesCents: 750, reasons: [], items: [{ description: "Vinyl LP", position: 0 }] };
+    expect(deriveExtraction({ ...order, fees: 7.5, line_items: [record] }, ctx)).toMatchObject(want);
+    // Listed among the things bought, with or without being named as well.
+    for (const fees of [null, 7.5]) expect(deriveExtraction({ ...order, fees, line_items: [shipping, record] }, ctx)).toMatchObject(want);
+    // Without a subtotal, the items are what's left of the total.
+    expect(deriveExtraction({ ...order, subtotal: null, fees: 7.5, line_items: [record] }, ctx)).toMatchObject({ feesCents: 750, reasons: [] });
+    // Nothing for shipping is nothing to show.
+    expect(deriveExtraction({ ...order, fees: 0, total: 64.16, line_items: [record] }, ctx)).toMatchObject({ feesCents: null, reasons: [] });
+  });
+  it("leaves a fee that's part of the subtotal with the items", () => {
+    const fee = (description: string, total: number) => ({ ...base.line_items[0]!, description, total });
+    expect(deriveExtraction({ ...base, subtotal: 20, tax: 0, total: 20, line_items: [fee("FEE[BASE]", 20)] }, ctx)).toMatchObject({ feesCents: null, reasons: [], items: [{ totalCents: 2000 }] });
+    const bag = deriveExtraction({ ...base, subtotal: 44.01, tax: 2.13, total: 46.14, line_items: [...base.line_items, fee("BAG FEE", 0.1)] }, ctx);
+    expect(bag).toMatchObject({ feesCents: null, reasons: [] });
+    expect(bag.items).toHaveLength(3);
   });
   it("reads money coming back as negative, however it was printed", () => {
     const back = (total: number) => ({ ...base.line_items[0]!, total, returned: true, warranty_months: 12 });

@@ -11,7 +11,8 @@ How to read a receipt:
 - "discount" is the sum of savings shown (coupons, member savings) as a positive number.
 - Dates: output YYYY-MM-DD. US receipts are month/day/year. If the year is two digits, it's 20xx. If no date is visible, use null; never invent one.
 - Merchant: the name a person would use ("Costco", "Shell", "CVS"), not the legal entity or store number.
-- Line items: one entry per purchased product, in printed order. Put coupons/instant savings that print on their own line as negative-total items. Skip subtotal/tax/total/payment lines. Expand cryptic abbreviations into "name" when you're reasonably sure ("BNLS CHKN BRST" → "Boneless chicken breast"), otherwise null.
+- Line items: one entry per purchased product, in printed order. Put coupons/instant savings that print on their own line as negative-total items. Skip subtotal/tax/tip/shipping/total/payment lines. Expand cryptic abbreviations into "name" when you're reasonably sure ("BNLS CHKN BRST" → "Boneless chicken breast"), otherwise null.
+- "fees" is what's charged on top of the things bought: shipping, delivery, service, handling or card fees. Like tax, they aren't line items. A fee that's part of the subtotal (a bag, a bottle deposit, parking) stays a line item.
 - Item size: only when the receipt shows it or the name makes it certain. Never guess one.
 - Categories: choose only from the slugs provided. Prefer the most specific child slug. Follow the household's rules when they apply.
 - tax_type: medical for pharmacy medicine/prescriptions/doctor/dental/vision; charitable for donations; business/home_office/education/childcare only when clearly applicable. Otherwise null.

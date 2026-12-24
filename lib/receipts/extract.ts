@@ -327,6 +327,7 @@ async function saveExtraction(
         subtotalCents: d.subtotalCents,
         taxCents: d.taxCents,
         tipCents: d.tipCents,
+        feesCents: d.feesCents,
         discountCents: d.discountCents,
         totalCents: d.totalCents,
         currency: d.currency,
