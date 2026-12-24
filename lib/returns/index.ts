@@ -253,12 +253,21 @@ export async function setPurchase(tx: Tx, userId: string, returnId: string, purc
   return true;
 }
 
+/** The photos of these receipts, in page order. */
+async function pagesOf(receiptIds: string[]): Promise<Map<string, PurchaseOffer["pages"]>> {
+  const f = schema.receiptFiles;
+  const rows = receiptIds.length ? await db.select({ id: f.id, receiptId: f.receiptId, pageNo: f.pageNo, width: f.width, height: f.height }).from(f).where(and(inArray(f.receiptId, receiptIds), eq(f.kind, "page"))).orderBy(asc(f.pageNo)) : [];
+  const out = new Map<string, PurchaseOffer["pages"]>();
+  for (const { receiptId, ...page } of rows) out.set(receiptId, [...(out.get(receiptId) ?? []), page]);
+  return out;
+}
+
 export interface PurchaseOffer {
   id: string;
   merchantName: string | null;
   date: string | null;
   totalCents: number | null;
-  photoId: string | null;
+  pages: { id: string; pageNo: number; width: number | null; height: number | null }[];
   /** What on it looks like the thing given back. */
   items: string[];
 }
@@ -269,9 +278,7 @@ export async function purchaseOffers(userId: string, returnIds: string[]): Promi
   if (returnIds.length === 0) return out;
   const returns = (await load(db, and(inArray(r.id, returnIds), isNotNull(r.purchaseDate)))).filter((x) => x.merchantId);
   const pool = returns.length ? await purchasesFor(db, returns) : [];
-  const f = schema.receiptFiles;
-  const photos = pool.length ? await db.select({ id: f.id, receiptId: f.receiptId }).from(f).where(and(inArray(f.receiptId, pool.map((p) => p.id)), eq(f.kind, "page"))).orderBy(desc(f.pageNo)) : [];
-  const photo = new Map(photos.map((x) => [x.receiptId, x.id]));
+  const pages = await pagesOf(pool.map((p) => p.id));
   for (const x of returns) {
     const { sure, maybe } = search(x, pool);
     out.set(
@@ -280,7 +287,7 @@ export async function purchaseOffers(userId: string, returnIds: string[]): Promi
         const p = pool.find((y) => y.id === fit.purchaseId)!;
         if (!canSee(p, userId)) return [];
         const ids = new Set(fit.lines.values());
-        return [{ id: p.id, merchantName: p.merchantName, date: p.date, totalCents: p.totalCents, photoId: photo.get(p.id) ?? null, items: p.lines.filter((l) => ids.has(l.id)).map((l) => l.name ?? l.description) }];
+        return [{ id: p.id, merchantName: p.merchantName, date: p.date, totalCents: p.totalCents, pages: pages.get(p.id) ?? [], items: p.lines.filter((l) => ids.has(l.id)).map((l) => l.name ?? l.description) }];
       }),
     );
   }
@@ -292,12 +299,14 @@ export async function purchaseChoices(userId: string, returnId: string) {
   const [x] = await load(db, and(eq(r.id, returnId), visibleTo(userId)));
   if (!x) return [];
   const names = sql<string | null>`(select string_agg(coalesce(l.normalized_name, l.description), ' ' order by l.position) from line_items l where l.receipt_id = "receipts"."id")`;
-  return db
+  const rows = await db
     .select({ id: r.id, merchantName: r.merchantName, date: r.purchaseDate, totalCents: r.totalCents, items: names })
     .from(r)
     .where(and(visibleTo(userId), inArray(r.status, READ), ne(r.id, returnId), boughtSomething, x.date ? and(lte(r.purchaseDate, x.date), gte(r.purchaseDate, addDays(x.date, -WINDOW_DAYS))) : undefined))
     .orderBy(...(x.merchantId ? [sql`("receipts"."merchant_id" = ${x.merchantId}) desc nulls last`] : []), desc(r.purchaseDate))
     .limit(200);
+  const pages = await pagesOf(rows.map((p) => p.id));
+  return rows.map((p) => ({ ...p, pages: pages.get(p.id) ?? [] }));
 }
 
 /** For a receipt's page: the purchase it gives back, and what was given back of it. Only what this person can see. */

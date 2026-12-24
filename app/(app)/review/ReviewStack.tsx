@@ -33,7 +33,7 @@ export interface ReviewItem {
   pages: ViewerPage[];
   categoryId: string | null;
   /** The receipt this might be a copy of. */
-  other: { merchantName: string | null; purchaseDate: string | null; totalCents: number | null; photoId: string | null } | null;
+  other: { merchantName: string | null; purchaseDate: string | null; totalCents: number | null; pages: ViewerPage[] } | null;
   /** Categories it's probably in. */
   likely: CategoryChoice[];
   /** For a return: the purchases it could be from. */
@@ -45,6 +45,17 @@ export interface ReviewItem {
 }
 
 const name = (r: ReviewItem) => r.merchantName ?? "this receipt";
+/** Its photos, and with a question about other receipts, theirs too: one swipe apart, to compare. */
+function photosOf(r: ReviewItem): ViewerPage[] {
+  const [q] = questionsFor(unclear(r));
+  const others =
+    q?.kind === "purchase"
+      ? r.purchases.flatMap((p) => p.pages.map((x) => ({ ...x, label: `${formatDate(p.date)} · ${money(p.totalCents)}` })))
+      : q?.kind === "duplicate" && r.other
+        ? r.other.pages.map((x) => ({ ...x, label: "The one we have" }))
+        : [];
+  return others.length ? [...r.pages.map((x) => ({ ...x, label: q?.kind === "purchase" ? "The return" : "The new one" })), ...others] : r.pages;
+}
 /** Which reading of it this is. */
 const reading = (r: ReviewItem) => `${r.readAt} ${r.pages.map((p) => p.id).join()}`;
 const canApprove = (r: ReviewItem) => r.totalCents !== null && Boolean(r.purchaseDate);
@@ -259,7 +270,7 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
         {stack.length > 2 && <div aria-hidden className="absolute inset-x-6 -bottom-4 h-12 rounded-3xl bg-surface opacity-50 shadow-[var(--shadow-card)] ring-1 ring-[var(--hairline)]" />}
         {stack.length > 1 && <div aria-hidden className="absolute inset-x-3 -bottom-2 h-12 rounded-3xl bg-surface opacity-80 shadow-[var(--shadow-card)] ring-1 ring-[var(--hairline)]" />}
         <Card key={top.id} r={top} enter={moved} yes={question ? "Yes" : "Looks right"} onApprove={question ? yes && !busy && (() => answer(top, yes)) : canApprove(top) && (() => approve(top))} onLater={question || stack.length > 1 ? () => skip(top) : null}>
-          {question && <QuestionPanel key={`${question.kind}-${asked[top.id] ?? 0}`} r={top} q={question} today={today} yesterday={yesterday} categories={categories} busy={busy} onAnswer={(a) => answer(top, a)} onDelete={(why) => remove(top, why)} onCut={() => separate(top)} onRetaken={() => retaken(top)} onUnsure={() => skip(top)} />}
+          {question && ((view) => <QuestionPanel key={`${question.kind}-${asked[top.id] ?? 0}`} onView={view} r={top} q={question} today={today} yesterday={yesterday} categories={categories} busy={busy} onAnswer={(a) => answer(top, a)} onDelete={(why) => remove(top, why)} onCut={() => separate(top)} onRetaken={() => retaken(top)} onUnsure={() => skip(top)} />)}
         </Card>
       </div>
 
@@ -293,12 +304,14 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
 }
 
 /** The top card: the receipt, and the drag that files it or puts it back. */
-function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: ReviewItem; enter: boolean; yes: string; onApprove: (() => void) | false | null; onLater: (() => void) | null; children?: React.ReactNode }) {
+function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: ReviewItem; enter: boolean; yes: string; onApprove: (() => void) | false | null; onLater: (() => void) | null; /** What's under the photo, given a way to open any of the photos. */ children?: ((view: (photoId: string) => void) => React.ReactNode) | null }) {
   const reduce = useReducedMotion() ?? false;
   const card = useRef<HTMLDivElement>(null);
-  const img = useRef<HTMLImageElement>(null);
-  const [viewer, setViewer] = useState(false);
   const [page, setPage] = useState(0);
+  const photos = photosOf(r);
+  const [viewer, setViewer] = useState({ at: 0, open: false });
+  const view = (photoId: string) => setViewer({ at: Math.max(0, photos.findIndex((p) => p.id === photoId)), open: true });
+  const viewed = photos[viewer.at] ?? photos[0];
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-400, 0, 400], [-5, 0, 5]);
   const yes = useTransform(x, [16, 110], [0, 1]);
@@ -402,9 +415,9 @@ function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: Re
 
       <div className="bg-surface-2 p-2 lg:flex lg:items-center lg:justify-center">
         {shown ? (
-          <button type="button" onClick={() => setViewer(true)} aria-haspopup="dialog" aria-label="View the photo full screen" className="group relative block w-full cursor-zoom-in">
+          <button type="button" onClick={() => view(shown.id)} aria-haspopup="dialog" aria-label="View the photo full screen" className="group relative block w-full cursor-zoom-in">
             <img
-              ref={img}
+              data-photo={shown.id}
               src={`/api/files/${shown.id}/display`}
               alt={`Receipt from ${r.merchantName ?? "an unknown store"}`}
               width={shown.width ?? undefined}
@@ -439,7 +452,7 @@ function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: Re
         )}
       </div>
 
-      {children || <div className="min-w-0">
+      {children ? children(view) : <div className="min-w-0">
         <ul className="space-y-1 bg-warn-soft/60 px-4 py-3 text-callout text-warn">
           {r.reasons.map((reason) => (
             <li key={reason} className="flex gap-2">
@@ -488,15 +501,19 @@ function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: Re
         </div>
       </div>}
 
-      {shown && (
+      {viewed && (
         <PhotoViewer
-          pages={r.pages}
-          index={page}
-          onIndex={setPage}
-          open={viewer}
-          onClose={() => setViewer(false)}
-          source={() => img.current}
-          downloadHref={`/api/files/${shown.id}/original`}
+          pages={photos}
+          index={photos.indexOf(viewed)}
+          onIndex={(at) => {
+            setViewer((v) => ({ ...v, at }));
+            // Its own pages turn underneath as well.
+            if (at < r.pages.length) setPage(at);
+          }}
+          open={viewer.open}
+          onClose={() => setViewer((v) => ({ ...v, open: false }))}
+          source={() => card.current?.querySelector<HTMLElement>(`[data-photo="${viewed.id}"]`) ?? null}
+          downloadHref={`/api/files/${viewed.id}/original`}
         />
       )}
     </m.article>

@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from "playwright/test";
 import sharp from "sharp";
-import { expect, joinAs, sheet, sql, test, toast } from "./helpers";
+import { expect, joinAs, sheet, sql, swipe, test, toast } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -31,6 +31,14 @@ async function receipt(store: string, daysAgo: number, total: number, lines: Lin
   const ids = [];
   for (const [i, [description, cents, returned]] of lines.entries()) ids.push((await sql<{ id: string }>("insert into line_items (receipt_id, position, description, total_cents, returned) values ($1, $2, $3, $4, $5) returning id", [r!.id, i, description, cents, returned ?? false]))[0]!.id);
   return { id: r!.id, lines: ids };
+}
+/** Gives a made-up receipt a photo: one that's uploaded like any other, then moved over. */
+async function withPhoto(id: string, shade: number) {
+  const res = await context.request.post("/api/receipts", { headers: { origin: "http://localhost:3200" }, multipart: { files: { name: "p.jpg", mimeType: "image/jpeg", buffer: await photo(shade) }, visibility: "private" } });
+  const made = ((await res.json()) as { receipts: { id: string }[] }).receipts[0]!.id;
+  const [f] = await sql<{ id: string }>("update receipt_files set receipt_id = $1 where receipt_id = $2 returning id", [id, made]);
+  await sql("delete from receipts where id = $1", [made]);
+  return f!.id;
 }
 const unsure = { status: "needs_review", reasons: ["low_confidence"] };
 const state = async (id: string) => (await sql<{ status: string; reasons: string[]; of: string | null }>("select status, review_reasons reasons, return_of_id of from receipts where id = $1", [id]))[0]!;
@@ -93,6 +101,10 @@ test("asks when it could be from either, takes it back, and a missing original i
   await page.goto(`/receipts/${back.id}`);
   await expect(page.getByText("The original receipt isn’t here")).toBeVisible();
   await page.getByRole("button", { name: "Pick the purchase" }).tap();
+  await sheet(page).getByRole("searchbox").fill("nothing like it");
+  await expect(sheet(page).getByText("Nothing matches.")).toBeVisible();
+  await sheet(page).getByRole("button", { name: "Clear the search" }).tap();
+  await expect(sheet(page).getByRole("searchbox")).toHaveValue("");
   await sheet(page).getByRole("searchbox").fill("jar");
   await expect(sheet(page).getByRole("button", { name: /Juniper Depot/ })).toHaveCount(2);
   await shot(page, "return-pick", false);
@@ -103,6 +115,53 @@ test("asks when it could be from either, takes it back, and a missing original i
   await expect(page.getByText("The original receipt isn’t here")).toBeVisible();
   await toast(page).getByRole("button", { name: "Undo" }).last().tap();
   await expect(page.getByRole("button", { name: "It isn’t from this one" })).toBeVisible();
+  expect((await state(back.id)).of).toBe(old.id);
+});
+
+test("every receipt can be looked at full screen before saying which one it is", async () => {
+  const old = await receipt("Juniper Lamps", 40, 4284, [["BRASS LAMP", 3999]]);
+  const recent = await receipt("Juniper Lamps", 10, 4284, [["BRASS LAMP", 3999]]);
+  const back = await receipt("Juniper Lamps", 1, -4284, [["BRASS LAMP", -3999, true]], { status: "needs_review", reasons: ["which_purchase"] });
+  const [returned, later, earlier] = [await withPhoto(back.id, 61), await withPhoto(recent.id, 62), await withPhoto(old.id, 63)];
+  await page.goto(`/review?id=${back.id}`);
+  await expect(page.getByRole("heading", { name: "Which purchase is this return from?" })).toBeVisible();
+  await shot(page, "question-purchase-photos");
+
+  // The second one: it opens, says which it is, and the others are a swipe away.
+  const viewer = page.getByRole("dialog", { name: /^Receipt photo/ });
+  await page.getByRole("button", { name: /^Enlarge the receipt from/ }).last().tap();
+  await expect(viewer.locator("img")).toHaveAttribute("src", `/api/files/${earlier}/display`);
+  await expect(viewer).toContainText("$42.84");
+  await expect(viewer).toContainText("3 of 3");
+  await shot(page, "question-purchase-open", false);
+  await viewer.getByRole("button", { name: "Previous photo" }).tap();
+  await expect(viewer.locator("img")).toHaveAttribute("src", `/api/files/${later}/display`);
+  await swipe(page, [100, 400], [330, 400]);
+  await expect(viewer.locator("img")).toHaveAttribute("src", `/api/files/${returned}/display`);
+  await expect(viewer).toContainText("The return");
+  // Closed right after a swipe, before the next photo has settled: it stays closed.
+  await swipe(page, [330, 400], [100, 400]);
+  await viewer.getByRole("button", { name: "Close" }).tap();
+  await expect(viewer).toHaveCount(0);
+  await page.waitForTimeout(800);
+  await expect(viewer).toHaveCount(0);
+  // Looking isn't choosing.
+  expect(await state(back.id)).toMatchObject({ status: "needs_review", of: null });
+
+  // The same in the longer list, on top of its sheet.
+  await page.getByRole("button", { name: "Another purchase" }).tap();
+  await expect(sheet(page).getByRole("button", { name: /^Enlarge the receipt from Juniper Lamps/ })).toHaveCount(2);
+  await shot(page, "return-pick-photos", false);
+  await sheet(page).getByRole("button", { name: /^Enlarge the receipt from Juniper Lamps/ }).first().tap();
+  await expect(viewer.locator("img")).toHaveAttribute("src", `/api/files/${later}/display`);
+  await viewer.getByRole("button", { name: "Close" }).tap();
+  await expect(viewer).toHaveCount(0);
+  await expect(sheet(page).getByRole("heading", { name: "Which purchase was it?" })).toBeVisible();
+  await sheet(page).getByRole("button", { name: "Close" }).tap();
+  await expect(sheet(page)).toHaveCount(0);
+
+  await page.getByRole("button", { name: /It’s this one/ }).last().tap();
+  await expect(toast(page)).toContainText("Filed");
   expect((await state(back.id)).of).toBe(old.id);
 });
 

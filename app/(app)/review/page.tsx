@@ -80,7 +80,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const [copies, used, offers] = await Promise.all([
     others.length
       ? db
-          .select({ id: r.id, merchantName: r.merchantName, purchaseDate: r.purchaseDate, totalCents: r.totalCents, photoId: sql<string | null>`(select f.id from receipt_files f where f.receipt_id = "receipts"."id" and f.kind = 'page' order by f.page_no limit 1)` })
+          .select({ id: r.id, merchantName: r.merchantName, purchaseDate: r.purchaseDate, totalCents: r.totalCents, pages: sql<ReviewItem["pages"]>`(select coalesce(json_agg(json_build_object('id', f.id, 'pageNo', f.page_no, 'width', f.width, 'height', f.height) order by f.page_no), '[]') from receipt_files f where f.receipt_id = "receipts"."id" and f.kind = 'page')` })
           .from(r)
           .where(and(visibleTo(user.id), inArray(r.id, others)))
       : [],

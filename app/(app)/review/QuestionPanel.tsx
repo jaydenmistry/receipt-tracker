@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { CategoryIcon } from "@/components/CategoryIcon";
+import { PhotoButton } from "@/components/PhotoButton";
 import { PickList } from "@/components/PickList";
 import { PurchasePicker } from "@/components/PurchasePicker";
 import { RetakeButton } from "@/components/RetakeButton";
@@ -22,7 +23,7 @@ export interface CategoryChoice {
 const big = "h-auto min-h-14 w-full py-2 text-headline";
 
 /** One question about the receipt above it, with the likely answers as big buttons. Mount with a fresh key per question. */
-export function QuestionPanel({ r, q, today, yesterday, categories, busy, onAnswer, onDelete, onCut, onRetaken, onUnsure }: { r: ReviewItem; q: Question; today: string; yesterday: string; categories: CategoryChoice[]; busy: boolean; onAnswer: (a: Answer) => void; onDelete: (why: "copy" | "not a receipt") => void; onCut: () => void; onRetaken: () => void; onUnsure: () => void }) {
+export function QuestionPanel({ r, q, onView, today, yesterday, categories, busy, onAnswer, onDelete, onCut, onRetaken, onUnsure }: { r: ReviewItem; q: Question; /** Opens a photo full screen. */ onView: (photoId: string) => void; today: string; yesterday: string; categories: CategoryChoice[]; busy: boolean; onAnswer: (a: Answer) => void; onDelete: (why: "copy" | "not a receipt") => void; onCut: () => void; onRetaken: () => void; onUnsure: () => void }) {
   const id = useId();
   const [typing, setTyping] = useState(q.kind === "total" && !q.confirm);
   const [amount, setAmount] = useState("");
@@ -69,7 +70,7 @@ export function QuestionPanel({ r, q, today, yesterday, categories, busy, onAnsw
       <>
         {ask("Is this the same receipt?", "We have one that looks like it:")}
         <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
-          {r.other.photoId && <img src={`/api/files/${r.other.photoId}/display`} alt="The receipt we have" className="h-28 w-20 shrink-0 rounded-lg object-cover object-top" draggable={false} />}
+          {r.other.pages[0] && <PhotoButton id={r.other.pages[0].id} of="the receipt we have" className="h-28 w-20 rounded-lg" onOpen={() => onView(r.other!.pages[0]!.id)} />}
           <span className="min-w-0">
             <span className="block truncate text-body font-medium">{r.other.merchantName ?? "Unknown store"}</span>
             <span className="block text-callout text-ink-2">{formatDate(r.other.purchaseDate)}</span>
@@ -160,15 +161,17 @@ export function QuestionPanel({ r, q, today, yesterday, categories, busy, onAnsw
       <>
         {ask("Which purchase is this return from?", "Its reminders stop, and the money goes back to whoever it was for.")}
         {r.purchases.map((p) => (
-          <button key={p.id} type="button" className="btn-secondary h-auto min-h-16 w-full justify-start gap-3 px-3 py-2.5 text-left" disabled={busy} onClick={() => onAnswer({ kind: "purchase", receiptId: p.id })}>
-            {p.photoId && <img src={`/api/files/${p.photoId}/thumb`} alt="" className="h-14 w-11 shrink-0 rounded-lg object-cover object-top" draggable={false} />}
-            <span className="min-w-0 flex-1">
+          // Two things to tap, side by side: the photo opens, the rest picks it.
+          <div key={p.id} className="flex items-stretch gap-2">
+            {p.pages[0] && <PhotoButton id={p.pages[0].id} of={`the receipt from ${formatDate(p.date)}`} className="min-h-28 w-[min(5.5rem,30%)] rounded-xl" onOpen={() => onView(p.pages[0]!.id)} />}
+            <button type="button" className="btn-secondary h-auto min-h-16 min-w-0 flex-1 flex-col items-start justify-center gap-0.5 px-3.5 py-2.5 text-left" disabled={busy} onClick={() => onAnswer({ kind: "purchase", receiptId: p.id })}>
               <span className="tnum block text-body font-medium">
                 {formatDate(p.date)} · {money(p.totalCents)}
               </span>
               <span className="line-clamp-2 text-footnote font-normal text-ink-2">{p.items.length ? p.items.join(", ") : (p.merchantName ?? "Unknown store")}</span>
-            </span>
-          </button>
+              <span className="text-callout font-medium text-accent">It’s this one</span>
+            </button>
+          </div>
         ))}
         <button type="button" className={`btn-secondary ${big}`} disabled={busy} onClick={() => setMore(true)}>
           Another purchase

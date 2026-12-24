@@ -392,13 +392,14 @@ export interface PurchaseChoice {
   detail: string;
   /** Searched too, but not shown. */
   also: string;
+  photos: { id: string; pageNo: number; width: number | null; height: number | null }[];
 }
 
 /** Purchases a return could be from, for picking one by hand. */
 export async function choosePurchase(id: string): Promise<PurchaseChoice[]> {
   const user = await assertUser("member");
   const rows = await purchaseChoices(user.id, uuid.parse(id));
-  return rows.map((x) => ({ id: x.id, name: x.merchantName ?? "Unknown store", detail: `${formatDate(x.date)} · ${showMoney(x.totalCents)}`, also: x.items ?? "" }));
+  return rows.map((x) => ({ id: x.id, name: x.merchantName ?? "Unknown store", detail: `${formatDate(x.date)} · ${showMoney(x.totalCents)}`, also: x.items ?? "", photos: x.pages }));
 }
 
 export async function notDuplicate(id: string): Promise<ActionResult> {
