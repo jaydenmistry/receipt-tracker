@@ -55,6 +55,13 @@ export function ReceiptListItem({ r, today, underMonth = false, className = "", 
           {state && rest && " · "}
           {rest}
         </span>
+        {r.found && (
+          <span className="mt-0.5 flex items-baseline gap-1.5 text-footnote">
+            <span className="min-w-0 truncate">{r.found.text}</span>
+            {r.found.cents !== null && <span className="tnum shrink-0 text-ink-2">{money(r.found.cents)}</span>}
+            {r.found.more > 0 && <span className="shrink-0 text-ink-2">+{r.found.more} more</span>}
+          </span>
+        )}
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
         {r.totalCents !== null && <span className={`tnum text-callout font-semibold ${r.totalCents < 0 ? "text-good" : ""}`}>{money(r.totalCents)}</span>}

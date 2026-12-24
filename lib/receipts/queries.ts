@@ -6,7 +6,7 @@ import { forPerson } from "@/lib/spending";
 import { validDate } from "@/lib/receipts/derive";
 import { wentBack } from "@/lib/returns";
 import { blamesPhoto } from "@/lib/review";
-import { wordStarts } from "@/lib/search";
+import { type Found, whyFound, wordStarts } from "@/lib/search";
 
 const r = schema.receipts;
 const c = schema.categories;
@@ -43,6 +43,8 @@ export interface ReceiptRow {
   thumbId: string | null;
   /** What came back of it, on returns this person can see. */
   returnedCents: number;
+  /** In a search: what on it was found. */
+  found?: Found | null;
 }
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -113,11 +115,24 @@ export async function listReceipts(userId: string, f: ReceiptFilters, page = 1, 
     .where(where);
 
   return {
-    rows: rows.slice(0, pageSize),
+    rows: await withFound(rows.slice(0, pageSize), f.q?.trim()),
     hasMore: rows.length > pageSize,
     count: totals?.count ?? 0,
     sumCents: Number(totals?.sumCents ?? 0),
   };
+}
+
+async function withFound(rows: ReceiptRow[], q: string | undefined): Promise<ReceiptRow[]> {
+  if (!q || rows.length === 0) return rows;
+  const li = schema.lineItems;
+  const ids = rows.map((x) => x.id);
+  const [items, notes] = await Promise.all([
+    db.select({ receiptId: li.receiptId, description: li.description, normalizedName: li.normalizedName, totalCents: li.totalCents }).from(li).where(inArray(li.receiptId, ids)).orderBy(asc(li.position)),
+    db.select({ id: r.id, notes: r.notes }).from(r).where(inArray(r.id, ids)),
+  ]);
+  const itemsOf = Map.groupBy(items, (x) => x.receiptId);
+  const noteOf = new Map(notes.map((x) => [x.id, x.notes]));
+  return rows.map((x) => ({ ...x, found: whyFound(q, { store: x.merchantName, notes: noteOf.get(x.id) ?? null, items: itemsOf.get(x.id) ?? [] }) }));
 }
 
 export interface DeletedRow {
@@ -214,7 +229,7 @@ export async function getReceiptDetail(userId: string, id: string) {
       .where(eq(schema.receiptEvents.receiptId, id))
       .orderBy(desc(schema.receiptEvents.createdAt))
       .limit(30),
-    db.select({ id: schema.warranties.id, itemName: schema.warranties.itemName, status: schema.warranties.status, returnBy: schema.warranties.returnBy, warrantyUntil: schema.warranties.warrantyUntil, wentBack }).from(schema.warranties).where(eq(schema.warranties.receiptId, id)),
+    db.select({ id: schema.warranties.id, itemName: schema.warranties.itemName, status: schema.warranties.status, returnBy: schema.warranties.returnBy, warrantyUntil: schema.warranties.warrantyUntil, returnClosedAt: schema.warranties.returnClosedAt, wentBack }).from(schema.warranties).where(eq(schema.warranties.receiptId, id)),
   ]);
   const duplicateOf = receipt.duplicateOfId
     ? await db.query.receipts.findFirst({ where: and(eq(r.id, receipt.duplicateOfId), visibleTo(userId)) })
