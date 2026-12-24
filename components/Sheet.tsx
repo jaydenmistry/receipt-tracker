@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { animate, m, useMotionValue, useTransform } from "motion/react";
 import { project, releaseVelocity, rubberband, type Sample } from "@/lib/client/gesture";
+import { useOwnTouches } from "@/lib/client/own-touches";
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 
 /**
@@ -19,6 +20,7 @@ import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 export function Sheet({
   open,
   onClose,
+  onHold,
   title,
   description,
   children,
@@ -26,6 +28,8 @@ export function Sheet({
 }: {
   open: boolean;
   onClose: () => void;
+  /** Set while something in it isn't saved: instead of closing it settles back, and this is told so it can ask (components/Unsaved). */
+  onHold?: () => void;
   title: string;
   description?: React.ReactNode;
   children: React.ReactNode;
@@ -35,6 +39,7 @@ export function Sheet({
   const dialog = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const grip = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descId = useId();
   const wide = useMediaQuery("(min-width: 640px)");
@@ -51,10 +56,10 @@ export function Sheet({
   const scale = useTransform(fade, [0, 1], [0.96, 1]);
   const slides = !wide && !reduce;
 
-  const latest = useRef({ open, onClose });
+  const latest = useRef({ open, leave: onHold ?? onClose, holds: Boolean(onHold) });
   const scrimPress = useRef(false);
   useEffect(() => {
-    latest.current = { open, onClose };
+    latest.current = { open, leave: onHold ?? onClose, holds: Boolean(onHold) };
   });
 
   useEffect(() => {
@@ -99,7 +104,7 @@ export function Sheet({
       // A file picker inside that was dismissed fires a bubbling "cancel" too: not ours.
       if (e.target !== d) return;
       e.preventDefault();
-      latest.current.onClose();
+      latest.current.leave();
     };
     d.addEventListener("cancel", cancel);
     return () => d.removeEventListener("cancel", cancel);
@@ -109,6 +114,7 @@ export function Sheet({
   // grabbed, rubber-banding above the open position, with a short history of
   // samples for the release velocity.
   const dragging = useRef<{ id: number; startY: number; from: number; samples: Sample[] } | null>(null);
+  useOwnTouches(grip, () => dragging.current !== null);
   const onPointerDown = (e: React.PointerEvent) => {
     if (!slides || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -134,8 +140,9 @@ export function Sheet({
     // Where the sheet would come to rest if let go: Apple's momentum projection.
     const projected = y.get() + project(v);
     if (projected > height.current * 0.5) {
-      animate(y, height.current, { type: "spring", bounce: 0, duration: 0.3, velocity: v });
-      latest.current.onClose();
+      if (latest.current.holds) animate(y, 0, { type: "spring", bounce: 0, duration: 0.35 });
+      else animate(y, height.current, { type: "spring", bounce: 0, duration: 0.3, velocity: v });
+      latest.current.leave();
     } else {
       animate(y, 0, { type: "spring", bounce: v < -200 ? 0.15 : 0, duration: 0.35, velocity: v });
     }
@@ -155,7 +162,7 @@ export function Sheet({
         // Only a tap that starts on the scrim closes: lifting the finger from the long press that opened this sheet doesn't.
         onPointerDown={() => (scrimPress.current = true)}
         onClick={() => {
-          if (scrimPress.current) latest.current.onClose();
+          if (scrimPress.current) latest.current.leave();
           scrimPress.current = false;
         }}
       />
@@ -166,6 +173,7 @@ export function Sheet({
           className="pointer-events-auto flex max-h-[92dvh] w-full flex-col rounded-t-[var(--radius-sheet)] bg-surface shadow-[var(--shadow-sheet)] sm:max-h-[85dvh] sm:max-w-lg sm:rounded-[var(--radius-sheet)]"
         >
           <div
+            ref={grip}
             className="shrink-0 cursor-grab touch-none px-4 pt-2 select-none active:cursor-grabbing sm:cursor-auto sm:pt-4"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -186,7 +194,7 @@ export function Sheet({
               </div>
               <button
                 type="button"
-                onClick={() => latest.current.onClose()}
+                onClick={() => latest.current.leave()}
                 onPointerDown={(e) => e.stopPropagation()}
                 aria-label="Close"
                 className="pressable -mr-1 flex size-11 shrink-0 items-center justify-center rounded-full text-ink-2"

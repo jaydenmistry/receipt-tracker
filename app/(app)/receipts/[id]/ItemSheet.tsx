@@ -3,6 +3,7 @@
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Sheet } from "@/components/Sheet";
+import { UnsavedFooter, useUnsaved } from "@/components/Unsaved";
 import { parseMoney } from "@/lib/format";
 import { TAX_TYPES } from "@/lib/taxes";
 import type { SaveReceiptInput } from "../actions";
@@ -19,8 +20,8 @@ export interface CategoryOption {
 }
 
 /**
- * One line item, edited in a sheet. Works on a copy: Done hands it back,
- * closing any other way (the X, Escape, a swipe down) leaves it unchanged.
+ * One line item, edited in a sheet. Works on a copy: Done hands it back, and
+ * closing any other way (the X, Escape, a swipe down) asks if it changed.
  * Mount with a fresh key each time it opens.
  */
 export function ItemSheet({
@@ -48,22 +49,32 @@ export function ItemSheet({
   const valid = d.description.trim().length > 0 && amount !== null && qtyOk;
   const set = (patch: Partial<Item>) => setD((x) => ({ ...x, ...patch }));
 
+  const { asking, onHold } = useUnsaved(JSON.stringify([d, qty]));
+  const done = (
+    <button type="submit" form="item-form" className={`btn-primary ${asking ? "h-12 text-body" : "flex-1"}`} disabled={!valid}>
+      {isNew ? "Add item" : "Done"}
+    </button>
+  );
+
   return (
     <Sheet
       open={open}
       onClose={onClose}
+      onHold={onHold}
       title={isNew ? "New item" : "Item"}
       footer={
-        <div className="flex gap-2">
-          {!isNew && (
-            <button type="button" className="btn-secondary text-bad" onClick={onRemove}>
-              <Trash2 size={17} aria-hidden /> Remove
-            </button>
-          )}
-          <button type="submit" form="item-form" className="btn-primary flex-1" disabled={!valid}>
-            {isNew ? "Add item" : "Done"}
-          </button>
-        </div>
+        asking ? (
+          <UnsavedFooter onDiscard={onClose}>{done}</UnsavedFooter>
+        ) : (
+          <div className="flex gap-2">
+            {!isNew && (
+              <button type="button" className="btn-secondary text-bad" onClick={onRemove}>
+                <Trash2 size={17} aria-hidden /> Remove
+              </button>
+            )}
+            {done}
+          </div>
+        )
       }
     >
       <form
