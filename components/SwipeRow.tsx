@@ -5,6 +5,7 @@ import { animate, m, useMotionValue, useTransform, type MotionValue } from "moti
 import { useEffect, useRef } from "react";
 import { ACT_AT, ignoreRelease, releaseVelocity, rowSwipe, rubberband, SLOP, type Sample } from "@/lib/client/gesture";
 import { buzz } from "@/lib/client/haptics";
+import { useOwnTouches } from "@/lib/client/own-touches";
 
 export interface SwipeAction {
   label: string;
@@ -59,6 +60,7 @@ export function SwipeRow({
     samples: Sample[];
     armed: boolean;
   } | null>(null);
+  useOwnTouches(row, () => g.current?.mode === "swipe");
   const suppressClick = useRef(false);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 

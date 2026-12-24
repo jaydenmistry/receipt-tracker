@@ -12,6 +12,7 @@ import { PhotoViewer, type ViewerPage } from "@/components/PhotoViewer";
 import { toast } from "@/components/Toaster";
 import { SLOP, project, releaseVelocity, rubberband, type Sample } from "@/lib/client/gesture";
 import { buzz } from "@/lib/client/haptics";
+import { useOwnTouches } from "@/lib/client/own-touches";
 import { formatDate, money, plural } from "@/lib/format";
 import { doubtedFields, reasonLabel } from "@/lib/review";
 import { type Answer, answered, MAX_QUESTIONS, questionsFor } from "@/lib/questions";
@@ -319,6 +320,7 @@ function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: Re
   const no = useTransform(x, [-16, -110], [0, 1]);
   const approvable = Boolean(onApprove);
   const g = useRef<{ id: number; x0: number; y0: number; mode: "pending" | "drag" | "scroll"; samples: Sample[]; armed: boolean } | null>(null);
+  useOwnTouches(card, () => g.current?.mode === "drag");
   const dragged = useRef(false);
 
   const doubted = doubtedFields(r.reasons);

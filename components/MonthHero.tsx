@@ -5,6 +5,7 @@ import { animate, m, useMotionValue, useReducedMotion, useTransform } from "moti
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useTransition } from "react";
 import { SLOP, project, releaseVelocity, rubberband, type Sample } from "@/lib/client/gesture";
+import { useOwnTouches } from "@/lib/client/own-touches";
 
 /**
  * Home's hero card, paged by month: ‹ December › buttons, or on touch a swipe
@@ -32,6 +33,7 @@ export function MonthHero({
   const width = useRef(360);
   const opacity = useTransform(x, (v) => 1 - Math.min(0.75, Math.abs(v) / width.current));
   const g = useRef<{ id: number; x0: number; y0: number; mode: "pending" | "drag" | "scroll"; samples: Sample[] } | null>(null);
+  useOwnTouches(card, () => g.current?.mode === "drag");
   const dir = useRef<1 | -1 | 0>(0);
   const shown = useRef(month);
 

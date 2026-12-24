@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Download, X, ZoomIn, ZoomOut } from "lucide-
 import { animate, m, useMotionValue, useReducedMotion, type MotionValue } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { project, releaseVelocity, rubberband as rubber } from "@/lib/client/gesture";
+import { useOwnTouches } from "@/lib/client/own-touches";
 
 export interface ViewerPage {
   id: string;
@@ -205,6 +206,7 @@ export function PhotoViewer({
     samples: { t: number; x: number; y: number }[];
     moved: boolean;
   } | null>(null);
+  useOwnTouches(stage, () => pointers.current.size > 0);
   const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 

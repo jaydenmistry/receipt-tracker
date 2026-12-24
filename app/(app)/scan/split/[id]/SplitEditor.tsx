@@ -9,6 +9,7 @@ import { Sheet } from "@/components/Sheet";
 import { toast } from "@/components/Toaster";
 import { useBusy } from "@/lib/client/busy";
 import { buzz } from "@/lib/client/haptics";
+import { useOwnTouches } from "@/lib/client/own-touches";
 import { plural } from "@/lib/format";
 import { cut, cutSize, isUsable, MAX_RECEIPTS, NARROW, type Outline, type Point, type Quad, turn } from "@/lib/photo/quad";
 import { discardPhoto, findAgain, saveSplitPhoto } from "../actions";
@@ -336,6 +337,7 @@ export function SplitEditor({ id, photo, outlines, problem }: { id: string; phot
 function Corners({ photo, q, around, onChange }: { photo: Photo; q: Quad; around: Quad | null; onChange: (q: Quad) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<{ corner: number; dx: number; dy: number } | null>(null);
+  useOwnTouches(box, () => drag.current !== null);
   // Stays put while corners move, so nothing slides under the finger.
   const [view] = useState(() => {
     if (!around) return { x: 0, y: 0, w: 1, h: 1 };
