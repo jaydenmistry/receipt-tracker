@@ -9,7 +9,7 @@
  *    cached Scan page.
  */
 
-const VERSION = "v1";
+const VERSION = "v2";
 const OFFLINE_CACHE = `rt-offline-${VERSION}`;
 const SHARE_CACHE = "rt-share";
 const PAGE_CACHE = "rt-pages";
@@ -24,7 +24,8 @@ self.addEventListener("install", (event) => {
     (async () => {
       try {
         const cache = await caches.open(OFFLINE_CACHE);
-        await cache.add(new Request(OFFLINE_URL, { cache: "reload", credentials: "omit" }));
+        const page = await fetch(new Request(OFFLINE_URL, { cache: "reload", credentials: "omit" }));
+        if (page.ok) await keepPage(cache, OFFLINE_URL, page);
       } catch {
         // Installing while offline: the fallback page is optional.
       }
@@ -85,7 +86,7 @@ self.addEventListener("fetch", (event) => {
 // Hashed build files never change, so the first copy is good forever.
 async function cacheFirst(request) {
   const cache = await caches.open(STATIC_CACHE);
-  const hit = await cache.match(request);
+  const hit = await caches.match(request);
   if (hit) return hit;
   const res = await fetch(request);
   if (res.ok) {
@@ -95,6 +96,15 @@ async function cacheFirst(request) {
     for (const key of keys.slice(0, Math.max(0, keys.length - STATIC_LIMIT))) await cache.delete(key);
   }
   return res;
+}
+
+// A page with every script and style it names. With some of them missing it
+// would start up offline and then break, which is worse than plain HTML.
+async function keepPage(cache, url, res) {
+  const html = await res.clone().text();
+  const files = new Set((html.match(/static\/[\w./~-]+\.(?:js|css)/g) || []).map((f) => `/_next/${f}`));
+  await Promise.all([...files].map((f) => cache.match(f).then((hit) => hit || cache.add(f))));
+  await cache.put(url, res);
 }
 
 async function receiveShare(request) {
