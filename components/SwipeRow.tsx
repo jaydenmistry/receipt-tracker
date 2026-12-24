@@ -4,6 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import { animate, m, useMotionValue, useTransform, type MotionValue } from "motion/react";
 import { useEffect, useRef } from "react";
 import { project, releaseVelocity, rubberband, SLOP, type Sample } from "@/lib/client/gesture";
+import { buzz } from "@/lib/client/haptics";
 
 export interface SwipeAction {
   label: string;
@@ -115,7 +116,7 @@ export function SwipeRow({
         if (g.current?.mode !== "pending") return;
         g.current = null;
         suppressClick.current = true;
-        navigator.vibrate?.(10);
+        buzz("tick");
         onMenu();
       }, LONG_PRESS);
     }
@@ -149,7 +150,7 @@ export function SwipeRow({
     const armed = Math.abs(next) > width * 0.55;
     if (armed !== s.armed) {
       s.armed = armed;
-      navigator.vibrate?.(8);
+      buzz("tick");
     }
   };
 

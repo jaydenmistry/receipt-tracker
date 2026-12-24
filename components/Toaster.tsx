@@ -2,6 +2,7 @@
 
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { buzz } from "@/lib/client/haptics";
 
 interface Toast {
   id: number;
@@ -21,6 +22,7 @@ const emit = () => listeners.forEach((l) => l());
 
 export function toast(t: Omit<Toast, "id">): number {
   current = { ...t, id: nextId++ };
+  buzz(t.tone === "error" ? "wrong" : "done");
   emit();
   return current.id;
 }
