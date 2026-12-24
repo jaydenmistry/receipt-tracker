@@ -1,11 +1,12 @@
 import { Loader2 } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/PageHeader";
+import { outlinesOf } from "@/lib/photo/outlines";
 import { getSplit } from "@/lib/photo/splits";
 import { requireUser } from "@/lib/session";
 import { AutoRefresh } from "../../../receipts/[id]/AutoRefresh";
 import { outlineMyself } from "../actions";
-import { SplitEditor } from "./SplitEditor";
+import { SplitEditor, Waiting } from "./SplitEditor";
 
 export const metadata = { title: "Several receipts" };
 
@@ -15,7 +16,7 @@ export default async function SplitPage({ params }: { params: Promise<{ id: stri
   const split = /^[0-9a-f-]{36}$/.test(id) ? await getSplit(user.id, id) : null;
   if (!split) notFound();
   if (split.status === "done") redirect(`/scan?added=${split.id}`);
-  const photo = { url: `/api/splits/${split.id}`, width: split.width, height: split.height };
+  const photo = { url: `/api/splits/${split.id}`, width: split.width, height: split.height, longSide: split.longSide };
   const finding = split.status === "finding";
 
   return (
@@ -25,6 +26,7 @@ export default async function SplitPage({ params }: { params: Promise<{ id: stri
         {finding ? (
           <div className="mx-auto max-w-xl space-y-4">
             <AutoRefresh everyMs={1500} />
+            <Waiting id={split.id} />
             <div className="relative mx-auto overflow-hidden rounded-2xl bg-surface-2" style={{ aspectRatio: photo.width / photo.height, width: `min(100%, ${52 * (photo.width / photo.height)}dvh)` }}>
               <img src={photo.url} alt="Your photo" className="size-full opacity-60" />
               <p role="status" className="absolute inset-x-3 bottom-3 mx-auto flex w-fit items-center gap-2 rounded-full bg-surface px-4 py-2 text-callout shadow-[var(--shadow-float)]">
@@ -39,7 +41,7 @@ export default async function SplitPage({ params }: { params: Promise<{ id: stri
             </form>
           </div>
         ) : (
-          <SplitEditor key={split.problem} id={split.id} photo={photo} found={split.found} problem={split.problem} />
+          <SplitEditor key={split.problem} id={split.id} photo={photo} outlines={outlinesOf(split)} problem={split.problem} />
         )}
       </PageBody>
     </>

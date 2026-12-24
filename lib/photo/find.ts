@@ -9,12 +9,13 @@ import { noteAiError, noteAiSuccess } from "@/lib/ai/status";
 import { db, schema } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { getFile } from "@/lib/storage";
-import { grow, type Quad, tidy } from "./quad";
+import { store } from "./outlines";
+import { grow, type Outline, type Quad, tidy } from "./quad";
 
 /** Big enough to place a corner within a few pixels of the full photo, small enough that Claude doesn't shrink it. */
 const LOOK_AT = 1500;
 
-async function look(display: Buffer): Promise<{ found: Quad[]; problem: string | null }> {
+async function look(display: Buffer): Promise<{ found: Outline[]; problem: string | null }> {
   try {
     const client = await getAiClient();
     if (!client) return { found: [], problem: "off" };
@@ -27,8 +28,8 @@ async function look(display: Buffer): Promise<{ found: Quad[]; problem: string |
     if (!parsed.success) throw new AiError("BadOutput", "Claude's answer didn't match the schema.");
     await noteAiSuccess();
     const at = (p: { x: number; y: number }) => [p.x / info.width, p.y / info.height] as const;
-    const quads = parsed.data.receipts.map((r): Quad => [at(r.top_left), at(r.top_right), at(r.bottom_right), at(r.bottom_left)]);
-    return { found: tidy(quads).map((q) => grow(q)), problem: null };
+    const outlines = parsed.data.receipts.map((r): Outline => ({ q: [at(r.top_left), at(r.top_right), at(r.bottom_right), at(r.bottom_left)] satisfies Quad, problem: r.problem, retake: null }));
+    return { found: tidy(outlines).map((x) => ({ ...x, q: grow(x.q) })), problem: null };
   } catch (err) {
     console.error(err);
     await noteAiError(err);
@@ -43,5 +44,5 @@ export async function runFind(splitId: string): Promise<void> {
   if (!split) return;
   const { found, problem } = await look(await getFile(split.displayKey));
   // They may have started drawing meanwhile: leave that alone.
-  await db.update(s).set({ status: "ready", found, problem }).where(and(eq(s.id, splitId), eq(s.status, "finding")));
+  await db.update(s).set({ status: "ready", ...store(found), problem }).where(and(eq(s.id, splitId), eq(s.status, "finding")));
 }

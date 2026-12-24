@@ -4,15 +4,14 @@ import { and, eq } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/lib/db";
-import { isUsable, MAX_RECEIPTS, type Quad } from "@/lib/photo/quad";
+import { parseOutlines } from "@/lib/photo/outlines";
+import type { Outline } from "@/lib/photo/quad";
 import { discardSplit, fileSplit, lookAgain } from "@/lib/photo/splits";
 import { assertUser, AuthError } from "@/lib/session";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const Uuid = z.string().uuid();
-const n = z.number().min(0).max(1);
-const Quads = z.array(z.array(z.tuple([n, n])).length(4)).min(1).max(MAX_RECEIPTS);
 
 function fail(err: unknown): { ok: false; error: string } {
   if (err instanceof AuthError) return { ok: false, error: err.message };
@@ -20,12 +19,12 @@ function fail(err: unknown): { ok: false; error: string } {
   return { ok: false, error: "That didn’t work. Your photo is still here, so try again." };
 }
 
-export async function saveSplitPhoto(id: string, raw: Quad[]): Promise<Result<{ ids: string[]; failed: number }>> {
+export async function saveSplitPhoto(id: string, raw: Outline[]): Promise<Result<{ ids: string[]; failed: number }>> {
   try {
     const user = await assertUser("member");
-    const quads = Quads.safeParse(raw);
-    if (!Uuid.safeParse(id).success || !quads.success || !(quads.data as unknown as Quad[]).every(isUsable)) return { ok: false, error: "One of the outlines can’t be cut out. Fix it or remove it." };
-    const r = await fileSplit(user.id, id, quads.data as unknown as Quad[]);
+    const outlines = parseOutlines(raw);
+    if (!Uuid.safeParse(id).success || !outlines) return { ok: false, error: "One of the outlines can’t be cut out. Fix it or remove it." };
+    const r = await fileSplit(user.id, id, outlines);
     return r ? { ok: true, ...r } : { ok: false, error: "This photo is already being filed." };
   } catch (err) {
     return fail(err);

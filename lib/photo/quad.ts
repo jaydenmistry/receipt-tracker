@@ -8,7 +8,18 @@ export type Point = readonly [number, number];
 /** A receipt's corners as it's read: top left, top right, bottom right, bottom left. So an upside-down one starts at the bottom right of the photo. */
 export type Quad = readonly [Point, Point, Point, Point];
 
+/** One receipt in a photo of several. */
+export interface Outline {
+  q: Quad;
+  /** What may stop it being read. */
+  problem: "blurry" | "cut_off" | "covered" | null;
+  /** The photo taken of just this one, used instead of the cut-out. */
+  retake: string | null;
+}
+
 export const MAX_RECEIPTS = 20;
+/** Narrower than this, in the photo's own pixels, and small print starts to go missing. */
+export const NARROW = 300;
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 const cross = (a: Point, b: Point, c: Point) => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
@@ -96,22 +107,22 @@ export function cut(src: { data: Uint8Array; width: number; height: number; chan
  * What was found, made safe to use: usable outlines only, each receipt once,
  * in reading order (rows from the top, left to right).
  */
-export function tidy(found: readonly Quad[]): Quad[] {
-  const middle = (q: Quad): Point => [q.reduce((s, p) => s + p[0], 0) / 4, q.reduce((s, p) => s + p[1], 0) / 4];
-  const kept: Quad[] = [];
+export function tidy<T extends { q: Quad }>(found: readonly T[]): T[] {
+  const middle = ({ q }: T): Point => [q.reduce((s, p) => s + p[0], 0) / 4, q.reduce((s, p) => s + p[1], 0) / 4];
+  const kept: T[] = [];
   for (const raw of found) {
-    const q = raw.map(([x, y]) => [clamp(x), clamp(y)] as const) as unknown as Quad;
-    if (!isUsable(q)) continue;
+    const x = { ...raw, q: raw.q.map(([a, b]) => [clamp(a), clamp(b)] as const) as unknown as Quad };
+    if (!isUsable(x.q)) continue;
     // The same one twice: each has the other's middle in it.
-    if (kept.some((k) => inside(k, middle(q)) && inside(q, middle(k)))) continue;
-    kept.push(q);
+    if (kept.some((k) => inside(k.q, middle(x)) && inside(x.q, middle(k)))) continue;
+    kept.push(x);
   }
-  const rows: Quad[][] = [];
-  for (const q of kept.sort((a, b) => middle(a)[1] - middle(b)[1])) {
+  const rows: T[][] = [];
+  for (const x of kept.sort((a, b) => middle(a)[1] - middle(b)[1])) {
     const row = rows.at(-1);
-    const tall = (x: Quad) => Math.max(...x.map((p) => p[1])) - Math.min(...x.map((p) => p[1]));
-    if (row && middle(q)[1] - middle(row[0]!)[1] < tall(row[0]!) / 2) row.push(q);
-    else rows.push([q]);
+    const tall = ({ q }: T) => Math.max(...q.map((p) => p[1])) - Math.min(...q.map((p) => p[1]));
+    if (row && middle(x)[1] - middle(row[0]!)[1] < tall(row[0]!) / 2) row.push(x);
+    else rows.push([x]);
   }
   return rows.flatMap((r) => r.sort((a, b) => middle(a)[0] - middle(b)[0])).slice(0, MAX_RECEIPTS);
 }

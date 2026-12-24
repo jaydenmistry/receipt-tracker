@@ -72,6 +72,8 @@ export interface ProcessedImage {
   thumb: Buffer; // 480px wide JPEG
   width: number;
   height: number;
+  /** The long side of the photo as it came, in pixels. */
+  longSide: number;
   dhash: string;
 }
 
@@ -95,6 +97,7 @@ export async function processImage(buf: Buffer, type: SniffedType): Promise<Proc
     thumb,
     width: display.info.width,
     height: display.info.height,
+    longSide: await sharp(input).metadata().then((m) => Math.max(m.width, m.height)),
     dhash: await dHash(display.data),
   };
 }

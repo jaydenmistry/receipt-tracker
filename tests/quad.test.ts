@@ -29,6 +29,8 @@ const quarters = (c: { data: Uint8Array; width: number; height: number }) =>
     [0.75, 0.75],
   ].map(([u, v]) => c.data[Math.floor(v! * c.height) * c.width + Math.floor(u! * c.width)]);
 
+const tidied = (list: Quad[]) => tidy(list.map((q) => ({ q }))).map((x) => x.q);
+
 describe("cutting a receipt out", () => {
   it("gives a flat, upright one whichever way it was lying", () => {
     const tilted: Quad = [[0.3, 0.1], [0.7, 0.2], [0.62, 0.9], [0.2, 0.75]];
@@ -68,8 +70,8 @@ describe("outlines", () => {
   it("lists each receipt once, in reading order, even when a row isn't quite level", () => {
     const [one, two, three, four] = [box(0.05, 0.12, 0.25, 0.3), box(0.4, 0.08, 0.25, 0.3), box(0.7, 0.15, 0.25, 0.3), box(0.1, 0.6, 0.3, 0.3)];
     const again = box(0.41, 0.09, 0.25, 0.3);
-    expect(tidy([four, three, two, again, one])).toEqual([one, two, three, four]);
-    expect(tidy([[[0, 0], [2, 0], [2, 1], [0, 1]] as Quad])).toEqual([box(0, 0, 1, 1)]); // pulled back onto the photo
+    expect(tidied([four, three, two, again, one])).toEqual([one, two, three, four]);
+    expect(tidied([[[0, 0], [2, 0], [2, 1], [0, 1]] as Quad])).toEqual([box(0, 0, 1, 1)]); // pulled back onto the photo
   });
   it("knows what's inside", () => {
     expect(inside(box(0.2, 0.2, 0.2, 0.2), [0.3, 0.3])).toBe(true);

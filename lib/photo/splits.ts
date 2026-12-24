@@ -8,7 +8,8 @@ import { enqueue } from "@/lib/jobs";
 import { type IncomingFile, IngestError, ingestReceipt } from "@/lib/receipts/ingest";
 import { contactWho, userWho } from "@/lib/split/shares";
 import { getFile, putFile, removeDir } from "@/lib/storage";
-import { cut, type Quad } from "./quad";
+import { store } from "./outlines";
+import { cut, type Outline } from "./quad";
 
 /**
  * One photo of several receipts: Claude finds them, the person who took it
@@ -41,7 +42,7 @@ export async function startSplit(input: { file: IncomingFile; userId: string; op
   try {
     await putFile(originalKey, input.file.data);
     await putFile(displayKey, img.display);
-    await db.insert(s).values({ id, userId: input.userId, originalKey, displayKey, width: img.width, height: img.height, sha256: sha, options: input.options, fromReceiptId: input.fromReceiptId });
+    await db.insert(s).values({ id, userId: input.userId, originalKey, displayKey, width: img.width, height: img.height, longSide: img.longSide, sha256: sha, options: input.options, fromReceiptId: input.fromReceiptId });
   } catch (err) {
     await removeDir(dirOf(id)).catch(() => {});
     throw err;
@@ -55,14 +56,14 @@ const queueFind = (id: string) => enqueue("find", { splitId: id }, { maxAttempts
 
 /** Has Claude look at a photo once more, when nothing in it has been outlined. */
 export async function lookAgain(userId: string, id: string): Promise<void> {
-  const again = await db.update(s).set({ status: "finding", found: [], problem: null }).where(and(eq(s.id, id), eq(s.userId, userId), eq(s.status, "ready"))).returning({ id: s.id });
+  const again = await db.update(s).set({ status: "finding", ...store([]), problem: null }).where(and(eq(s.id, id), eq(s.userId, userId), eq(s.status, "ready"))).returning({ id: s.id });
   if (again.length) await queueFind(id);
 }
 
 /** Several receipts that were filed as one: starts over from its photo, for the same people. */
 export async function splitReceiptPhoto(userId: string, receipt: Receipt): Promise<{ id: string } | null> {
   const f = schema.receiptFiles;
-  const files = await db.select().from(f).where(eq(f.receiptId, receipt.id));
+  const files = await db.select().from(f).where(and(eq(f.receiptId, receipt.id), ne(f.kind, "replaced")));
   if (files.length !== 1 || files[0]!.kind !== "page") return null;
   const sh = schema.receiptShares;
   const shares = receipt.paidById ? await db.select({ userId: sh.userId, contactId: sh.contactId }).from(sh).where(eq(sh.receiptId, receipt.id)) : [];
@@ -91,21 +92,45 @@ export async function openSplits(userId: string): Promise<{ id: string; finding:
   return rows.map((r) => ({ id: r.id, finding: r.status === "finding", receipts: r.found.length }));
 }
 
+const retakeKey = (id: string, retake: string) => `${dirOf(id)}/retake-${retake}`;
+/** The copy of a retaken photo that's shown. */
+export const retakeShown = (id: string, retake: string) => `${retakeKey(id, retake)}.jpg`;
+
+/** A photo of just one of the receipts, to use instead of its cut-out. The outlines are kept with it, as they are on the screen. Null: the photo was filed or thrown away. */
+export async function retakeOne(userId: string, id: string, file: IncomingFile, outlines: readonly Outline[], at: number): Promise<string | null> {
+  const type = sniff(file.data);
+  if (!type || type === "pdf") throw new IngestError("That isn't a photo.", 415);
+  const split = await getSplit(userId, id);
+  if (split?.status !== "ready" || !outlines[at]) return null;
+  const img = await processImage(file.data, type).catch(() => {
+    throw new IngestError("That photo couldn't be opened. Is it a damaged file?", 422);
+  });
+  const retake = randomUUID();
+  await putFile(retakeKey(id, retake), file.data);
+  await putFile(retakeShown(id, retake), img.display);
+  const kept = await db
+    .update(s)
+    .set(store(outlines.map((x, i) => (i === at ? { ...x, retake } : x))))
+    .where(and(eq(s.id, id), eq(s.userId, userId), eq(s.status, "ready")))
+    .returning({ id: s.id });
+  return kept.length ? retake : null;
+}
+
 /** Cuts and files every outline. Safe to repeat: the same cut twice is the same file, which is only filed once. */
-export async function fileSplit(userId: string, id: string, quads: readonly Quad[]): Promise<{ ids: string[]; failed: number } | null> {
+export async function fileSplit(userId: string, id: string, outlines: readonly Outline[]): Promise<{ ids: string[]; failed: number } | null> {
   // Once at a time, unless the server was restarted in the middle of it.
   const free = or(eq(s.status, "ready"), and(eq(s.status, "filing"), lt(s.filedAt, new Date(Date.now() - 5 * 60_000))));
   const [split] = await db.update(s).set({ status: "filing", filedAt: new Date() }).where(and(eq(s.id, id), eq(s.userId, userId), free)).returning();
   if (!split) return null;
   try {
-    const original = await getFile(split.originalKey);
-    const photo = await uprightPixels(original, sniff(original)!);
+    // Not opened at all when every one of them was photographed again.
+    const photo = outlines.some((x) => !x.retake) ? await getFile(split.originalKey).then((original) => uprightPixels(original, sniff(original)!)) : null;
     const { source, visibility, note, bought } = split.options;
     const ids: string[] = [];
     let failed = 0;
-    for (const [i, q] of quads.entries()) {
+    for (const [i, x] of outlines.entries()) {
       try {
-        const data = await pixelsToJpeg(cut(photo, q), photo.channels);
+        const data = x.retake ? await getFile(retakeKey(id, x.retake)) : await pixelsToJpeg(cut(photo!, x.q), photo!.channels);
         ids.push((await ingestReceipt({ files: [{ data, name: `Receipt ${i + 1}` }], uploadedById: userId, bought, visibility, source, note, cutOut: true })).id);
       } catch (err) {
         console.error(err);
@@ -114,14 +139,14 @@ export async function fileSplit(userId: string, id: string, quads: readonly Quad
     }
     if (ids.length === 0) throw new Error("no receipt could be cut out");
     await db.transaction(async (tx) => {
-      await tx.update(s).set({ status: "done", found: [...quads], receiptIds: ids }).where(eq(s.id, id));
+      await tx.update(s).set({ status: "done", ...store(outlines), receiptIds: ids }).where(eq(s.id, id));
       const r = schema.receipts;
       const old = split.fromReceiptId ? await tx.update(r).set({ deletedAt: new Date(), updatedAt: new Date() }).where(and(eq(r.id, split.fromReceiptId), isNull(r.deletedAt))).returning({ id: r.id }) : [];
       if (old.length) await tx.insert(schema.receiptEvents).values({ receiptId: old[0]!.id, userId, type: "deleted", data: { cutInto: ids } });
     });
     return { ids, failed };
   } catch (err) {
-    await db.update(s).set({ status: "ready", found: [...quads] }).where(eq(s.id, id));
+    await db.update(s).set({ status: "ready", ...store(outlines) }).where(eq(s.id, id));
     throw err;
   }
 }

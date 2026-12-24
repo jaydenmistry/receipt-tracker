@@ -1,22 +1,25 @@
 "use client";
 
-import { Loader2, Plus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { Camera, Loader2, Plus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { sendPhoto, useCamera } from "@/components/RetakeButton";
 import { Sheet } from "@/components/Sheet";
 import { toast } from "@/components/Toaster";
+import { buzz } from "@/lib/client/haptics";
 import { plural } from "@/lib/format";
-import { cut, isUsable, MAX_RECEIPTS, type Point, type Quad, turn } from "@/lib/photo/quad";
+import { cut, cutSize, isUsable, MAX_RECEIPTS, NARROW, type Outline, type Point, type Quad, turn } from "@/lib/photo/quad";
 import { discardPhoto, findAgain, saveSplitPhoto } from "../actions";
 
 interface Photo {
   url: string;
   width: number;
   height: number;
+  /** Of the photo as it was sent, which is what gets cut up. */
+  longSide: number | null;
 }
-interface Item {
+interface Item extends Outline {
   key: number;
-  q: Quad;
 }
 
 const PROBLEM: Record<string, string> = {
@@ -25,6 +28,19 @@ const PROBLEM: Record<string, string> = {
   login: "Claude isn’t signed in on the server, so it couldn’t look at this photo. Outline each receipt yourself, or try again once that’s fixed.",
   failed: "Claude couldn’t look at this photo. Try again, or outline each receipt yourself.",
 };
+/** What may stop one being read: a word for its picture, and what to do about it. */
+const HINT = {
+  blurry: ["Blurry", "This one looks blurry."],
+  cut_off: ["Cut off", "Part of this one is outside the photo."],
+  covered: ["Covered", "Something covers part of this one."],
+  small: ["Small", "This one is small in the photo, so its print may be hard to read."],
+} as const;
+function hintFor(x: Outline, photo: Photo): keyof typeof HINT | null {
+  if (x.retake) return null;
+  if (x.problem) return x.problem;
+  const k = photo.longSide ? photo.longSide / Math.max(photo.width, photo.height) : null;
+  return k && cutSize(x.q, photo.width * k, photo.height * k, Infinity).width < NARROW ? "small" : null;
+}
 const CORNERS = ["Top left", "Top right", "Bottom right", "Bottom left"];
 const START: Quad = [
   [0.3, 0.3],
@@ -36,15 +52,25 @@ const points = (q: Quad) => q.map((p) => p.join(",")).join(" ");
 const middle = (q: Quad): Point => [q.reduce((s, p) => s + p[0], 0) / 4, q.reduce((s, p) => s + p[1], 0) / 4];
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
+/** The photo someone is watching Claude look through, so the answer can be felt when it comes. */
+let watching: string | null = null;
+export function Waiting({ id }: { id: string }) {
+  useEffect(() => {
+    watching = id;
+  }, [id]);
+  return null;
+}
+
 /**
  * The outlines Claude drew, over the photo, and what each one cuts out. The
  * cut-outs are made with the code the server files them with, so what's shown
- * is what gets saved. Tapping one zooms in to move its corners.
+ * is what gets saved. Tapping one zooms in to move its corners, or to take a
+ * photo of just that one while the paper is still at hand.
  */
-export function SplitEditor({ id, photo, found, problem }: { id: string; photo: Photo; found: Quad[]; problem: string | null }) {
+export function SplitEditor({ id, photo, outlines, problem }: { id: string; photo: Photo; outlines: Outline[]; problem: string | null }) {
   const router = useRouter();
-  const [items, setItems] = useState<Item[]>(() => found.map((q, key) => ({ key, q })));
-  const nextKey = useRef(found.length);
+  const [items, setItems] = useState<Item[]>(() => outlines.map((x, key) => ({ ...x, key })));
+  const nextKey = useRef(outlines.length);
   const pixels = usePixels(photo.url);
   // The sheet keeps what it was showing while it slides away.
   const [fixing, setFixing] = useState<{ key: number; from: Quad; isNew: boolean } | null>(null);
@@ -52,15 +78,42 @@ export function SplitEditor({ id, photo, found, problem }: { id: string; photo: 
   const [discarding, setDiscarding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [sending, setSending] = useState(false);
+  const [sheetError, setSheetError] = useState<string | null>(null);
   const current = items.findIndex((i) => i.key === fixing?.key);
+  const shown = items[current];
+  const hint = shown ? hintFor(shown, photo) : null;
+  const doubtful = items.filter((i) => hintFor(i, photo)).length;
   const tilt = photo.width / photo.height;
+
+  useEffect(() => {
+    if (watching !== id) return;
+    watching = null;
+    if (problem !== "skipped") buzz(problem || outlines.length === 0 ? "wrong" : "done");
+  }, [id, problem, outlines.length]);
+
+  const plain = (list: Item[]): Outline[] => list.map(({ q, problem: p, retake }) => ({ q, problem: p, retake }));
+  const camera = useCamera(async (file) => {
+    if (!shown) return;
+    setSending(true);
+    setSheetError(null);
+    const r = await sendPhoto<{ retake: string }>(`/api/splits/${id}`, file, { outlines: JSON.stringify(plain(items)), at: String(current) });
+    setSending(false);
+    if (!r.ok) {
+      buzz("wrong");
+      return setSheetError(r.error);
+    }
+    buzz("done");
+    setItems((l) => l.map((i) => (i.key === shown.key ? { ...i, retake: r.body.retake } : i)));
+  });
 
   function fix(item: Item, isNew = false) {
     setFixing({ key: item.key, from: item.q, isNew });
+    setSheetError(null);
     setOpen(true);
   }
   function add() {
-    const item = { key: nextKey.current++, q: START };
+    const item: Item = { key: nextKey.current++, q: START, problem: null, retake: null };
     setItems([...items, item]);
     fix(item, true);
   }
@@ -80,15 +133,18 @@ export function SplitEditor({ id, photo, found, problem }: { id: string; photo: 
   function save() {
     setError(null);
     start(async () => {
-      const r = await saveSplitPhoto(
-        id,
-        items.map((i) => i.q),
-      ).catch(() => ({ ok: false as const, error: "No connection. Your photo is still here, so try again." }));
+      const r = await saveSplitPhoto(id, plain(items)).catch(() => ({ ok: false as const, error: "No connection. Your photo is still here, so try again." }));
       if (!r.ok) return setError(r.error);
       toast(r.failed ? { message: `Saved ${plural(r.ids.length, "receipt")}. ${r.failed} couldn’t be cut out.`, tone: "error" } : { message: `Saved ${plural(r.ids.length, "receipt")}` });
       router.replace(`/scan?added=${id}`);
     });
   }
+
+  const takePhoto = (
+    <button type="button" className="btn-secondary h-auto min-h-12 w-full py-2" disabled={sending} onClick={camera.open}>
+      {sending ? <Loader2 size={17} className="animate-spin" aria-hidden /> : <Camera size={17} aria-hidden />} {sending ? "Sending the photo…" : shown?.retake ? "Take it again" : "Take a photo of just this one"}
+    </button>
+  );
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
@@ -109,13 +165,13 @@ export function SplitEditor({ id, photo, found, problem }: { id: string; photo: 
         {/* The cut-outs below do the same with a keyboard. */}
         <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden>
           {items.map((i) => (
-            <polygon key={i.key} points={points(i.q)} className="cursor-pointer fill-accent/15 stroke-accent" strokeWidth={3} strokeLinejoin="round" vectorEffect="non-scaling-stroke" onClick={() => !pending && fix(i)} />
+            <polygon key={i.key} points={points(i.q)} className={`cursor-pointer ${i.retake ? "fill-black/45 stroke-white/70" : hintFor(i, photo) ? "fill-warn/15 stroke-warn" : "fill-accent/15 stroke-accent"}`} strokeWidth={3} strokeLinejoin="round" vectorEffect="non-scaling-stroke" onClick={() => !pending && fix(i)} />
           ))}
         </svg>
         {items.map((i, n) => {
           const [x, y] = middle(i.q);
           return (
-            <span key={i.key} aria-hidden className="tnum pointer-events-none absolute flex size-7 -translate-1/2 items-center justify-center rounded-full bg-accent text-footnote font-semibold text-accent-ink" style={{ left: `${x * 100}%`, top: `${y * 100}%` }}>
+            <span key={i.key} aria-hidden className={`tnum pointer-events-none absolute flex size-7 -translate-1/2 items-center justify-center rounded-full text-footnote font-semibold ${hintFor(i, photo) ? "bg-warn text-surface" : "bg-accent text-accent-ink"}`} style={{ left: `${x * 100}%`, top: `${y * 100}%` }}>
               {n + 1}
             </span>
           );
@@ -124,18 +180,30 @@ export function SplitEditor({ id, photo, found, problem }: { id: string; photo: 
 
       <div>
         <h2 className="px-1 text-headline">{plural(items.length, "receipt")}</h2>
-        {items.length > 0 && <p className="px-1 text-footnote text-ink-2">Tap one to move its corners, turn it or remove it.</p>}
+        {items.length > 0 && (
+          <p className={`px-1 text-footnote ${doubtful ? "text-warn" : "text-ink-2"}`}>
+            {doubtful ? `${doubtful === items.length ? (doubtful === 1 ? "It" : "They") : doubtful} may be hard to read. Tap ${doubtful === 1 ? "it" : "one"} to take a new photo of just that receipt.` : "Tap one to move its corners, turn it, take a better photo of it or remove it."}
+          </p>
+        )}
         <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
-          {items.map((i, n) => (
-            <li key={i.key}>
-              <button type="button" disabled={pending} onClick={() => fix(i)} aria-label={`Fix receipt ${n + 1}`} className="pressable relative flex h-36 w-full items-center justify-center rounded-xl bg-surface-2 p-2">
-                <CutOut pixels={pixels} q={i.q} />
-                <span aria-hidden className="tnum absolute bottom-1.5 left-1.5 rounded-md bg-black/60 px-1.5 text-footnote font-medium text-white">
-                  {n + 1}
-                </span>
-              </button>
-            </li>
-          ))}
+          {items.map((i, n) => {
+            const h = hintFor(i, photo);
+            return (
+              <li key={i.key}>
+                <button type="button" disabled={pending} onClick={() => fix(i)} aria-label={`Fix receipt ${n + 1}${h ? `, ${HINT[h][0].toLowerCase()}` : i.retake ? ", new photo" : ""}`} className={`pressable relative flex h-36 w-full items-center justify-center overflow-hidden rounded-xl bg-surface-2 p-2 ${h ? "ring-2 ring-warn" : ""}`}>
+                  {i.retake ? <img src={`${photo.url}?retake=${i.retake}`} alt="" className="max-h-full max-w-full rounded object-contain" /> : <CutOut pixels={pixels} q={i.q} />}
+                  <span aria-hidden className="tnum absolute bottom-1.5 left-1.5 rounded-md bg-black/60 px-1.5 text-footnote font-medium text-white">
+                    {n + 1}
+                  </span>
+                  {(h || i.retake) && (
+                    <span aria-hidden className={`absolute top-1.5 right-1.5 flex items-center gap-1 rounded-md px-1.5 py-0.5 text-footnote font-medium ${h ? "bg-warn-soft text-warn" : "bg-black/60 text-white"}`}>
+                      {h ? HINT[h][0] : <Camera size={14} />}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
           {items.length < MAX_RECEIPTS && (
             <li>
               <button type="button" disabled={pending} onClick={add} className="pressable flex h-36 w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-line px-1 text-center text-callout font-medium text-ink-2 hover:border-accent hover:text-accent">
@@ -170,27 +238,55 @@ export function SplitEditor({ id, photo, found, problem }: { id: string; photo: 
         open={open && current >= 0}
         onClose={() => setOpen(false)}
         title={fixing?.isNew ? "Outline a receipt" : `Receipt ${current + 1}`}
-        description="Drag each circle onto a corner of the receipt."
+        description={shown?.retake ? "This photo is used instead of the one with all of them." : "Drag each circle onto a corner of the receipt."}
         footer={
           <div className="grid grid-cols-[repeat(auto-fit,minmax(4.9rem,1fr))] gap-2">
-            <button type="button" className="btn-secondary h-auto min-h-12 px-2 py-2 text-bad" onClick={() => remove(current)}>
+            <button type="button" className="btn-secondary h-auto min-h-12 px-2 py-2 text-bad" disabled={sending} onClick={() => remove(current)}>
               <Trash2 size={17} aria-hidden /> Remove
             </button>
-            <button type="button" className="btn-secondary h-auto min-h-12 px-2 py-2" onClick={() => setItems(items.map((i, n) => (n === current ? { ...i, q: turn(i.q) } : i)))}>
-              <RotateCcw size={17} aria-hidden /> Turn
-            </button>
-            <button type="button" className="btn-primary h-auto min-h-12 px-2 py-2" onClick={() => setOpen(false)}>
+            {!shown?.retake && (
+              <button type="button" className="btn-secondary h-auto min-h-12 px-2 py-2" disabled={sending} onClick={() => setItems(items.map((i, n) => (n === current ? { ...i, q: turn(i.q) } : i)))}>
+                <RotateCcw size={17} aria-hidden /> Turn
+              </button>
+            )}
+            <button type="button" className="btn-primary h-auto min-h-12 px-2 py-2" disabled={sending} onClick={() => setOpen(false)}>
               Done
             </button>
           </div>
         }
       >
-        {fixing && current >= 0 && (
+        {camera.input}
+        {fixing && shown && (
           <div className="space-y-3">
-            <Corners key={fixing.key} photo={photo} q={items[current]!.q} around={fixing.isNew ? null : fixing.from} onChange={(q) => setItems((l) => l.map((i) => (i.key === fixing.key ? { ...i, q } : i)))} />
-            <div className="flex h-36 items-center justify-center rounded-xl bg-surface-2 p-2">
-              <CutOut pixels={pixels} q={items[current]!.q} />
-            </div>
+            {shown.retake ? (
+              <div className="flex h-[46dvh] items-center justify-center rounded-2xl bg-surface-2 p-2">
+                <img src={`${photo.url}?retake=${shown.retake}`} alt={`The new photo of receipt ${current + 1}`} className="max-h-full max-w-full rounded-lg object-contain" />
+              </div>
+            ) : (
+              <>
+                {hint && (
+                  <div className="space-y-2.5 rounded-2xl bg-warn-soft p-3">
+                    <p className="px-1 text-callout text-warn">{HINT[hint][1]}</p>
+                    {takePhoto}
+                  </div>
+                )}
+                <Corners key={fixing.key} photo={photo} q={shown.q} around={fixing.isNew ? null : fixing.from} onChange={(q) => setItems((l) => l.map((i) => (i.key === fixing.key ? { ...i, q } : i)))} />
+                <div className="flex h-36 items-center justify-center rounded-xl bg-surface-2 p-2">
+                  <CutOut pixels={pixels} q={shown.q} />
+                </div>
+              </>
+            )}
+            {sheetError && (
+              <p className="rounded-xl bg-bad-soft px-4 py-2.5 text-callout text-bad" role="alert">
+                {sheetError}
+              </p>
+            )}
+            {!hint && takePhoto}
+            {shown.retake && (
+              <button type="button" className="btn-ghost h-auto min-h-11 w-full py-2" disabled={sending} onClick={() => setItems((l) => l.map((i) => (i.key === shown.key ? { ...i, retake: null } : i)))}>
+                Go back to the first photo
+              </button>
+            )}
           </div>
         )}
       </Sheet>
@@ -277,6 +373,7 @@ function Corners({ photo, q, around, onChange }: { photo: Photo; q: Quad; around
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.currentTarget.setPointerCapture(e.pointerId);
+              buzz("tick");
               const [px, py] = at(e);
               drag.current = { corner: i, dx: x - px, dy: y - py };
             }}
