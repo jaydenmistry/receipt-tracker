@@ -48,6 +48,22 @@ describe("allocate", () => {
   });
 });
 
+describe("money coming back", () => {
+  const by = (over: Partial<SpendReceipt>) => allocate(r(over)).map((a) => [a.categoryId, a.cents]);
+  it("comes off each category it was spent in", () => {
+    expect(by({ totalCents: -5_350, items: [{ categoryId: "home", totalCents: -3_000, returned: true }, { categoryId: "clothes", totalCents: -2_000, returned: true }] })).toEqual([["home", -3_210], ["clothes", -2_140]]);
+  });
+  it("lowers one category and raises another in an exchange, tax included", () => {
+    const parts = by({ totalCents: 2_688, items: [{ categoryId: "home", totalCents: -3_999, returned: true }, { categoryId: "clothes", totalCents: 6_499 }] });
+    expect(parts).toEqual([["home", -4_300], ["clothes", 6_988]]);
+    expect(parts.reduce((s, [, c]) => s + Number(c), 0)).toBe(2_688);
+    expect(by({ totalCents: 0, items: [{ categoryId: "home", totalCents: -2_000, returned: true }, { categoryId: "clothes", totalCents: 2_000 }] })).toEqual([["home", -2_000], ["clothes", 2_000]]);
+  });
+  it("still keeps a big coupon with the rest of its receipt", () => {
+    expect(by({ totalCents: 1_000, categoryId: "groceries", items: [{ categoryId: "groceries", totalCents: 1_500 }, { categoryId: "home", totalCents: -500 }] })).toEqual([["groceries", 1_000]]);
+  });
+});
+
 describe("allocating a split receipt", () => {
   const people = (...who: string[]) => who.map((w) => ({ who: w, cents: null }));
   const items = [

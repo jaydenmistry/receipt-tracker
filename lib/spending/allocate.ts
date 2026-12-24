@@ -20,7 +20,7 @@ export interface SpendReceipt {
   totalCents: number;
   merchantId: string | null;
   merchantName: string | null;
-  items: { categoryId: string | null; totalCents: number; who?: Who[] }[];
+  items: { categoryId: string | null; totalCents: number; who?: Who[]; returned?: boolean }[];
   /** When it's for several people, or someone without an account. `outside`: friends, whose share isn't our spending. */
   split?: Pick<SplitInput, "payer" | "mode" | "people"> & { outside: ReadonlySet<Who> };
 }
@@ -62,15 +62,25 @@ function byCategory(r: SpendReceipt): Allocation[] {
     groups.set(cat, (groups.get(cat) ?? 0) + it.totalCents);
   }
   const entries = [...groups.entries()];
-  // One bucket, no items, or discounts outweighing a bucket: keep it simple and honest.
-  if (entries.length <= 1 || entries.some(([, v]) => v <= 0)) {
-    return [{ ...base, categoryId: entries.length === 1 ? entries[0]![0] : r.categoryId, cents: r.totalCents }];
+  const whole = (categoryId: string | null) => [{ ...base, categoryId, cents: r.totalCents }];
+  if (entries.length <= 1) return whole(entries[0] ? entries[0][0] : r.categoryId);
+  const each = (parts: number[]) => entries.map(([categoryId], i) => ({ ...base, categoryId, cents: parts[i]! })).filter((a) => a.cents !== 0);
+
+  // All bought, or all given back.
+  if (entries.every(([, v]) => (r.totalCents < 0 ? v < 0 : v > 0))) return each(splitProportionally(r.totalCents, entries.map(([, v]) => Math.abs(v))));
+
+  // An exchange: what came back lowers its own category, and what was taken home raises its own. Tax goes with both.
+  if (r.items.some((it) => it.returned)) {
+    const sum = entries.reduce((s, [, v]) => s + v, 0);
+    const rate = sum === r.totalCents ? 1 : r.totalCents / sum;
+    if (rate >= 0.8 && rate <= 1.3) {
+      const parts = entries.map(([, v]) => Math.round(v * rate));
+      parts[0]! += r.totalCents - parts.reduce((s, v) => s + v, 0);
+      return each(parts);
+    }
   }
-  const parts = splitProportionally(
-    r.totalCents,
-    entries.map(([, v]) => v),
-  );
-  return entries.map(([categoryId], i) => ({ ...base, categoryId, cents: parts[i]! })).filter((a) => a.cents !== 0);
+  // Discounts outweighing a bucket: keep it simple and honest.
+  return whole(r.categoryId);
 }
 
 export interface CategoryNode {

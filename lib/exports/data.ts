@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, gte, inArray, lte, ne } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { visibleTo } from "@/lib/receipts/access";
 import type { SpendReceipt } from "@/lib/spending/allocate";
@@ -15,6 +15,8 @@ export interface ExportItem {
   totalCents: number;
   categoryId: string | null;
   taxType: string | null;
+  /** Given back for a refund. */
+  returned?: boolean;
   /** Who this line is for, when the receipt is split by item. */
   who?: Who[];
 }
@@ -100,12 +102,12 @@ export async function loadExportReceipts(userId: string, from: string, to: strin
     const chunk = ids.slice(i, i + 1000);
     const [li, rf] = await Promise.all([
       db.select().from(schema.lineItems).where(inArray(schema.lineItems.receiptId, chunk)).orderBy(asc(schema.lineItems.position)),
-      db.select().from(schema.receiptFiles).where(inArray(schema.receiptFiles.receiptId, chunk)).orderBy(asc(schema.receiptFiles.pageNo)),
+      db.select().from(schema.receiptFiles).where(and(inArray(schema.receiptFiles.receiptId, chunk), ne(schema.receiptFiles.kind, "replaced"))).orderBy(asc(schema.receiptFiles.pageNo)),
     ]);
     for (const it of li)
       items.set(it.receiptId, [
         ...(items.get(it.receiptId) ?? []),
-        { description: it.normalizedName ?? it.description, quantity: it.quantity, unitPriceCents: it.unitPriceCents, totalCents: it.totalCents, categoryId: it.categoryId, taxType: it.taxType, who: splits.get(it.receiptId)?.lines.get(it.id) },
+        { description: it.normalizedName ?? it.description, quantity: it.quantity, unitPriceCents: it.unitPriceCents, totalCents: it.totalCents, categoryId: it.categoryId, taxType: it.taxType, returned: it.returned, who: splits.get(it.receiptId)?.lines.get(it.id) },
       ]);
     for (const f of rf) files.set(f.receiptId, [...(files.get(f.receiptId) ?? []), { kind: f.kind, pageNo: f.pageNo, originalKey: f.originalKey, displayKey: f.displayKey, mime: f.mime }]);
   }

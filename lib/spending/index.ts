@@ -45,13 +45,13 @@ export async function loadAllocations(scope: SpendScope, from: string, to: strin
     .where(and(...where));
   if (rows.length === 0) return [];
 
-  const items = new Map<string, { id: string; categoryId: string | null; totalCents: number }[]>();
+  const items = new Map<string, { id: string; categoryId: string | null; totalCents: number; returned: boolean }[]>();
   const ids = rows.map((x) => x.id);
   const split = rows.filter((x) => x.splitMode !== null).map((x) => x.id);
   const [splits, outside] = split.length ? await Promise.all([loadSplits(split), outsiders()]) : [];
   for (let i = 0; i < ids.length; i += 1000) {
     const chunk = await db
-      .select({ id: schema.lineItems.id, receiptId: schema.lineItems.receiptId, categoryId: schema.lineItems.categoryId, totalCents: schema.lineItems.totalCents })
+      .select({ id: schema.lineItems.id, receiptId: schema.lineItems.receiptId, categoryId: schema.lineItems.categoryId, totalCents: schema.lineItems.totalCents, returned: schema.lineItems.returned })
       .from(schema.lineItems)
       .where(inArray(schema.lineItems.receiptId, ids.slice(i, i + 1000)));
     for (const it of chunk) items.set(it.receiptId, [...(items.get(it.receiptId) ?? []), it]);
