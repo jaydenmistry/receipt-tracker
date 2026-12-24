@@ -3,7 +3,7 @@
 import type { LucideIcon } from "lucide-react";
 import { animate, m, useMotionValue, useTransform, type MotionValue } from "motion/react";
 import { useEffect, useRef } from "react";
-import { project, releaseVelocity, rubberband, SLOP, type Sample } from "@/lib/client/gesture";
+import { ACT_AT, releaseVelocity, rowSwipe, rubberband, SLOP, type Sample } from "@/lib/client/gesture";
 import { buzz } from "@/lib/client/haptics";
 
 export interface SwipeAction {
@@ -21,11 +21,11 @@ const LONG_PRESS = 480;
 // Only one row stays open: opening another closes it.
 let closeOpenRow: (() => void) | null = null;
 
-
 /**
  * A list row with iOS-style swipe actions, for touch: swipe right for
- * `leading`, left for `trailing`. A short swipe opens the row to show the
- * action's button; a long or fast one runs it straight away. A long press
+ * `leading`, left for `trailing`. A swipe opens the row to show the action's
+ * button, however fast; dragging the row most of the way across runs it, and
+ * the icon grows once letting go would. A long press
  * calls `onMenu` (the same actions, as a sheet). Mouse and keyboard users get
  * the actions as buttons from the list itself, not from here.
  */
@@ -47,6 +47,8 @@ export function SwipeRow({
   // The revealed label rides with the row's edge once the swipe goes past it.
   const leadingShift = useTransform(x, (v) => Math.max(0, v - OPEN));
   const trailingShift = useTransform(x, (v) => Math.min(0, v + OPEN));
+  const width = useRef(400);
+  const grown = useTransform(x, (v): number => (Math.abs(v) >= width.current * ACT_AT ? 1.3 : 1));
 
   const g = useRef<{
     id: number;
@@ -98,8 +100,7 @@ export function SwipeRow({
   };
 
   const run = (a: SwipeAction, velocity = 0) => {
-    const width = row.current?.offsetWidth ?? 400;
-    if (a.removes) animate(x, a === trailing ? -width : width, { type: "spring", bounce: 0, duration: 0.25, velocity }).then(a.run);
+    if (a.removes) animate(x, a === trailing ? -width.current : width.current, { type: "spring", bounce: 0, duration: 0.25, velocity }).then(a.run);
     else {
       settle(0, velocity);
       a.run();
@@ -109,6 +110,7 @@ export function SwipeRow({
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" || !e.isPrimary) return;
     x.stop();
+    width.current = row.current?.offsetWidth ?? width.current;
     suppressClick.current = false;
     g.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, from: x.get(), mode: "pending", samples: [{ t: e.timeStamp, v: e.clientX }], armed: false };
     if (onMenu) {
@@ -139,15 +141,14 @@ export function SwipeRow({
       row.current?.setPointerCapture(e.pointerId);
     }
     if (s.mode !== "swipe") return;
-    const width = row.current?.offsetWidth ?? 400;
     let next = s.from + (e.clientX - s.x0);
     // No action on a side: resist instead of revealing an empty strip.
-    if (next > 0 && !leading) next = rubberband(next, width);
-    if (next < 0 && !trailing) next = rubberband(next, width);
+    if (next > 0 && !leading) next = rubberband(next, width.current);
+    if (next < 0 && !trailing) next = rubberband(next, width.current);
     x.set(next);
     s.samples.push({ t: e.timeStamp, v: e.clientX });
     if (s.samples.length > 6) s.samples.shift();
-    const armed = Math.abs(next) > width * 0.55;
+    const armed = Math.abs(next) >= width.current * ACT_AT && Boolean(next > 0 ? leading : trailing);
     if (armed !== s.armed) {
       s.armed = armed;
       buzz("tick");
@@ -162,13 +163,11 @@ export function SwipeRow({
     if (s.mode !== "swipe") return;
     suppressClick.current = true;
     const v = e.type === "pointerup" ? releaseVelocity(s.samples, e.timeStamp) : 0;
-    const width = row.current?.offsetWidth ?? 400;
-    const at = x.get();
-    const projected = at + project(v);
-    if (trailing && at < 0 && projected < -width * 0.55) return run(trailing, v);
-    if (leading && at > 0 && projected > width * 0.55) return run(leading, v);
-    if (trailing && projected < -OPEN / 2) return settle(-OPEN, v, Math.abs(v) > 300 ? 0.15 : 0);
-    if (leading && projected > OPEN / 2) return settle(OPEN, v, Math.abs(v) > 300 ? 0.15 : 0);
+    const does = rowSwipe(x.get(), v, width.current, OPEN, { leading: Boolean(leading), trailing: Boolean(trailing) });
+    if (does === "trailing") return run(trailing!, v);
+    if (does === "leading") return run(leading!, v);
+    if (does === "open-trailing") return settle(-OPEN, v, Math.abs(v) > 300 ? 0.15 : 0);
+    if (does === "open-leading") return settle(OPEN, v, Math.abs(v) > 300 ? 0.15 : 0);
     settle(0, v);
   };
 
@@ -195,8 +194,8 @@ export function SwipeRow({
         }
       }}
     >
-      {leading && <ActionStrip action={leading} side="leading" shown={leadingShown} shift={leadingShift} onRun={() => run(leading)} />}
-      {trailing && <ActionStrip action={trailing} side="trailing" shown={trailingShown} shift={trailingShift} onRun={() => run(trailing)} />}
+      {leading && <ActionStrip action={leading} side="leading" shown={leadingShown} shift={leadingShift} grown={grown} onRun={() => run(leading)} />}
+      {trailing && <ActionStrip action={trailing} side="trailing" shown={trailingShown} shift={trailingShift} grown={grown} onRun={() => run(trailing)} />}
       <m.div style={{ x }} className="relative bg-surface">
         {children}
       </m.div>
@@ -209,12 +208,15 @@ function ActionStrip({
   side,
   shown,
   shift,
+  grown,
   onRun,
 }: {
   action: SwipeAction;
   side: "leading" | "trailing";
   shown: MotionValue<number>;
   shift: MotionValue<number>;
+  /** The icon's size: larger once letting go would run it. */
+  grown: MotionValue<number>;
   onRun: () => void;
 }) {
   const Icon = action.icon;
@@ -236,7 +238,9 @@ function ActionStrip({
         style={{ x: shift }}
         className="flex h-full w-[88px] flex-col items-center justify-center gap-1 text-caption font-medium"
       >
-        <Icon size={20} aria-hidden />
+        <m.span style={{ scale: grown }} className="transition-transform duration-150">
+          <Icon size={20} aria-hidden />
+        </m.span>
         {action.label}
       </m.button>
     </m.div>

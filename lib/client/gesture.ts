@@ -25,3 +25,23 @@ export function releaseVelocity(samples: readonly Sample[], now: number): number
   if (!first || !last || last.t - first.t < 24) return 0;
   return ((last.v - first.v) / (last.t - first.t)) * 1000;
 }
+
+/** Dragged past this share of its width, a row's action happens on letting go. */
+export const ACT_AT = 0.6;
+
+export type RowSwipe = "leading" | "trailing" | "open-leading" | "open-trailing" | "close";
+
+/**
+ * What letting go of a swiped row does. A flick only ever opens or closes it:
+ * an action takes dragging the row most of the way there, and not on its way
+ * back. `open` is how far it sits open.
+ */
+export function rowSwipe(at: number, v: number, width: number, open: number, has: { leading: boolean; trailing: boolean }): RowSwipe {
+  const back = at > 0 ? v < -150 : v > 150;
+  if (!back && has.trailing && at <= -width * ACT_AT) return "trailing";
+  if (!back && has.leading && at >= width * ACT_AT) return "leading";
+  const projected = at + project(v, 0.99);
+  if (has.trailing && at < 0 && projected < -open / 2) return "open-trailing";
+  if (has.leading && at > 0 && projected > open / 2) return "open-leading";
+  return "close";
+}
