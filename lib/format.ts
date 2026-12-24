@@ -60,11 +60,20 @@ export function formatMonth(key: string): string {
   return formatDate(`${key}-01`, "month");
 }
 
-export function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return (parts[0]![0]! + parts[parts.length - 1]![0]!).toUpperCase();
+/** One letter for a person. In a family the second one is the surname's, so it's the same for everybody. */
+export function initial(name: string): string {
+  return [...name.trim()][0]?.toUpperCase() ?? "?";
+}
+
+/** A day in a list: "Today", "Yesterday", then "Wed 23" under its month's heading, or "Dec 23" (with the year, unless it's this one). */
+export function formatDay(iso: string, today: string, underMonth = false): string {
+  const ago = relativeDays(iso, today);
+  if (ago === 0) return "Today";
+  if (ago === 1) return "Yesterday";
+  const date = new Date(`${iso}T00:00:00Z`);
+  const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { ...o, timeZone: "UTC" }).format(date);
+  if (underMonth) return `${f({ weekday: "short" })} ${f({ day: "numeric" })}`;
+  return f({ month: "short", day: "numeric", ...(iso.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }) });
 }
 
 export function plural(n: number, one: string, many = `${one}s`): string {

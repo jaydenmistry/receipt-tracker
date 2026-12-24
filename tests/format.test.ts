@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centsToInput, formatDate, money, parseMoney } from "@/lib/format";
+import { centsToInput, formatDate, formatDay, initial, money, parseMoney } from "@/lib/format";
 
 describe("money", () => {
   it("parses common inputs", () => {
@@ -19,6 +19,20 @@ describe("money", () => {
     expect(money(123456)).toBe("$1,234.56");
     expect(money(null)).toBe("—");
     expect(money(150000, { whole: true })).toBe("$1,500");
+  });
+  it("says a day the way a list needs it", () => {
+    const today = "2026-12-24";
+    expect(formatDay("2026-12-24", today, true)).toBe("Today");
+    expect(formatDay("2026-12-23", today)).toBe("Yesterday");
+    expect(formatDay("2026-12-16", today, true)).toBe("Wed 16");
+    expect(formatDay("2026-12-16", today)).toBe("Dec 16");
+    expect(formatDay("2025-12-16", today)).toBe("Dec 16, 2025");
+    expect(formatDay("2026-12-25", today, true)).toBe("Fri 25");
+  });
+  it("takes one letter from a name", () => {
+    expect(initial("  linda rivera")).toBe("L");
+    expect(initial("Ángel")).toBe("Á");
+    expect(initial("")).toBe("?");
   });
   it("formats dates without timezone drift", () => {
     expect(formatDate("2026-01-01")).toBe("Jan 1, 2026");
