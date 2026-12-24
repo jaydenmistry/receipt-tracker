@@ -271,14 +271,6 @@ From UI/UX Pro Max's pre-delivery checklist, adapted for a web app:
   component with one focus trap, and macOS presents tasks like these as centred sheets too. The read/edit switch keeps its cross-fade; a spring there added
   motion without making anything clearer.
 
-## Notes on the skills
-
-- Both skills were downloaded and read in full, and their scripts checked (no network calls; files are written only when asked), then installed in `~/.claude/skills`.
-- UI/UX Pro Max's product search places this app under "Personal Finance Tracker": glassmorphism plus minimalism, with a calm palette that keeps success green and
-  alert red for status. That matches the direction above (translucent chrome over a calm, minimal layout, status colours kept apart from category colours).
-- Before round 1, run its design-system query to compare palettes and type pairings:
-  `"personal finance expense tracker household mobile calm" --design-system --density 5 --motion 3`.
-
 ### Round 6: design audit (December 24, done)
 
 Tried on a 360px Galaxy, an iPhone and a computer, with a weak signal, no signal and large text. Where this differs from the rounds above, this is how it is now.
@@ -302,3 +294,11 @@ Three things that are easy to get wrong here:
 - Lifting the finger from a long press clicks whatever has appeared under it. `ignoreRelease` (`lib/client/gesture.ts`) prevents it.
 - Phones a few years old lack newer JavaScript such as `Map.groupBy`, and Next doesn't fill it in. ESLint rejects the common ones, and `tests/e2e/older-phones.spec.ts`
   opens the app without them.
+
+## Notes on the skills
+
+- Both skills were downloaded and read in full, and their scripts checked (no network calls; files are written only when asked), then installed in `~/.claude/skills`.
+- UI/UX Pro Max's product search places this app under "Personal Finance Tracker": glassmorphism plus minimalism, with a calm palette that keeps success green and
+  alert red for status. That matches the direction above (translucent chrome over a calm, minimal layout, status colours kept apart from category colours).
+- Before round 1, run its design-system query to compare palettes and type pairings:
+  `"personal finance expense tracker household mobile calm" --design-system --density 5 --motion 3`.
