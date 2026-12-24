@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { SearchInput } from "@/components/SearchInput";
 import { Sheet } from "@/components/Sheet";
+import { searchField, takeSearch } from "@/lib/client/search-key";
 import { quickRanges, rangeOf } from "@/lib/date-ranges";
 import type { ReceiptFilters } from "@/lib/receipts/queries";
 
@@ -43,6 +44,8 @@ export function ReceiptFilterBar({ filters, categories, people, today }: { filte
   const [searching, start] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+  // They pressed "/" on another page.
+  useEffect(() => void (takeSearch() && searchField()?.focus()), []);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(filters);
   const active = (["category", "person", "status", "tax"] as const).filter((k) => filters[k]).length + (filters.from || filters.to ? 1 : 0);
@@ -78,6 +81,11 @@ export function ReceiptFilterBar({ filters, categories, people, today }: { filte
           // Done typing: the keyboard makes room for the results.
           (document.activeElement as HTMLElement | null)?.blur();
         }}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowDown" || !(e.target as Element).matches("[type=search]")) return;
+          e.preventDefault();
+          document.querySelector<HTMLElement>("#main a[data-row]")?.focus();
+        }}
         onFocus={(e) => setTyping(e.target.matches("[type=search]"))}
         onBlur={() => setTyping(false)}
       >
@@ -91,6 +99,7 @@ export function ReceiptFilterBar({ filters, categories, people, today }: { filte
           busy={searching}
           label="Search receipts"
           placeholder="Search stores, items, notes"
+          shortcut
         />
         <button
           type="button"

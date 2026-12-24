@@ -21,6 +21,8 @@
 }
 
 @theme {
+  /* Room for the receipts beside the open one (components/desk). */
+  --breakpoint-desk: 88rem;
   --font-sans: "SF Pro", -apple-system, BlinkMacSystemFont, ui-sans-serif, "Segoe UI", Roboto, "Helvetica Neue",
     Arial, "Noto Sans", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -329,15 +331,18 @@ select.field {
   pointer-events: none;
 }
 ::view-transition-group(tab-bar),
+::view-transition-group(desk),
 ::view-transition-group(sidebar) {
   animation: none;
   z-index: 100;
 }
 ::view-transition-old(tab-bar),
+::view-transition-old(desk),
 ::view-transition-old(sidebar) {
   display: none;
 }
 ::view-transition-new(tab-bar),
+::view-transition-new(desk),
 ::view-transition-new(sidebar) {
   animation: none;
 }

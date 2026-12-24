@@ -15,7 +15,7 @@ import { receiptsChanged } from "@/lib/receipts/changed";
 import { linkItems } from "@/lib/products/link";
 import { validDate } from "@/lib/receipts/derive";
 import { buildSearchText, todayIso } from "@/lib/receipts/extract";
-import { type ReceiptStatus, receiptStatuses } from "@/lib/receipts/queries";
+import { listReceipts, type ReceiptRow, type ReceiptStatus, receiptStatuses } from "@/lib/receipts/queries";
 import { ASKS, purchaseChoices, purchaseOffers, setPurchase } from "@/lib/returns";
 import { assertUser, AuthError } from "@/lib/session";
 import { canPick, loadPeople, saveSplit } from "@/lib/split";
@@ -521,6 +521,13 @@ export async function unapproveReceipt(id: string): Promise<ActionResult> {
   } catch (err) {
     return fail(err);
   }
+}
+
+/** For the list beside an open receipt: a search, or the latest ones. */
+export async function findRows(q: string): Promise<{ rows: ReceiptRow[]; more: boolean }> {
+  const user = await assertUser("viewer");
+  const { rows, hasMore } = await listReceipts(user.id, { q: z.string().max(200).parse(q) });
+  return { rows, more: hasMore };
 }
 
 /** How receipts that were just added are doing, while they're being read and when someone comes back to them. */

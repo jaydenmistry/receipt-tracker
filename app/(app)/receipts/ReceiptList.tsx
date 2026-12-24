@@ -4,10 +4,12 @@ import { ExternalLink, Lock, Trash2, Users } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
+import { moveThroughRows } from "@/components/desk/Desk";
 import { ReceiptListItem } from "@/components/ReceiptListItem";
 import { Sheet } from "@/components/Sheet";
 import { SwipeRow, type SwipeAction } from "@/components/SwipeRow";
 import { toast } from "@/components/Toaster";
+import { searchField } from "@/lib/client/search-key";
 import { formatDate, money } from "@/lib/format";
 import type { ReceiptRow } from "@/lib/receipts/queries";
 import { deleteReceipt, restoreReceipt, setReceiptVisibility } from "./actions";
@@ -90,7 +92,7 @@ export function ReceiptList({ groups, today, me, canEdit, showOwner }: { groups:
   const menu = menuRow ? actionsFor(menuRow) : null;
 
   return (
-    <>
+    <div onKeyDown={(e) => void moveThroughRows(e, searchField())}>
       {visible.map((g) => (
         <section key={g.key} aria-labelledby={`m-${g.key}`}>
           <h2
@@ -191,6 +193,6 @@ export function ReceiptList({ groups, today, me, canEdit, showOwner }: { groups:
           </ul>
         )}
       </Sheet>
-    </>
+    </div>
   );
 }

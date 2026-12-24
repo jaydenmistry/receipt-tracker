@@ -1,5 +1,6 @@
 import { Camera, ChevronRight, ClipboardCheck, ReceiptText, Trash2, X } from "lucide-react";
 import Link from "next/link";
+import { DeskSource } from "@/components/desk/Desk";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { rangeOf } from "@/lib/date-ranges";
 import { env } from "@/lib/env";
@@ -143,6 +144,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
                 <ChevronRight size={20} className="text-ink-3" aria-hidden />
               </Link>
             )}
+            <DeskSource rows={rows} href={pageHref(page)} more={hasMore} q={filters.q ?? ""} />
             <ReceiptList
               today={today}
               me={user.id}

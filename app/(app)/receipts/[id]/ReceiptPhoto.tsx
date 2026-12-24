@@ -3,6 +3,7 @@
 import { Camera, Expand } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, ViewTransition } from "react";
+import { PaperPhoto, type PhotoFocus } from "@/components/PaperPhoto";
 import { PhotoViewer, type ViewerPage } from "@/components/PhotoViewer";
 import { RetakeButton } from "@/components/RetakeButton";
 import { Sheet } from "@/components/Sheet";
@@ -14,11 +15,12 @@ const RETAKE = "pressable absolute top-3 right-3 z-[1] flex min-h-10 items-cente
  * page shares a view-transition name with the thumbnail in the receipts
  * list, so opening a receipt grows the thumbnail into this photo.
  */
-export function ReceiptPhoto({ receiptId, pages, pdfId, canRetake, checked }: { receiptId: string; pages: ViewerPage[]; pdfId: string | null; canRetake: boolean; checked: boolean }) {
+export function ReceiptPhoto({ receiptId, pages, pdfId, canRetake, checked, editing }: { receiptId: string; pages: ViewerPage[]; pdfId: string | null; canRetake: boolean; checked: boolean; /** On a phone the photo makes room for the fields, large enough to copy from. */ editing: boolean }) {
   const router = useRouter();
   const [asking, setAsking] = useState(false);
   const [current, setCurrent] = useState(0);
   const [open, setOpen] = useState(false);
+  const [focus, setFocus] = useState<PhotoFocus | null>(null);
   const img = useRef<HTMLImageElement>(null);
   const page = pages[current];
 
@@ -40,12 +42,31 @@ export function ReceiptPhoto({ receiptId, pages, pdfId, canRetake, checked }: { 
 
   return (
     <div className="relative space-y-2">
+      {editing && (
+        <div className="card p-2 lg:hidden">
+          <PaperPhoto
+            key={page.id}
+            page={page}
+            alt={`Receipt page ${page.pageNo}`}
+            start="top"
+            look={null}
+            onOpen={(at) => {
+              setFocus(at);
+              setOpen(true);
+            }}
+            className="h-[24dvh]"
+          />
+        </div>
+      )}
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setFocus(null);
+          setOpen(true);
+        }}
         aria-haspopup="dialog"
         aria-label={pages.length > 1 ? `View page ${page.pageNo} full screen` : "View the photo full screen"}
-        className="card group relative block w-full cursor-zoom-in overflow-hidden bg-surface-2 p-2 transition-[scale] duration-150 ease-(--ease-out-quick) active:scale-[0.99]"
+        className={`card group relative w-full cursor-zoom-in overflow-hidden bg-surface-2 p-2 transition-[scale] duration-150 ease-(--ease-out-quick) active:scale-[0.99] ${editing ? "hidden lg:block" : "block"}`}
       >
         {current === 0 ? (
           <ViewTransition name={`receipt-photo-${receiptId}`} share="morph" default="none">
@@ -116,7 +137,8 @@ export function ReceiptPhoto({ receiptId, pages, pdfId, canRetake, checked }: { 
         onIndex={setCurrent}
         open={open}
         onClose={() => setOpen(false)}
-        source={() => img.current}
+        source={() => (img.current?.offsetParent ? img.current : null)}
+        focus={focus}
         downloadHref={`/api/files/${pdfId ?? page.id}/original`}
       />
     </div>

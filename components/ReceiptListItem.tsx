@@ -20,22 +20,48 @@ function stateOf(r: ReceiptRow): { text: string; tone: string } | null {
 }
 
 /** One receipt in a list: the photo (or its category's icon), the store, one line about it, and the amount. */
-export function ReceiptListItem({ r, today, underMonth = false, className = "", showOwner = true }: { r: ReceiptRow; today: string; /** The heading above already says which month. */ underMonth?: boolean; className?: string; showOwner?: boolean }) {
+export function ReceiptListItem({
+  r,
+  today,
+  underMonth = false,
+  className = "",
+  showOwner = true,
+  beside = false,
+  current = false,
+  onNavigate,
+}: {
+  r: ReceiptRow;
+  today: string;
+  /** The heading above already says which month. */
+  underMonth?: boolean;
+  className?: string;
+  showOwner?: boolean;
+  /** In the list beside an open receipt: opening another one takes its place. */
+  beside?: boolean;
+  current?: boolean;
+  onNavigate?: (e: { preventDefault: () => void }) => void;
+}) {
   const state = stateOf(r);
   const rest = [r.purchaseDate && formatDay(r.purchaseDate, today, underMonth), r.categoryName].filter(Boolean).join(" · ");
   return (
-    <Link href={`/receipts/${r.id}`} data-nav="forward" draggable={false} className={`relative flex min-h-16 items-center gap-3 px-3 py-2.5 hover:bg-surface-2 sm:px-4 ${className}`}>
+    <Link
+      // Beside the list it stays there, with the doubtful fields marked, rather than going off to its question.
+      href={`/receipts/${r.id}${beside && r.status === "needs_review" ? "?edit=1" : ""}`}
+      data-nav={beside ? "tab" : "forward"}
+      data-row
+      replace={beside}
+      aria-current={current ? "page" : undefined}
+      onNavigate={onNavigate}
+      draggable={false}
+      className={`relative flex min-h-16 items-center gap-3 px-3 py-2.5 sm:px-4 ${current ? "bg-accent-soft" : "hover:bg-surface-2"} ${beside ? "focus-visible:-outline-offset-2" : ""} ${className}`}
+    >
       <LinkBusy />
-      {r.thumbId ? (
+      {r.thumbId && beside ? (
+        <Thumb id={r.thumbId} />
+      ) : r.thumbId ? (
         // Shares its name with the photo on the receipt's page, which it grows into.
         <ViewTransition name={`receipt-photo-${r.id}`} share="morph" default="none">
-          <img
-            src={`/api/files/${r.thumbId}/thumb`}
-            alt=""
-            loading="lazy"
-            draggable={false}
-            className="size-11 shrink-0 rounded-xl border border-line bg-surface-2 object-cover object-top"
-          />
+          <Thumb id={r.thumbId} />
         </ViewTransition>
       ) : (
         <CategoryIcon icon={r.categoryIcon} color={r.categoryColor} size="lg" />
@@ -81,3 +107,5 @@ export function ReceiptListItem({ r, today, underMonth = false, className = "", 
     </Link>
   );
 }
+
+const Thumb = ({ id }: { id: string }) => <img src={`/api/files/${id}/thumb`} alt="" loading="lazy" draggable={false} className="size-11 shrink-0 rounded-xl border border-line bg-surface-2 object-cover object-top" />;

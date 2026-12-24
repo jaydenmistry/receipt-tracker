@@ -22,6 +22,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, ViewTransition } from "react";
 import { AutoUpdate } from "@/components/AutoUpdate";
 import { CaptureProvider, useCapture } from "@/components/capture/Capture";
+import { DeskColumn, DeskProvider } from "@/components/desk/Desk";
 import { MotionProvider } from "@/components/MotionProvider";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { Toaster } from "@/components/Toaster";
@@ -29,6 +30,7 @@ import { Tour } from "@/components/Tour";
 import { Trouble } from "@/components/Trouble";
 import { ignoreRelease, SLOP } from "@/lib/client/gesture";
 import { buzz } from "@/lib/client/haptics";
+import { searchField, wantSearch } from "@/lib/client/search-key";
 import { initial } from "@/lib/format";
 import { navDirection } from "@/lib/nav-direction";
 import { entryFor, tabFor } from "@/lib/nav-tabs";
@@ -151,6 +153,24 @@ export function AppShell({ user, reviewCount, tour, adding, children }: { user: 
     return () => clearTimeout(t);
   }, [pathname]);
 
+  // "/" to search, as people who use a keyboard expect.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (e.target instanceof HTMLElement && e.target.matches("input, textarea, select, [contenteditable=true]")) return;
+      e.preventDefault();
+      const field = searchField();
+      if (field) {
+        field.focus();
+        return field.select();
+      }
+      wantSearch();
+      router.push("/receipts");
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [router]);
+
   const frame = (
     <div className="min-h-dvh lg:flex">
       <a href="#main" className="sr-only rounded-xl bg-accent px-4 py-3 text-callout font-medium text-accent-ink focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60]">
@@ -198,6 +218,8 @@ export function AppShell({ user, reviewCount, tour, adding, children }: { user: 
         </Link>
       </aside>
 
+      <DeskColumn />
+
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-28 outline-none lg:pb-10">
         {offline !== null && <Trouble retry={() => (navigator.onLine ? router.push(offline) : undefined)} />}
         <div hidden={offline !== null}>
@@ -239,13 +261,15 @@ export function AppShell({ user, reviewCount, tour, adding, children }: { user: 
   );
   return (
     <MotionProvider>
-      {canEdit ? (
-        <CaptureProvider userId={user.id} {...adding} onGoing={report}>
-          {frame}
-        </CaptureProvider>
-      ) : (
-        frame
-      )}
+      <DeskProvider>
+        {canEdit ? (
+          <CaptureProvider userId={user.id} {...adding} onGoing={report}>
+            {frame}
+          </CaptureProvider>
+        ) : (
+          frame
+        )}
+      </DeskProvider>
     </MotionProvider>
   );
 }

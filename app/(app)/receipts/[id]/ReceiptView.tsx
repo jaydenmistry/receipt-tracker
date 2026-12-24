@@ -2,10 +2,11 @@
 
 import { Check, ChevronLeft, ChevronRight, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { Avatar, PrivateBadge, RefundBadge, StatusBadge } from "@/components/Badges";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { CollapsingTitle } from "@/components/CollapsingTitle";
+import { useDesk } from "@/components/desk/Desk";
 import { CheckFlag, FieldRow, fieldInput, Group, Row } from "@/components/Grouped";
 import { PageBody } from "@/components/PageHeader";
 import { Sheet } from "@/components/Sheet";
@@ -102,6 +103,26 @@ export function ReceiptView({
 
   const dirty = JSON.stringify(v) !== baseline;
   useBusy(dirty || pending);
+  // The list beside it, on a wide screen: other rows wait for unsaved changes, and its own row shows what's saved.
+  const desk = useDesk();
+  const { setUnsaved, update } = desk ?? {};
+  useEffect(() => {
+    setUnsaved?.(dirty);
+    return () => setUnsaved?.(false);
+  }, [setUnsaved, dirty]);
+  const filedUnder = categories.find((c) => c.id === initial.categoryId);
+  useEffect(() => {
+    update?.(initial.id, {
+      merchantName: initial.merchantName || null,
+      purchaseDate: initial.purchaseDate || null,
+      totalCents: initial.total === "" ? null : parseMoney(initial.total),
+      visibility: initial.visibility,
+      status,
+      categoryName: filedUnder?.name ?? null,
+      categoryIcon: filedUnder?.icon ?? null,
+      categoryColor: filedUnder?.color ?? null,
+    });
+  }, [update, initial, status, filedUnder]);
   const doubted = doubtedFields(reviewReasons);
   const flag = (f: Field) => needsReview && doubted.has(f);
   const set = <K extends keyof SaveReceiptInput>(k: K, val: SaveReceiptInput[K]) => setV((s) => ({ ...s, [k]: val }));
@@ -175,13 +196,13 @@ export function ReceiptView({
 
   return (
     <>
-      <CollapsingTitle title={title} back={editing ? undefined : { href: "/receipts", label: "Receipts" }} leading={editing ? cancelButton : undefined} trailing={trailing}>
+      <CollapsingTitle title={title} back={editing ? undefined : { href: "/receipts", label: "Receipts", beside: true }} leading={editing ? cancelButton : undefined} trailing={trailing}>
         <header className="mx-auto max-w-5xl px-4 pt-[env(safe-area-inset-top)] pb-4 sm:px-6 lg:pt-6">
           <div className="-mx-2 flex h-11 items-center justify-between">
             {editing ? (
               cancelButton
             ) : (
-              <Link href="/receipts" data-nav="back" className={`${navButton} gap-0.5 pl-0.5`}>
+              <Link href="/receipts" data-nav="back" className={`${navButton} gap-0.5 pl-0.5 desk:invisible`}>
                 <ChevronLeft size={24} aria-hidden /> Receipts
               </Link>
             )}
@@ -212,7 +233,7 @@ export function ReceiptView({
         {banners}
         <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
           <div className="min-w-0 lg:sticky lg:top-[calc(env(safe-area-inset-top)+3.75rem)] lg:self-start">
-            <ReceiptPhoto key={pages[0]?.id} receiptId={initial.id} pages={pages} pdfId={pdfId} canRetake={canRetake && !editing} checked={checked} />
+            <ReceiptPhoto key={pages[0]?.id} receiptId={initial.id} pages={pages} pdfId={pdfId} canRetake={canRetake && !editing} checked={checked} editing={editing} />
           </div>
 
           <div className="min-w-0 space-y-6">
