@@ -34,7 +34,7 @@ export default async function DeletedPage() {
               // With large text the button drops under the receipt instead of squeezing it.
               <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 {r.thumbId ? <img src={`/api/files/${r.thumbId}/thumb`} alt="" loading="lazy" className="size-11 shrink-0 rounded-xl border border-line bg-surface-2 object-cover object-top" /> : <CategoryIcon icon={r.categoryIcon} color={r.categoryColor} size="lg" />}
-                <span className="min-w-0 flex-[1_1_9rem]">
+                <span className="min-w-0 flex-[1_1_7rem]">
                   <span className="block truncate text-body">{r.merchantName ?? "Unknown store"}</span>
                   <span className="tnum block text-footnote text-ink-2">
                     {[money(r.totalCents), r.purchaseDate && formatDate(r.purchaseDate)].filter(Boolean).join(" · ")}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Undo2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useTransition } from "react";
 import { toast } from "@/components/Toaster";
 import { restoreReceipt } from "../actions";
@@ -20,7 +20,7 @@ export function Restore({ id, name }: { id: string; name: string }) {
         })
       }
     >
-      {pending ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Undo2 size={16} aria-hidden />} Bring back
+      {pending && <Loader2 size={16} className="animate-spin" aria-hidden />} Bring back
     </button>
   );
 }
