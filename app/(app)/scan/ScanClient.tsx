@@ -327,6 +327,20 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
   }
 
   const uploading = progress !== null;
+  // Pasting a picture (a screenshot, say) is the same as picking its file. Every render, so it always adds to what's there now.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/") || isPdf(f));
+      if (files.length === 0 || uploading) return;
+      // Copied from a document, there's text with it: in a text field, that's what was meant.
+      if ((e.target as Element | null)?.closest?.("input, textarea") && e.clipboardData?.types.includes("text/plain")) return;
+      e.preventDefault();
+      replacing.current = null;
+      add(files, "upload");
+    };
+    addEventListener("paste", onPaste);
+    return () => removeEventListener("paste", onPaste);
+  });
   const current = picked[selected];
   const camera = source === "camera";
 
@@ -413,7 +427,7 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
               <Upload size={18} aria-hidden /> Upload files
             </button>
           </div>
-          <p className="text-footnote text-ink-3">Photos, HEIC or PDF, up to {maxMb} MB each. You can also drop files here.</p>
+          <p className="text-footnote text-ink-3">Photos, HEIC or PDF, up to {maxMb} MB each.<span className="hidden pointer-fine:inline"> You can also drop them here, or paste a picture.</span></p>
           {forwardTo && (
             <p className="flex flex-wrap items-center justify-center gap-1.5 text-footnote text-ink-3">
               <Mail size={13} aria-hidden /> Or forward emailed receipts to <span className="font-medium text-ink-2 select-all">{forwardTo}</span>

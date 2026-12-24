@@ -28,3 +28,32 @@ test("several uploads can be discarded", async ({ page }) => {
   await page.getByRole("button", { name: "Discard" }).tap();
   await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible();
 });
+
+test("a pasted picture is an upload", async ({ page }) => {
+  /** What the browser sends when someone presses Ctrl+V. */
+  const paste = (on: string, text?: string) =>
+    page.locator(on).evaluate(async (el, t) => {
+      const canvas = new OffscreenCanvas(300, 500);
+      const c = canvas.getContext("2d")!;
+      c.fillStyle = "#fff";
+      c.fillRect(0, 0, 300, 500);
+      const data = new DataTransfer();
+      data.items.add(new File([await canvas.convertToBlob({ type: "image/png" })], "image.png", { type: "image/png" }));
+      if (t) data.setData("text/plain", t);
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    }, text);
+  await page.goto("/scan");
+  await paste("body");
+  await expect(sheet(page).getByRole("heading", { name: "New receipt" })).toBeVisible();
+  await expect(sheet(page).getByAltText("Page 1")).toBeVisible();
+  // Another one, while that's open.
+  await paste("body");
+  await expect(sheet(page).getByRole("heading", { name: "One receipt, 2 pages" })).toBeVisible();
+  // Text with a picture beside it, pasted into the note, stays text.
+  await paste("#note", "Birthday gift");
+  await page.waitForTimeout(300);
+  await expect(sheet(page).getByRole("heading", { name: "One receipt, 2 pages" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Discard" }).tap();
+  await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible();
+});
