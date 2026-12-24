@@ -1,3 +1,4 @@
+import { groupBy } from "@/lib/group-by";
 import type { PersonOption } from "@/lib/split";
 import type { Who } from "./shares";
 
@@ -18,7 +19,7 @@ export const sameWho = (a: readonly Who[], b: readonly Who[]): boolean => a.leng
 /** Me first, then people who pay together, then everyone else. */
 export function choices(people: readonly PersonOption[], me: Who): Choice[] {
   const one = (p: PersonOption): Choice => ({ key: p.who, label: p.who === me ? "Me" : p.short, who: [p.who], faces: [p], plural: false });
-  const together = Map.groupBy(
+  const together = groupBy(
     people.filter((p) => p.groupId && p.group),
     (p) => p.groupId!,
   );

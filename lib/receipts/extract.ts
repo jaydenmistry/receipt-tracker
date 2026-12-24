@@ -7,6 +7,7 @@ import { noteAiError, noteAiSuccess } from "@/lib/ai/status";
 import { cardHolder } from "@/lib/bank";
 import { db, schema } from "@/lib/db";
 import type { Receipt, ReceiptFile } from "@/lib/db/schema";
+import { groupBy } from "@/lib/group-by";
 import { aiTiles, hammingHex } from "@/lib/images";
 import { deferAll, enqueue } from "@/lib/jobs";
 import { tidyMerchantName } from "@/lib/merchants";
@@ -295,7 +296,7 @@ async function saveExtraction(
       : [];
 
     const says = (x: string) => x.toLowerCase().replace(/\W+/g, " ").trim();
-    const before = [...Map.groupBy(wasFor, (x) => x.lineId).values()];
+    const before = [...groupBy(wasFor, (x) => x.lineId).values()];
     const keep = d.items.flatMap((i) => {
       const at = before.findIndex((x) => says(x[0]!.description) === says(i.description));
       const line = inserted.find((row) => row.position === i.position);

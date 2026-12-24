@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, type SQL, sql } from "drizzle-orm";
 import { cardHolder } from "@/lib/bank";
 import { db, schema } from "@/lib/db";
+import { groupBy } from "@/lib/group-by";
 import { canSee, sharedWith, visibleTo } from "@/lib/receipts/access";
 import { addDays, validDate } from "@/lib/receipts/derive";
 import { type LoadedSplit, loadSplits, type NewSplit, payerOf, saveSplit, splitInput } from "@/lib/split";
@@ -78,7 +79,7 @@ async function load(q: Q, where: SQL | undefined, limit = 2000) {
     .from(li)
     .where(inArray(li.receiptId, rows.map((x) => x.id)))
     .orderBy(asc(li.position));
-  const by = Map.groupBy(lines, (l) => l.receiptId);
+  const by = groupBy(lines, (l) => l.receiptId);
   return rows.map((x) => ({ ...x, lines: by.get(x.id) ?? [] }));
 }
 type Loaded = Awaited<ReturnType<typeof load>>[number];

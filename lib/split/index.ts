@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
+import { groupBy } from "@/lib/group-by";
 import { canSee, sharedWith } from "@/lib/receipts/access";
 import { type Entry, facing, guessRepayments, type Ledger, ledgers, pairOf, type Party, sinceEven } from "./balances";
 import { contactWho, isContact, shareOut, shortNames, type SplitInput, type SplitMode, userWho, type Who } from "./shares";
@@ -205,7 +206,7 @@ async function loadEntries(): Promise<MoneyEntry[]> {
     loadSplits(split),
     byItem.length ? db.select({ id: li.id, receiptId: li.receiptId, totalCents: li.totalCents }).from(li).where(inArray(li.receiptId, byItem)) : [],
   ]);
-  const itemsOf = Map.groupBy(items, (x) => x.receiptId);
+  const itemsOf = groupBy(items, (x) => x.receiptId);
 
   const entries: MoneyEntry[] = rows.flatMap(({ receipt: x, sharedWith: shared }) => {
     const receipt = { ...x, totalCents: x.totalCents! };

@@ -9,6 +9,7 @@ import { SwitchField } from "@/components/Switch";
 import { toast } from "@/components/Toaster";
 import { UnsavedFooter, useUnsaved } from "@/components/Unsaved";
 import { centsToInput, money, parseMoney } from "@/lib/format";
+import { groupBy } from "@/lib/group-by";
 import type { PersonOption } from "@/lib/split";
 import { choices, justOne, sameWho } from "@/lib/split/choices";
 import { isContact, lineWeight, shareOut, type SplitMode, userWho, type Who } from "@/lib/split/shares";
@@ -96,7 +97,7 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
   // People who pay together owe as one.
   const group = (who: Who) => person(who)?.groupId ?? who;
   const owing = [
-    ...Map.groupBy(
+    ...groupBy(
       [...parts].filter(([who, cents]) => cents !== 0 && group(who) !== group(payer)),
       ([who]) => group(who),
     ).values(),

@@ -1,6 +1,7 @@
 import "server-only";
 import { aliasedTable, and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
+import { groupBy } from "@/lib/group-by";
 import { deletedFor, visibleTo } from "@/lib/receipts/access";
 import { forPerson } from "@/lib/spending";
 import { validDate } from "@/lib/receipts/derive";
@@ -130,7 +131,7 @@ async function withFound(rows: ReceiptRow[], q: string | undefined): Promise<Rec
     db.select({ receiptId: li.receiptId, description: li.description, normalizedName: li.normalizedName, totalCents: li.totalCents }).from(li).where(inArray(li.receiptId, ids)).orderBy(asc(li.position)),
     db.select({ id: r.id, notes: r.notes }).from(r).where(inArray(r.id, ids)),
   ]);
-  const itemsOf = Map.groupBy(items, (x) => x.receiptId);
+  const itemsOf = groupBy(items, (x) => x.receiptId);
   const noteOf = new Map(notes.map((x) => [x.id, x.notes]));
   return rows.map((x) => ({ ...x, found: whyFound(q, { store: x.merchantName, notes: noteOf.get(x.id) ?? null, items: itemsOf.get(x.id) ?? [] }) }));
 }
