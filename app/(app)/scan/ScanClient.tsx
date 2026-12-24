@@ -25,6 +25,8 @@ interface Picked {
   file: File;
   /** A small copy to show. Undefined while it's being made; null when there's nothing to show. */
   url: string | null | undefined;
+  /** Too blurry to read, as far as the phone can tell. */
+  blurry?: boolean;
 }
 
 type Result = { id?: string; duplicate?: boolean; error?: string; name?: string };
@@ -197,9 +199,9 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
   function pickedFrom(file: File): Picked {
     const key = `p${++keySeq}`;
     if (isPdf(file)) return { key, file, url: null };
-    void smallCopy(file).then((url) => {
-      if (url) urls.current.add(url);
-      setPicked((list) => list.map((p) => (p.key === key ? { ...p, url } : p)));
+    void smallCopy(file).then((copy) => {
+      if (copy) urls.current.add(copy.url);
+      setPicked((list) => list.map((p) => (p.key === key ? { ...p, url: copy?.url ?? null, blurry: copy?.blurry } : p)));
     });
     return { key, file, url: undefined };
   }
@@ -514,6 +516,12 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
                   {isPdf(current.file) ? <FileText size={30} aria-hidden /> : <ImagePlus size={30} aria-hidden />}
                   <span className="line-clamp-2 text-center text-footnote break-all">{current.file.name}</span>
                 </div>
+              )}
+              {/* Over the photo, so nothing below it moves. */}
+              {current.blurry && !uploading && (
+                <p role="status" className="absolute top-2 left-2 flex items-center gap-1.5 rounded-full bg-warn-soft px-3 py-1.5 text-footnote font-medium text-warn shadow-[var(--shadow-card)]">
+                  <TriangleAlert size={15} className="shrink-0" aria-hidden /> {camera ? "Looks blurry. Take it again?" : "Looks blurry"}
+                </p>
               )}
               {!uploading && (
                 <div className="absolute right-2 bottom-2 flex gap-2">

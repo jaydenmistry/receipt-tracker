@@ -57,3 +57,20 @@ test("a pasted picture is an upload", async ({ page }) => {
   await page.getByRole("button", { name: "Discard" }).tap();
   await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible();
 });
+
+test("a blurry photo is pointed out before it's saved", async ({ page }) => {
+  const { default: sharp } = await import("sharp");
+  await page.goto("/scan");
+  const hint = sheet(page).getByText("Looks blurry. Take it again?");
+  await page.locator("input[capture]").first().setInputFiles({ name: "blurry.jpg", mimeType: "image/jpeg", buffer: await sharp(PHOTO).resize({ width: 2400 }).blur(12).jpeg().toBuffer() });
+  await expect(hint).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: "data/e2e/shots/blurry.png" });
+  const chooser = page.waitForEvent("filechooser");
+  await sheet(page).getByRole("button", { name: "Retake" }).tap();
+  await (await chooser).setFiles(PHOTO);
+  await expect(sheet(page).getByAltText("Page 1")).toBeVisible();
+  await expect(hint).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Discard" }).tap();
+});
