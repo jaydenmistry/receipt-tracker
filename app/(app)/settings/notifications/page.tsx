@@ -12,7 +12,7 @@ import { DeviceRow, PrefSwitches, ThisDevice } from "./PushControls";
 export const metadata = { title: "Notifications" };
 
 const PREF_ROWS: { key: PrefKey; label: string; description: string; adminOnly?: boolean }[] = [
-  { key: "reviewNeeded", label: "A receipt needs a look", description: "When Claude isn't sure about one you added." },
+  { key: "reviewNeeded", label: "A receipt to check", description: "When we aren't sure about one you added." },
   { key: "receiptFiled", label: "Receipt filed", description: "Every time one you added is filed. Off unless you want the confirmation." },
   { key: "budgetAlerts", label: "Budget alerts", description: "At 80% and 100% of a monthly budget." },
   { key: "returnReminders", label: "Return windows", description: "A week and two days before a return window closes." },

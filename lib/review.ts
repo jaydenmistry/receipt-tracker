@@ -8,11 +8,11 @@ export const REVIEW_REASON_LABELS: Record<string, string> = {
   old_date: "Date is more than 3 years ago",
   totals_mismatch: "Subtotal, tax and total don't add up",
   items_mismatch: "Line items don't add up to the subtotal",
-  low_confidence: "Claude wasn't sure about this one",
+  low_confidence: "We weren't sure about this one",
   unknown_category: "No category picked",
   possible_duplicate: "Might be a duplicate",
-  ocr_only: "Read with local OCR only; check the numbers",
-  ai_failed: "Claude couldn't read it",
+  ocr_only: "Only read quickly, so check the numbers",
+  ai_failed: "We couldn't read it",
   foreign_currency: "Not in US dollars",
   check_date: "Check the date",
   which_purchase: "Which purchase is this return from?",
@@ -48,7 +48,7 @@ export function reasonLabel(r: string): string {
 
 export const STATUS_LABELS: Record<string, string> = {
   processing: "Reading…",
-  needs_review: "Needs review",
+  needs_review: "To check",
   filed: "Filed",
   failed: "Failed",
 };

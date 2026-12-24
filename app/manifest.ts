@@ -19,8 +19,8 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [
-      { name: "Scan a receipt", short_name: "Scan", url: "/scan", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "Needs review", short_name: "Review", url: "/review", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Add a receipt", short_name: "Add", url: "/scan", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "To check", short_name: "To check", url: "/review", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
     ],
     // Android/desktop: share photos & PDFs straight into the app.
     share_target: {

@@ -15,10 +15,10 @@ interface Option {
 
 const STATUSES: [string, string][] = [
   ["", "Any"],
-  ["needs_review", "Needs review"],
+  ["needs_review", "To check"],
   ["processing", "Reading"],
   ["filed", "Filed"],
-  ["failed", "Failed"],
+  ["failed", "Couldn’t be read"],
 ];
 
 /**
