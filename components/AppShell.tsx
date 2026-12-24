@@ -27,7 +27,7 @@ import { PullToRefresh } from "@/components/PullToRefresh";
 import { Toaster } from "@/components/Toaster";
 import { Tour } from "@/components/Tour";
 import { Trouble } from "@/components/Trouble";
-import { initials } from "@/lib/format";
+import { initial } from "@/lib/format";
 import { navDirection } from "@/lib/nav-direction";
 import { entryFor, tabFor } from "@/lib/nav-tabs";
 
@@ -174,10 +174,10 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
           </nav>
           <Link href="/settings/account" className="mt-4 flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-surface-2">
             <span
-              className="flex size-8 items-center justify-center rounded-full text-caption font-semibold text-white"
+              className="flex size-8 items-center justify-center rounded-full text-body font-semibold text-white"
               style={{ background: user.color }}
             >
-              {initials(user.name)}
+              {initial(user.name)}
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-callout font-medium">{user.name}</span>
@@ -214,7 +214,7 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
                 href="/scan"
                 aria-label="Add a receipt"
                 aria-current={current(lit === "/scan", "/scan")}
-                className="pressable flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-accent"
+                className="pressable flex flex-col items-center justify-end gap-0.5 pb-1.5 text-[11px] font-medium text-accent"
               >
                 <Going href="/scan" report={report} />
                 <span className={`flex h-8 w-12 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-float)] ${pointed === "/scan" ? POINTED : ""}`}>
@@ -287,7 +287,7 @@ function TabLink({ item, current, report, pointed = false }: { item: NavItem; cu
     <Link
       href={item.href}
       aria-current={current}
-      className={`pressable relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium whitespace-nowrap ${current ? "text-accent" : "text-ink-3"} ${pointed ? `rounded-2xl ${POINTED} ring-inset` : ""}`}
+      className={`pressable relative flex flex-col items-center justify-end gap-1 pb-1.5 text-[11px] font-medium whitespace-nowrap ${current ? "text-accent" : "text-ink-3"} ${pointed ? `rounded-2xl ${POINTED} ring-inset` : ""}`}
     >
       <Going href={item.href} report={report} />
       <item.icon className="size-6" strokeWidth={current ? 2.25 : 1.75} aria-hidden />
