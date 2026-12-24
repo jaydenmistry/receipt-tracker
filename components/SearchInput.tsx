@@ -1,12 +1,15 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { Loader2, Search, X } from "lucide-react";
 
-/** A search field with an X that empties it in one tap. `onClear`: when emptying it does more than change what's typed. */
-export function SearchInput({ value, onChange, onClear, label, placeholder = label, className = "" }: { value: string; onChange: (v: string) => void; onClear?: () => void; label: string; placeholder?: string; className?: string }) {
+/** A search field with an X that empties it in one tap. */
+export function SearchInput({ value, onChange, busy = false, label, placeholder = label, className = "" }: { value: string; onChange: (v: string) => void; /** Still looking. */ busy?: boolean; label: string; placeholder?: string; className?: string }) {
+  const icon = "pointer-events-none absolute inset-y-0 left-3.5 my-auto text-ink-3 transition-opacity duration-150";
   return (
     <div className={`relative ${className}`}>
-      <Search size={17} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
+      {/* The spinner only shows when it takes a moment, so it doesn't flicker with every letter. */}
+      <Search size={17} className={`${icon} ${busy ? "opacity-0 delay-300" : ""}`} aria-hidden />
+      <Loader2 size={17} className={`${icon} animate-spin ${busy ? "delay-300" : "opacity-0"}`} aria-hidden />
       <input
         type="search"
         name="q"
@@ -26,10 +29,7 @@ export function SearchInput({ value, onChange, onClear, label, placeholder = lab
           className="pressable absolute inset-y-0 right-0 flex w-11 items-center justify-center text-ink-3"
           // The keyboard stays up if it was up, and down if it was down.
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            onChange("");
-            onClear?.();
-          }}
+          onClick={() => onChange("")}
         >
           <span className="flex size-5 items-center justify-center rounded-full bg-ink-3 text-surface">
             <X size={13} strokeWidth={3} aria-hidden />

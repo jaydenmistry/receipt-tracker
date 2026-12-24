@@ -2,7 +2,7 @@
 
 import { SlidersHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { SearchInput } from "@/components/SearchInput";
 import { Sheet } from "@/components/Sheet";
 import type { ReceiptFilters } from "@/lib/receipts/queries";
@@ -29,12 +29,16 @@ const STATUSES: [string, string][] = [
 export function ReceiptFilterBar({ filters, categories, people }: { filters: ReceiptFilters; categories: Option[]; people: Option[] }) {
   const router = useRouter();
   const [q, setQ] = useState(filters.q ?? "");
+  const [typing, setTyping] = useState(false);
   const [searched, setSearched] = useState(filters.q);
   if (searched !== filters.q) {
-    // Searched some other way, like going back: the field says what the list shows.
     setSearched(filters.q);
-    setQ(filters.q ?? "");
+    // The field says what the list shows, unless someone is in it: these can be the results for what they had a few letters ago.
+    if (!typing) setQ(filters.q ?? "");
   }
+  const [searching, start] = useTransition();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(filters);
   const active = (["category", "person", "status", "from", "to", "tax"] as const).filter((k) => filters[k]).length;
@@ -42,7 +46,16 @@ export function ReceiptFilterBar({ filters, categories, people }: { filters: Rec
   const go = (next: ReceiptFilters) => {
     const params = new URLSearchParams();
     for (const [k, v] of Object.entries(next)) if (v) params.set(k, v);
-    router.replace(`/receipts${params.size ? `?${params}` : ""}`, { scroll: false });
+    start(() => router.replace(`/receipts${params.size ? `?${params}` : ""}`, { scroll: false }));
+  };
+  /** Looks for it once the typing pauses, or right away. */
+  const search = (text: string, wait = 0) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      // Tapped a receipt in the meantime (AppShell notes where to): don't pull them back.
+      const to = document.documentElement.dataset.navTo;
+      if (location.pathname === "/receipts" && (!to || to === "/receipts")) go({ ...filters, q: text.trim() });
+    }, wait);
   };
   const set = (k: keyof ReceiptFilters, v: string) => setDraft((d) => ({ ...d, [k]: v }));
 
@@ -53,10 +66,24 @@ export function ReceiptFilterBar({ filters, categories, people }: { filters: Rec
         className="flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          go({ ...filters, q: q.trim() });
+          search(q);
+          // Done typing: the keyboard makes room for the results.
+          (document.activeElement as HTMLElement | null)?.blur();
         }}
+        onFocus={(e) => setTyping(e.target.matches("[type=search]"))}
+        onBlur={() => setTyping(false)}
       >
-        <SearchInput className="min-w-0 flex-1" value={q} onChange={setQ} onClear={() => filters.q && go({ ...filters, q: "" })} label="Search receipts" placeholder="Search stores, items, notes" />
+        <SearchInput
+          className="min-w-0 flex-1"
+          value={q}
+          onChange={(text) => {
+            setQ(text);
+            search(text, text ? 220 : 0);
+          }}
+          busy={searching}
+          label="Search receipts"
+          placeholder="Search stores, items, notes"
+        />
         <button
           type="button"
           className={`btn shrink-0 border ${active ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-ink"}`}
