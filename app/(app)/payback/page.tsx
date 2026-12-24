@@ -22,7 +22,7 @@ export default async function PaybackPage() {
 
   return (
     <>
-      <PageHeader title="Paying back" back={{ href: "/more", label: "More" }} />
+      <PageHeader title="Paying back" />
       <PageBody narrow className="space-y-6">
         {guesses.map((g) => (
           <RepaymentQuestion key={g.chargeId} chargeId={g.chargeId} date={g.date} when={formatDate(g.date)} cents={g.cents} description={g.description} party={g.from.party} name={g.from.short} net={g.net} />

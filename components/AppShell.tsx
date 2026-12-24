@@ -29,6 +29,7 @@ import { Tour } from "@/components/Tour";
 import { Trouble } from "@/components/Trouble";
 import { initials } from "@/lib/format";
 import { navDirection } from "@/lib/nav-direction";
+import { entryFor, tabFor } from "@/lib/nav-tabs";
 
 export interface ShellUser {
   id: string;
@@ -42,10 +43,6 @@ interface NavItem {
   label: string;
   icon: LucideIcon;
   badge?: number;
-}
-
-function isActive(pathname: string, href: string): boolean {
-  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
 export function AppShell({ user, reviewCount, tour, children }: { user: ShellUser; reviewCount: number; tour: boolean; children: React.ReactNode }) {
@@ -64,28 +61,36 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
   const offline = stuck?.from === pathname ? stuck.to : null;
   const at = going ?? offline?.split("?")[0] ?? pathname;
 
-  const primary: NavItem[] = [
+  // The sidebar: what's used day to day, then the records behind it.
+  const everyday: NavItem[] = [
     { href: "/", label: "Home", icon: Home },
     { href: "/receipts", label: "Receipts", icon: Receipt },
-    { href: "/review", label: "Review", icon: ClipboardCheck, badge: reviewCount },
+    { href: "/review", label: "To check", icon: ClipboardCheck, badge: reviewCount },
+    { href: "/payback", label: "Paying back", icon: HandCoins },
     { href: "/budgets", label: "Budgets", icon: PiggyBank },
+    { href: "/warranties", label: "Warranties & returns", icon: ShieldCheck },
+  ];
+  const records: NavItem[] = [
     { href: "/insights", label: "Insights", icon: BarChart3 },
     { href: "/stores", label: "Stores", icon: Store },
     { href: "/bank", label: "Bank charges", icon: CreditCard },
-    { href: "/payback", label: "Paying back", icon: HandCoins },
-    { href: "/warranties", label: "Warranties", icon: ShieldCheck },
     { href: "/taxes", label: "Taxes", icon: Landmark },
     { href: "/exports", label: "Exports", icon: Download },
-    { href: "/settings", label: "Settings", icon: Settings },
   ];
+  const settings: NavItem = { href: "/settings", label: "Settings", icon: Settings };
+  const sidebar = [...everyday, ...records, settings];
 
-  // Phone tab bar: four destinations around a central Scan button.
+  // Phone tab bar: four destinations around the camera.
   const tabs: NavItem[] = [
     { href: "/", label: "Home", icon: Home },
     { href: "/receipts", label: "Receipts", icon: Receipt, badge: reviewCount },
-    { href: "/budgets", label: "Budgets", icon: PiggyBank },
+    { href: "/payback", label: "Paying back", icon: HandCoins },
     { href: "/more", label: "More", icon: Menu },
   ];
+  const lit = tabFor(at);
+  const entry = entryFor(at, sidebar.map((x) => x.href));
+  /** "page" for the page itself, "true" for something it's under. */
+  const current = (on: boolean, href: string) => (!on ? undefined : at === href ? ("page" as const) : ("true" as const));
 
   // Page transitions slide forward when drilling in and back when returning.
   // Tabs switch at once, as on iOS. The direction is decided from the link
@@ -155,27 +160,19 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
               Add receipt
             </Link>
           )}
-          <nav className="flex-1 space-y-0.5">
-            {primary.map((item) => {
-              const active = isActive(at, item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex min-h-10 items-center gap-3 rounded-xl px-3 text-callout transition-colors ${
-                    active ? "bg-accent-soft font-medium text-accent" : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-                  }`}
-                >
-                  <Going href={item.href} report={report} />
-                  <item.icon className="size-[18px]" />
-                  <span className="flex-1">{item.label}</span>
-                  {item.badge ? <span className="chip bg-warn-soft text-warn tnum">{item.badge}</span> : null}
-                </Link>
-              );
-            })}
+          <nav aria-label="Sections" className="-mx-1 flex-1 space-y-0.5 overflow-y-auto px-1">
+            {everyday.map((x) => (
+              <SideLink key={x.href} item={x} current={current(entry === x.href, x.href)} report={report} />
+            ))}
+            <p className="px-3 pt-4 pb-1 text-footnote font-semibold text-ink-3">Records</p>
+            {records.map((x) => (
+              <SideLink key={x.href} item={x} current={current(entry === x.href, x.href)} report={report} />
+            ))}
+            <div className="pt-3">
+              <SideLink item={settings} current={current(entry === "/settings", "/settings")} report={report} />
+            </div>
           </nav>
-          <Link href="/settings" className="mt-4 flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-surface-2">
+          <Link href="/settings/account" className="mt-4 flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-surface-2">
             <span
               className="flex size-8 items-center justify-center rounded-full text-caption font-semibold text-white"
               style={{ background: user.color }}
@@ -210,13 +207,13 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
         >
           <div className="mx-auto grid h-14 max-w-md grid-cols-5">
             {tabs.slice(0, 2).map((t) => (
-              <TabLink key={t.href} item={t} active={isActive(at, t.href)} report={report} pointed={pointed === t.href} />
+              <TabLink key={t.href} item={t} current={current(lit === t.href, t.href)} report={report} pointed={pointed === t.href} />
             ))}
             {canEdit ? (
               <Link
                 href="/scan"
                 aria-label="Add a receipt"
-                aria-current={isActive(at, "/scan") ? "page" : undefined}
+                aria-current={current(lit === "/scan", "/scan")}
                 className="pressable flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-accent"
               >
                 <Going href="/scan" report={report} />
@@ -226,14 +223,14 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
                 Add
               </Link>
             ) : (
-              <TabLink item={{ href: "/insights", label: "Insights", icon: BarChart3 }} active={isActive(at, "/insights")} report={report} />
+              <TabLink item={{ href: "/insights", label: "Insights", icon: BarChart3 }} current={current(at === "/insights", "/insights")} report={report} />
             )}
             {tabs.slice(2).map((t) => (
-              <TabLink key={t.href} item={t} active={isActive(at, t.href)} report={report} pointed={pointed === t.href} />
+              <TabLink key={t.href} item={t} current={current(lit === t.href, t.href)} report={report} pointed={pointed === t.href} />
             ))}
           </div>
         </nav>
-        {going !== null && going !== pathname && <Outline title={TITLES[going] ?? primary.find((x) => x.href === going)?.label ?? ""} />}
+        {going !== null && going !== pathname && <Outline title={TITLES[going] ?? sidebar.find((x) => x.href === going)?.label ?? ""} />}
         <Toaster />
         <AutoUpdate />
         {tour && <Tour canEdit={canEdit} onPoint={setPointed} />}
@@ -285,18 +282,38 @@ function Outline({ title }: { title: string }) {
 /** A ring around what the tour is pointing at. */
 const POINTED = "ring-4 ring-accent/35";
 
-function TabLink({ item, active, report, pointed = false }: { item: NavItem; active: boolean; report: (href: string, pending: boolean) => void; pointed?: boolean }) {
+function TabLink({ item, current, report, pointed = false }: { item: NavItem; current: "page" | "true" | undefined; report: (href: string, pending: boolean) => void; pointed?: boolean }) {
   return (
     <Link
       href={item.href}
-      aria-current={active ? "page" : undefined}
-      className={`pressable relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? "text-accent" : "text-ink-3"} ${pointed ? `rounded-2xl ${POINTED} ring-inset` : ""}`}
+      aria-current={current}
+      className={`pressable relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium whitespace-nowrap ${current ? "text-accent" : "text-ink-3"} ${pointed ? `rounded-2xl ${POINTED} ring-inset` : ""}`}
     >
       <Going href={item.href} report={report} />
-      <item.icon className="size-6" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
+      <item.icon className="size-6" strokeWidth={current ? 2.25 : 1.75} aria-hidden />
       {item.label}
       {item.badge ? (
         <span className="absolute top-1.5 left-1/2 ml-2.5 min-w-4 rounded-full bg-warn px-1 text-center text-[10px] leading-4 font-semibold text-surface tnum">
+          {item.badge}
+          <span className="sr-only"> to check</span>
+        </span>
+      ) : null}
+    </Link>
+  );
+}
+
+function SideLink({ item, current, report }: { item: NavItem; current: "page" | "true" | undefined; report: (href: string, pending: boolean) => void }) {
+  return (
+    <Link
+      href={item.href}
+      aria-current={current}
+      className={`flex min-h-10 items-center gap-3 rounded-xl px-3 text-callout transition-colors ${current ? "bg-accent-soft font-medium text-accent" : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`}
+    >
+      <Going href={item.href} report={report} />
+      <item.icon className="size-[18px]" aria-hidden />
+      <span className="flex-1">{item.label}</span>
+      {item.badge ? (
+        <span className="chip tnum bg-warn-soft text-warn">
           {item.badge}
           <span className="sr-only"> to check</span>
         </span>
