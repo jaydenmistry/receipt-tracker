@@ -408,6 +408,9 @@ select.field {
 
 /* Something was tapped and its page isn't here yet. Nothing for the first
    moment, so a quick page never flashes one of these. */
+.fade-in {
+  animation: vt-fade-in 160ms ease-out backwards;
+}
 .outline-page {
   animation: vt-fade-in 140ms 160ms ease-out backwards;
 }
@@ -474,11 +477,23 @@ select.field {
 }
 .check-draws {
   stroke-dasharray: 1;
-  animation: check-draws 320ms 640ms ease-out backwards;
+  animation: check-draws 320ms ease-out backwards;
 }
 @keyframes check-draws {
   from {
     stroke-dashoffset: 1;
+  }
+}
+/* A highlighter going over a line on the photo. The paper is white in dark mode too. */
+.marker {
+  background: #ffe14d;
+  mix-blend-mode: multiply;
+  transform-origin: left;
+  animation: marker 380ms 260ms cubic-bezier(0.3, 0, 0.3, 1) backwards;
+}
+@keyframes marker {
+  from {
+    transform: scaleX(0);
   }
 }
 /* A row that something just landed on. */

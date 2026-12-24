@@ -1,6 +1,7 @@
 import { ChevronRight, HandCoins } from "lucide-react";
 import Link from "next/link";
 import { Avatar } from "@/components/Badges";
+import { DrawnCheck } from "@/components/DrawnCheck";
 import { Group, NavRow } from "@/components/Grouped";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { formatDate, money, plural } from "@/lib/format";
@@ -46,7 +47,10 @@ export default async function PaybackPage() {
                 ))}
               </Group>
             ) : (
-              <p className="card px-4 py-8 text-center text-ink-2">You’re even with everyone.</p>
+              <div className="card flex flex-col items-center gap-2 px-4 py-8">
+                <DrawnCheck ring className="size-12 text-good" />
+                <p className="text-headline">You’re even with everyone</p>
+              </div>
             )}
             {between.length > 0 && (
               <Group title="In the household" id="g-household">

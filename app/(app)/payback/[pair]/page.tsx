@@ -1,6 +1,7 @@
 import { ChevronRight, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DrawnCheck } from "@/components/DrawnCheck";
 import { Group } from "@/components/Grouped";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { env } from "@/lib/env";
@@ -63,8 +64,16 @@ export default async function BalancePage({ params }: { params: Promise<{ pair: 
       <PageBody narrow className="space-y-6">
         <section className="card space-y-4 p-4">
           <div>
-            <p className="text-callout text-ink-2">{owesText(b, mine)}</p>
-            {b.net !== 0 && <p className="tnum mt-1 text-[min(2.75rem,13vw)] leading-none font-semibold tracking-[-0.03em]">{money(Math.abs(b.net))}</p>}
+            {b.net === 0 ? (
+              <p className="flex items-center gap-3 text-title">
+                <DrawnCheck ring className="size-10 text-good" /> {owesText(b, mine)}
+              </p>
+            ) : (
+              <>
+                <p className="text-callout text-ink-2">{owesText(b, mine)}</p>
+                <p className="tnum mt-1 text-[min(2.75rem,13vw)] leading-none font-semibold tracking-[-0.03em]">{money(Math.abs(b.net))}</p>
+              </>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             {editable && <SettleUp party={b.other.party} name={b.other.short} net={b.net} today={today} />}

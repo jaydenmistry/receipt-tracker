@@ -3,6 +3,7 @@
 import { TriangleAlert } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useRef } from "react";
+import { DrawnCheck } from "@/components/DrawnCheck";
 import { buzz } from "@/lib/client/haptics";
 import { money, plural } from "@/lib/format";
 import type { ReceiptStatus } from "@/lib/receipts/queries";
@@ -64,9 +65,7 @@ export function Slips({ reading, fresh, onPrinted }: { reading: number; fresh: R
                       </p>
                       <p className={`mt-2 flex items-center justify-center gap-1.5 text-callout font-medium ${fine ? "text-good" : now.status === "failed" ? "text-bad" : "text-warn"}`}>
                         {fine ? (
-                          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} className="check-draws" />
-                          </svg>
+                          <DrawnCheck className="size-5" after={640} />
                         ) : (
                           <TriangleAlert size={17} />
                         )}
