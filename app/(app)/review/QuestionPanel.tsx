@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { PickList } from "@/components/PickList";
+import { PurchasePicker } from "@/components/PurchasePicker";
+import { RetakeButton } from "@/components/RetakeButton";
 import { Sheet } from "@/components/Sheet";
 import { formatDate, money, parseMoney } from "@/lib/format";
 import type { Answer, Question } from "@/lib/questions";
@@ -20,7 +22,7 @@ export interface CategoryChoice {
 const big = "h-auto min-h-14 w-full py-2 text-headline";
 
 /** One question about the receipt above it, with the likely answers as big buttons. Mount with a fresh key per question. */
-export function QuestionPanel({ r, q, today, yesterday, categories, busy, onAnswer, onDelete, onCut, onUnsure }: { r: ReviewItem; q: Question; today: string; yesterday: string; categories: CategoryChoice[]; busy: boolean; onAnswer: (a: Answer) => void; onDelete: (why: "copy" | "not a receipt") => void; onCut: () => void; onUnsure: () => void }) {
+export function QuestionPanel({ r, q, today, yesterday, categories, busy, onAnswer, onDelete, onCut, onRetaken, onUnsure }: { r: ReviewItem; q: Question; today: string; yesterday: string; categories: CategoryChoice[]; busy: boolean; onAnswer: (a: Answer) => void; onDelete: (why: "copy" | "not a receipt") => void; onCut: () => void; onRetaken: () => void; onUnsure: () => void }) {
   const id = useId();
   const [typing, setTyping] = useState(q.kind === "total" && !q.confirm);
   const [amount, setAmount] = useState("");
@@ -153,6 +155,38 @@ export function QuestionPanel({ r, q, today, yesterday, categories, busy, onAnsw
         </button>
       </>
     );
+  else if (q.kind === "purchase")
+    body = (
+      <>
+        {ask("Which purchase is this return from?", "Its reminders stop, and the money goes back to whoever it was for.")}
+        {r.purchases.map((p) => (
+          <button key={p.id} type="button" className="btn-secondary h-auto min-h-16 w-full justify-start gap-3 px-3 py-2.5 text-left" disabled={busy} onClick={() => onAnswer({ kind: "purchase", receiptId: p.id })}>
+            {p.photoId && <img src={`/api/files/${p.photoId}/thumb`} alt="" className="h-14 w-11 shrink-0 rounded-lg object-cover object-top" draggable={false} />}
+            <span className="min-w-0 flex-1">
+              <span className="tnum block text-body font-medium">
+                {formatDate(p.date)} · {money(p.totalCents)}
+              </span>
+              <span className="line-clamp-2 text-footnote font-normal text-ink-2">{p.items.length ? p.items.join(", ") : (p.merchantName ?? "Unknown store")}</span>
+            </span>
+          </button>
+        ))}
+        <button type="button" className={`btn-secondary ${big}`} disabled={busy} onClick={() => setMore(true)}>
+          Another purchase
+        </button>
+        <button type="button" className={`btn-secondary ${big}`} disabled={busy} onClick={() => onAnswer({ kind: "purchase", receiptId: null })}>
+          I don’t have that receipt
+        </button>
+        <PurchasePicker
+          open={more}
+          onClose={() => setMore(false)}
+          returnId={r.id}
+          onPick={(receiptId) => {
+            setMore(false);
+            onAnswer({ kind: "purchase", receiptId });
+          }}
+        />
+      </>
+    );
   else
     body = (
       <>
@@ -185,10 +219,11 @@ export function QuestionPanel({ r, q, today, yesterday, categories, busy, onAnsw
     <div className="space-y-3 p-4">
       <p className="truncate text-callout text-ink-2">{where}</p>
       {body}
-      <div className="-mx-2 flex flex-wrap justify-between gap-x-3 pt-1">
+      <div className="-mx-2 flex flex-wrap justify-between gap-x-1 pt-1">
         <button type="button" className="pressable min-h-11 rounded-lg px-2 text-callout font-medium text-accent" disabled={busy} onClick={onUnsure}>
           I’m not sure
         </button>
+        {r.canRetake && ["receipt", "total", "date"].includes(q.kind) && <RetakeButton receiptId={r.id} className="pressable flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-callout font-medium text-accent" onSent={onRetaken} />}
         <Link href={`/receipts/${r.id}?edit=1`} data-nav="forward" className="pressable flex min-h-11 items-center rounded-lg px-2 text-callout font-medium text-accent">
           Edit everything
         </Link>

@@ -9,6 +9,7 @@ import { openSplits } from "@/lib/photo/splits";
 import { visibleTo } from "@/lib/receipts/access";
 import { todayIso } from "@/lib/receipts/extract";
 import { categoryOptions } from "@/lib/receipts/queries";
+import { ASKS, purchaseOffers } from "@/lib/returns";
 import { requireUser } from "@/lib/session";
 import { AutoRefresh } from "../receipts/[id]/AutoRefresh";
 import { ReviewStack, type ReviewItem } from "./ReviewStack";
@@ -38,6 +39,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
         merchantId: r.merchantId,
         categoryId: r.categoryId,
         duplicateOfId: r.duplicateOfId,
+        extractedAt: r.extractedAt,
         categoryName: c.name,
         categoryIcon: c.icon,
         categoryColor: c.color,
@@ -60,7 +62,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const [files, sums] = ids.length
     ? await Promise.all([
         db
-          .select({ id: schema.receiptFiles.id, receiptId: schema.receiptFiles.receiptId, pageNo: schema.receiptFiles.pageNo, width: schema.receiptFiles.width, height: schema.receiptFiles.height })
+          .select({ id: schema.receiptFiles.id, receiptId: schema.receiptFiles.receiptId, pageNo: schema.receiptFiles.pageNo, width: schema.receiptFiles.width, height: schema.receiptFiles.height, photo: sql<boolean>`${schema.receiptFiles.displayKey} is distinct from ${schema.receiptFiles.originalKey}` })
           .from(schema.receiptFiles)
           .where(and(inArray(schema.receiptFiles.receiptId, ids), eq(schema.receiptFiles.kind, "page")))
           .orderBy(asc(schema.receiptFiles.pageNo)),
@@ -75,7 +77,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   // Only for the questions that need them: what this might be a copy of, and where receipts like it usually go.
   const others = queue.flatMap((q) => (q.duplicateOfId && q.reviewReasons.includes("possible_duplicate") ? [q.duplicateOfId] : []));
   const unfiled = queue.filter((q) => !q.categoryId);
-  const [copies, used] = await Promise.all([
+  const [copies, used, offers] = await Promise.all([
     others.length
       ? db
           .select({ id: r.id, merchantName: r.merchantName, purchaseDate: r.purchaseDate, totalCents: r.totalCents, photoId: sql<string | null>`(select f.id from receipt_files f where f.receipt_id = "receipts"."id" and f.kind = 'page' order by f.page_no limit 1)` })
@@ -89,6 +91,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
           .where(and(visibleTo(user.id), isNotNull(r.categoryId), sql`${r.createdAt} > now() - interval '1 year'`))
           .groupBy(r.merchantId, r.categoryId)
       : [],
+    purchaseOffers(user.id, queue.flatMap((q) => (q.reviewReasons.includes(ASKS) ? [q.id] : []))),
   ]);
   const choice = new Map(categories.map((x) => [x.id, { id: x.id, name: x.name, icon: x.icon, color: x.color }]));
   const likelyFor = (merchantId: string | null) => {
@@ -116,7 +119,10 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
       categoryId: q.categoryId,
       other: copies.find((x) => x.id === q.duplicateOfId) ?? null,
       likely: q.categoryId ? [] : likelyFor(q.merchantId),
+      purchases: offers.get(q.id) ?? [],
+      readAt: q.extractedAt?.toISOString() ?? null,
       pages: files.filter((f) => f.receiptId === q.id).map(({ id, pageNo, width, height }) => ({ id, pageNo, width, height })),
+      canRetake: files.filter((f) => f.receiptId === q.id && f.photo).length === 1 && files.filter((f) => f.receiptId === q.id).length === 1,
     };
   });
 

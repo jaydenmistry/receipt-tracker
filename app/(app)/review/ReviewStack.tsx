@@ -10,9 +10,11 @@ import { Row } from "@/components/Grouped";
 import { PhotoViewer, type ViewerPage } from "@/components/PhotoViewer";
 import { toast } from "@/components/Toaster";
 import { SLOP, project, releaseVelocity, rubberband, type Sample } from "@/lib/client/gesture";
+import { buzz } from "@/lib/client/haptics";
 import { formatDate, money, plural } from "@/lib/format";
 import { doubtedFields, reasonLabel } from "@/lib/review";
 import { type Answer, answered, MAX_QUESTIONS, questionsFor } from "@/lib/questions";
+import type { PurchaseOffer } from "@/lib/returns";
 import { answerQuestion, approveReceipt, cutApart, deleteReceipt, rereadReceipt, restoreReceipt, unapproveReceipt, undoAnswer } from "../receipts/actions";
 import { type CategoryChoice, QuestionPanel } from "./QuestionPanel";
 
@@ -34,11 +36,19 @@ export interface ReviewItem {
   other: { merchantName: string | null; purchaseDate: string | null; totalCents: number | null; photoId: string | null } | null;
   /** Categories it's probably in. */
   likely: CategoryChoice[];
+  /** For a return: the purchases it could be from. */
+  purchases: PurchaseOffer[];
+  /** It's one photo, so a better one can take its place. */
+  canRetake: boolean;
+  /** When Claude last read it. */
+  readAt: string | null;
 }
 
 const name = (r: ReviewItem) => r.merchantName ?? "this receipt";
+/** Which reading of it this is. */
+const reading = (r: ReviewItem) => `${r.readAt} ${r.pages.map((p) => p.id).join()}`;
 const canApprove = (r: ReviewItem) => r.totalCents !== null && Boolean(r.purchaseDate);
-const unclear = (r: ReviewItem) => ({ status: r.status, reasons: r.reasons, totalCents: r.totalCents, purchaseDate: r.purchaseDate, categoryId: r.categoryId, hasOther: r.other !== null });
+const unclear = (r: ReviewItem) => ({ status: r.status, reasons: r.reasons, totalCents: r.totalCents, purchaseDate: r.purchaseDate, categoryId: r.categoryId, hasOther: r.other !== null, hasPurchases: r.purchases.length > 0 });
 /** The answer a swipe to the right gives, for questions with a plain yes. */
 function yesTo(r: ReviewItem): Answer | null {
   const [q] = questionsFor(unclear(r));
@@ -55,7 +65,9 @@ function yesTo(r: ReviewItem): Answer | null {
 export function ReviewStack({ items, first, today, yesterday, categories }: { items: ReviewItem[]; first: string | null; today: string; yesterday: string; categories: CategoryChoice[] }) {
   const router = useRouter();
   // Optimistic layer over the server's list (which `refresh()` updates).
-  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  // Hidden as it was when it was dealt with: read again, or with a new photo, it's to be checked again.
+  const [gone, setGone] = useState<ReadonlyMap<string, string>>(new Map());
+  const hide = (r: ReviewItem) => setGone((g) => new Map(g).set(r.id, reading(r)));
   const [later, setLater] = useState<string[]>([]);
   const [front, setFront] = useState<string | null>(first);
   const [moved, setMoved] = useState(false);
@@ -66,7 +78,7 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
   const stack = useMemo(() => {
     const rank = (r: ReviewItem) => (r.id === front ? -1 : later.includes(r.id) ? 1 + later.indexOf(r.id) : 0);
     return items
-      .filter((r) => !gone.has(r.id))
+      .filter((r) => gone.get(r.id) !== reading(r))
       .map((r, n) => ({ r, n }))
       .sort((a, b) => rank(a.r) - rank(b.r) || a.n - b.n)
       .map(({ r }) => r);
@@ -75,14 +87,14 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
   const top = stack[0];
   const unhide = (id: string) =>
     setGone((g) => {
-      const next = new Set(g);
+      const next = new Map(g);
       next.delete(id);
       return next;
     });
 
   function approve(r: ReviewItem) {
     setMoved(true);
-    setGone((g) => new Set(g).add(r.id));
+    hide(r);
     start(async () => {
       const res = await approveReceipt(r.id);
       if (!res.ok) {
@@ -110,7 +122,7 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
     const last = questionsFor(answered(unclear(r), a)).length === 0;
     const enough = (asked[r.id] ?? 0) + 1 >= MAX_QUESTIONS;
     setMoved(true);
-    if (last) setGone((g) => new Set(g).add(r.id));
+    if (last) hide(r);
     else setFront(r.id); // the next question is about the same one
     start(async () => {
       const res = await answerQuestion(r.id, a);
@@ -124,6 +136,7 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
       if (!res.filed) {
         unhide(r.id);
         if (enough) skip(r);
+        else setFront(r.id);
       }
       toast({
         message: res.filed ? `Filed ${name(r)}` : enough ? "Thanks. The rest can wait" : "Got it",
@@ -143,7 +156,7 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
 
   function remove(r: ReviewItem, why: "copy" | "not a receipt") {
     setMoved(true);
-    setGone((g) => new Set(g).add(r.id));
+    hide(r);
     start(async () => {
       const res = await deleteReceipt(r.id);
       if (!res.ok) {
@@ -180,9 +193,16 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
     setLater((l) => [...l.filter((id) => id !== r.id), r.id]);
   }
 
+  /** Its new photo is being read: it's back here if that isn't clear either. */
+  function retaken(r: ReviewItem) {
+    setMoved(true);
+    hide(r);
+    router.refresh();
+  }
+
   function reread(r: ReviewItem) {
     setMoved(true);
-    setGone((g) => new Set(g).add(r.id));
+    hide(r);
     start(async () => {
       const res = await rereadReceipt(r.id);
       if (!res.ok) {
@@ -239,7 +259,7 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
         {stack.length > 2 && <div aria-hidden className="absolute inset-x-6 -bottom-4 h-12 rounded-3xl bg-surface opacity-50 shadow-[var(--shadow-card)] ring-1 ring-[var(--hairline)]" />}
         {stack.length > 1 && <div aria-hidden className="absolute inset-x-3 -bottom-2 h-12 rounded-3xl bg-surface opacity-80 shadow-[var(--shadow-card)] ring-1 ring-[var(--hairline)]" />}
         <Card key={top.id} r={top} enter={moved} yes={question ? "Yes" : "Looks right"} onApprove={question ? yes && !busy && (() => answer(top, yes)) : canApprove(top) && (() => approve(top))} onLater={question || stack.length > 1 ? () => skip(top) : null}>
-          {question && <QuestionPanel key={`${question.kind}-${asked[top.id] ?? 0}`} r={top} q={question} today={today} yesterday={yesterday} categories={categories} busy={busy} onAnswer={(a) => answer(top, a)} onDelete={(why) => remove(top, why)} onCut={() => separate(top)} onUnsure={() => skip(top)} />}
+          {question && <QuestionPanel key={`${question.kind}-${asked[top.id] ?? 0}`} r={top} q={question} today={today} yesterday={yesterday} categories={categories} busy={busy} onAnswer={(a) => answer(top, a)} onDelete={(why) => remove(top, why)} onCut={() => separate(top)} onRetaken={() => retaken(top)} onUnsure={() => skip(top)} />}
         </Card>
       </div>
 
@@ -332,7 +352,7 @@ function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: Re
     const armed = (next > width * 0.35 && approvable) || (next < -width * 0.35 && Boolean(onLater));
     if (armed !== s.armed) {
       s.armed = armed;
-      if (armed) navigator.vibrate?.(8);
+      if (armed) buzz("tick");
     }
   };
 

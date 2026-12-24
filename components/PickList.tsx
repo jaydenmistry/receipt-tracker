@@ -7,13 +7,15 @@ export interface Choice {
   id: string;
   name: string;
   detail?: string;
+  /** Searched too, but not shown. */
+  also?: string;
 }
 
 /** Search a list and tap one: for picking the other store or item to combine with. */
 export function PickList({ choices, label, disabled, onPick }: { choices: Choice[]; label: string; disabled?: boolean; onPick: (c: Choice) => void }) {
   const [q, setQ] = useState("");
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = choices.filter((c) => words.every((w) => c.name.toLowerCase().includes(w))).slice(0, 50);
+  const shown = choices.filter((c) => words.every((w) => `${c.name} ${c.also ?? ""}`.toLowerCase().includes(w))).slice(0, 50);
   return (
     <div className="space-y-3">
       <label className="relative block">
