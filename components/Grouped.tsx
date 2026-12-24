@@ -104,9 +104,9 @@ export function NavRow({
       <span className="min-w-0 flex-1">
         <span className="block text-body">{label}</span>
         {detail && (
-          <span className={`flex items-center gap-1 truncate text-footnote ${tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : "text-ink-2"}`}>
-            {tone && <TriangleAlert size={13} className="shrink-0" aria-hidden />}
-            {detail}
+          <span className={`flex items-start gap-1 text-footnote ${tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : "text-ink-2"}`}>
+            {tone && <TriangleAlert size={13} className="mt-[0.2em] shrink-0" aria-hidden />}
+            <span className="min-w-0">{detail}</span>
           </span>
         )}
       </span>

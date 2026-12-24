@@ -28,7 +28,7 @@ export default async function MorePage() {
         </Link>
 
         <Group title="Every day" id="g-everyday">
-          {user.role !== "viewer" && <NavRow href="/scan" icon={Camera} tile="indigo" label="Added today" detail="And adding photos or a PDF you have" />}
+          {user.role !== "viewer" && <NavRow href="/scan" icon={Camera} tile="indigo" label="Added today" detail="Add photos or a PDF here too" />}
           {user.role !== "viewer" && <NavRow href="/review" icon={ClipboardCheck} tile="orange" label="To check" badge={n} />}
           <NavRow href="/budgets" icon={PiggyBank} tile="blue" label="Budgets" />
           <NavRow href="/warranties" icon={ShieldCheck} tile="teal" label="Warranties & returns" />

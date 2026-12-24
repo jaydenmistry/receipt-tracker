@@ -41,7 +41,7 @@ export default async function SettingsPage() {
       <PageHeader title="Settings" back={{ href: "/more", label: "More" }} />
       <PageBody narrow className="space-y-6">
         <Group title="You" id="g-you">
-          <NavRow href="/settings/account" icon={UserRound} tile="blue" label="Your account" detail="Name, appearance, password, Face ID" />
+          <NavRow href="/settings/account" icon={UserRound} tile="blue" label="Your account" detail="Name, text size, password" />
           <NavRow href="/settings/notifications" icon={Bell} tile="pink" label="Notifications" detail="Push alerts on your phone" />
         </Group>
 
@@ -58,7 +58,7 @@ export default async function SettingsPage() {
               />
             )}
             {categories !== null && <NavRow href="/settings/categories" icon={Tags} tile="orange" label="Categories" value={categories} />}
-            {rules !== null && <NavRow href="/settings/cards" icon={CreditCard} tile="indigo" label="Cards and accounts" detail="Whose card is whose, and bank uploads" />}
+            {rules !== null && <NavRow href="/settings/cards" icon={CreditCard} tile="indigo" label="Cards and accounts" detail="Whose card is whose" />}
             {rules !== null && <NavRow href="/settings/rules" icon={Wand2} tile="purple" label="Filing rules" value={rules || undefined} detail={rules ? "Learned from your edits" : "Learned as you correct receipts"} />}
           </Group>
         )}
