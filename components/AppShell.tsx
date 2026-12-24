@@ -1,6 +1,5 @@
 "use client";
 
-import { UploadQueue } from "@/components/UploadQueue";
 import {
   BarChart3,
   Camera,
@@ -209,7 +208,6 @@ export function AppShell({ user, reviewCount, tour, adding, children }: { user: 
           </PullToRefresh>
         </div>
       </main>
-      <UploadQueue userId={user.id} />
 
       {/* Phone tab bar: translucent, content scrolls under it */}
       <nav
@@ -218,7 +216,8 @@ export function AppShell({ user, reviewCount, tour, adding, children }: { user: 
         style={{ viewTransitionName: "tab-bar" }}
         className="material fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_var(--hairline)] lg:hidden"
       >
-        <div className="mx-auto grid h-14 max-w-md grid-cols-5">
+        {/* Five have to fit side by side, so the bar grows only a little with bigger text. */}
+        <div className="mx-auto grid h-[min(3.5rem,64px)] max-w-md grid-cols-5">
           {tabs.slice(0, 2).map((t) => (
             <TabLink key={t.href} item={t} current={current(lit === t.href, t.href)} report={report} pointed={pointed === t.href} />
           ))}
@@ -265,7 +264,7 @@ function AddTab({ current, pointed }: { current: "page" | "true" | undefined; po
       type="button"
       aria-label="Add a receipt"
       aria-current={current}
-      className="pressable flex flex-col items-center justify-end gap-0.5 pb-1.5 text-[11px] font-medium text-accent select-none [-webkit-touch-callout:none]"
+      className="pressable flex flex-col items-center justify-end gap-0.5 pb-[min(0.375rem,7px)] text-[min(0.6875rem,12px)] font-medium text-accent select-none [-webkit-touch-callout:none]"
       onPointerDown={(e) => {
         letGo();
         hold.current = {
@@ -286,8 +285,8 @@ function AddTab({ current, pointed }: { current: "page" | "true" | undefined; po
       // A computer has no camera to open, only files to pick.
       onClick={() => (matchMedia("(pointer: coarse)").matches ? takePhoto() : chooseFiles())}
     >
-      <span className={`flex h-8 w-12 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-float)] ${pointed ? POINTED : ""}`}>
-        <Camera className="size-5" aria-hidden />
+      <span className={`flex h-[min(2rem,37px)] w-[min(3rem,56px)] items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-float)] ${pointed ? POINTED : ""}`}>
+        <Camera className="size-[min(1.25rem,24px)]" aria-hidden />
       </span>
       Add
     </button>
@@ -342,13 +341,13 @@ function TabLink({ item, current, report, pointed = false }: { item: NavItem; cu
     <Link
       href={item.href}
       aria-current={current}
-      className={`pressable relative flex flex-col items-center justify-end gap-1 pb-1.5 text-[11px] font-medium whitespace-nowrap ${current ? "text-accent" : "text-ink-3"} ${pointed ? `rounded-2xl ${POINTED} ring-inset` : ""}`}
+      className={`pressable relative flex flex-col items-center justify-end gap-[min(0.25rem,4px)] pb-[min(0.375rem,7px)] text-[min(0.6875rem,12px)] font-medium whitespace-nowrap ${current ? "text-accent" : "text-ink-3"} ${pointed ? `rounded-2xl ${POINTED} ring-inset` : ""}`}
     >
       <Going href={item.href} report={report} />
-      <item.icon className="size-6" strokeWidth={current ? 2.25 : 1.75} aria-hidden />
+      <item.icon className="size-[min(1.5rem,28px)]" strokeWidth={current ? 2.25 : 1.75} aria-hidden />
       {item.label}
       {item.badge ? (
-        <span className="absolute top-1.5 left-1/2 ml-2.5 min-w-4 rounded-full bg-warn px-1 text-center text-[10px] leading-4 font-semibold text-surface tnum">
+        <span className="absolute top-[min(0.375rem,6px)] left-1/2 ml-2.5 min-w-[16px] rounded-full bg-warn px-1 text-center text-[10px] leading-[16px] font-semibold text-surface tnum">
           {item.badge}
           <span className="sr-only"> to check</span>
         </span>
