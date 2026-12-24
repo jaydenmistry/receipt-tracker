@@ -18,6 +18,9 @@ const HURRY = 1150;
 const TEETH = 14;
 const TORN = `polygon(0 0, 100% 0, ${Array.from({ length: TEETH + 1 }, (_, i) => `${100 - (i * 100) / TEETH}% ${i % 2 ? "calc(100% - 7px)" : "100%"}`).join(", ")})`;
 
+/** While they still have the paper in hand, "Hard to read" is the useful thing to know. */
+const outcome = (s: ReceiptStatus) => (s.status === "filed" ? "Filed" : s.status === "failed" ? "Couldn’t be read" : s.retake ? "Hard to read" : "Something to check");
+
 /**
  * The moment a receipt files itself. While any are being read, paper feeds
  * through the slot. As each one is done it's printed (the store, the total, a
@@ -48,7 +51,7 @@ export function Slips({ reading, fresh, onPrinted }: { reading: number; fresh: R
     <AnimatePresence initial={false}>
       {(now || reading > 0) && (
         <m.div key="printer" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }} className="-mx-4 overflow-hidden px-4">
-          <div className="relative mx-auto h-[11.5rem] w-60" aria-hidden>
+          <div className="relative mx-auto h-[10.25rem] w-60 max-w-full" aria-hidden>
             <div className="absolute inset-x-0 top-[3px] bottom-0 overflow-hidden px-3">
               <AnimatePresence mode="wait" initial={false}>
                 {now ? (
@@ -67,7 +70,7 @@ export function Slips({ reading, fresh, onPrinted }: { reading: number; fresh: R
                         ) : (
                           <TriangleAlert size={17} />
                         )}
-                        {fine ? "Filed" : now.status === "failed" ? "Couldn’t be read" : "Something to check"}
+                        {outcome(now)}
                       </p>
                     </div>
                   </m.div>
@@ -95,10 +98,12 @@ export function Slips({ reading, fresh, onPrinted }: { reading: number; fresh: R
           <p className="pb-1 text-center text-callout text-ink-2" role="status">
             {now ? (
               <span className="sr-only">
-                {now.merchantName ?? "Receipt"}, {money(now.totalCents)}. {fine ? "Filed" : "Something to check"}
+                {now.merchantName ?? "Receipt"}, {money(now.totalCents)}. {outcome(now)}
               </span>
             ) : (
-              <>Reading {plural(reading, "receipt")}… You can leave this page.</>
+              <>
+                <span className="sr-only">Reading {plural(reading, "receipt")}. </span>No need to wait here.
+              </>
             )}
             {/* Never empty, so nothing below moves. */}
             {now && <span aria-hidden>{fresh.length + reading > 1 ? `${fresh.length + reading - 1} to go` : "\u00a0"}</span>}

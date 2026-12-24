@@ -10,7 +10,7 @@ import { plural } from "@/lib/format";
  * Shows receipts waiting on this phone and uploads them when online: on
  * open, when the connection returns, and whenever something is queued.
  */
-export function UploadQueue({ userId }: { userId: string }) {
+export function UploadQueue({ userId, onSent }: { userId: string; /** `gone` from the queue, and the receipts they became. */ onSent: (gone: string[], receiptIds: string[]) => void }) {
   const router = useRouter();
   const [waiting, setWaiting] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -33,13 +33,14 @@ export function UploadQueue({ userId }: { userId: string }) {
     try {
       const r = await flushUploads(userId);
       setLast(r);
+      if (r.gone.length > 0) onSent(r.gone, r.receiptIds);
       if (r.uploaded > 0) router.refresh();
     } finally {
       running.current = false;
       setBusy(false);
       await refreshCount();
     }
-  }, [userId, router, refreshCount]);
+  }, [userId, router, refreshCount, onSent]);
 
   useEffect(() => {
     if (!("indexedDB" in window)) return;
@@ -52,6 +53,13 @@ export function UploadQueue({ userId }: { userId: string }) {
       window.removeEventListener(QUEUE_EVENT, onChange);
     };
   }, [flush, refreshCount]);
+
+  // Good news doesn't need to be sent away; what was refused does.
+  useEffect(() => {
+    if (!last || last.rejected.length > 0 || last.remaining > 0) return;
+    const t = setTimeout(() => setLast(null), 6000);
+    return () => clearTimeout(t);
+  }, [last]);
 
   const done = last && (last.uploaded > 0 || last.rejected.length > 0) && !busy && waiting === 0;
   if (!busy && waiting === 0 && !done) return null;
@@ -85,7 +93,7 @@ export function UploadQueue({ userId }: { userId: string }) {
           )}
         </div>
         {done && (
-          <button type="button" className="btn-ghost -m-1 size-8 min-h-8 p-0" aria-label="Dismiss" onClick={() => setLast(null)}>
+          <button type="button" className="btn-ghost hit -m-1 size-8 min-h-8 p-0" aria-label="Dismiss" onClick={() => setLast(null)}>
             <X size={16} />
           </button>
         )}

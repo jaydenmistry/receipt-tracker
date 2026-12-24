@@ -4,7 +4,7 @@ import { Camera, CheckCircle2, ChevronLeft, ChevronRight, CloudOff, Copy, Credit
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useCapture } from "@/components/capture/Capture";
-import { bringIn, isReading, type Recent } from "@/components/capture/recent";
+import { bringIn, isReading, justDone, type Recent } from "@/components/capture/recent";
 import { Slips } from "@/components/capture/Slips";
 import { Group } from "@/components/Grouped";
 import { RetakeButton } from "@/components/RetakeButton";
@@ -21,7 +21,6 @@ const takesShares = () => /Android/.test(navigator.userAgent);
  */
 export function ScanClient({ today, charge: asked, aiNote, maxMb, forwardTo }: { today: ReceiptStatus[]; /** Opened from a bank charge with no receipt: the photo is for that one. */ charge: { id: string; label: string } | null; aiNote: string | null; maxMb: number; forwardTo: string | null }) {
   const { recent, brought, bring, lookAgain, fresh, printed, follow, takePhoto, chooseFiles, add, charge, setCharge, error, setError } = useCapture();
-  const [dragging, setDragging] = useState(false);
   const [landed, setLanded] = useState<string | null>(null);
   const android = useSyncExternalStore(noChange, takesShares, () => false);
 
@@ -29,7 +28,8 @@ export function ScanClient({ today, charge: asked, aiNote, maxMb, forwardTo }: {
   useEffect(() => bring(today), [bring, today]);
   // Gone back to, the page can be the browser's copy from before.
   useEffect(() => lookAgain(), [lookAgain]);
-  const rows = brought === today ? recent : bringIn(recent, today);
+  const [now] = useState(() => Date.now());
+  const rows = brought === today ? recent : bringIn(recent, today, now);
 
   useEffect(() => {
     if (!asked) return;
@@ -65,7 +65,7 @@ export function ScanClient({ today, charge: asked, aiNote, maxMb, forwardTo }: {
   }, []);
 
   // Still "Reading…" in the list until its slip has dropped there.
-  const waiting = new Set(fresh.map((f) => f.id));
+  const waiting = new Set([...fresh, ...justDone(recent, rows)].map((f) => f.id));
   const reading = rows.filter((r) => isReading(r)).length;
 
   const buttons = (again: boolean) => (
@@ -80,24 +80,12 @@ export function ScanClient({ today, charge: asked, aiNote, maxMb, forwardTo }: {
       <button type="button" className="btn-primary mx-auto h-12 w-full max-w-xs pointer-coarse:hidden" onClick={chooseFiles}>
         <Upload size={18} aria-hidden /> Choose files
       </button>
-      <p className="text-center text-footnote text-ink-3 pointer-coarse:hidden">Or drop them here, or paste a picture. Photos, HEIC or PDF, up to {maxMb} MB each.</p>
+      <p className="text-center text-footnote text-ink-3 pointer-coarse:hidden">{again && "Or drop them anywhere, or paste a picture. "}Photos, HEIC or PDF, up to {maxMb} MB each.</p>
     </div>
   );
 
   return (
-    <div
-      className={`mx-auto max-w-xl space-y-6 rounded-3xl transition-colors ${dragging ? "bg-accent-soft outline-2 outline-offset-8 outline-accent outline-dashed" : ""}`}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDragging(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragging(false);
-        add(e.dataTransfer.files, "upload");
-      }}
-    >
+    <div className="mx-auto max-w-xl space-y-6">
       {aiNote && (
         <div className="flex gap-3 rounded-2xl bg-warn-soft px-4 py-3 text-callout text-warn">
           <Info size={18} className="mt-0.5 shrink-0" aria-hidden />
@@ -149,11 +137,16 @@ export function ScanClient({ today, charge: asked, aiNote, maxMb, forwardTo }: {
       ) : (
         <div className="card flex flex-col items-center gap-5 px-6 py-10 text-center">
           <div className="flex size-16 items-center justify-center rounded-3xl bg-accent-soft text-accent">
-            <Camera size={30} aria-hidden />
+            <Camera size={30} className="pointer-fine:hidden" aria-hidden />
+            <Upload size={28} className="pointer-coarse:hidden" aria-hidden />
           </div>
-          <div>
+          <div className="pointer-fine:hidden">
             <h2 className="text-title">Photograph a receipt</h2>
             <p className="mt-1 text-callout text-ink-2">Lay it flat in good light. Got a pile? Lay them side by side and take one photo. Long ones read best 3 or 4 at a time.</p>
+          </div>
+          <div className="pointer-coarse:hidden">
+            <h2 className="text-title">Drop a receipt anywhere</h2>
+            <p className="mt-1 text-callout text-ink-2">Or paste a picture of one, or pick the file.</p>
           </div>
           {buttons(false)}
         </div>
@@ -197,7 +190,7 @@ function RecentRow({ r, held, landed, onRetaken }: { r: Recent; /** Done, but it
   }
   const s = r.kind === "saved" ? r.status : null;
   const reading = held || isReading(r);
-  const picture = s?.thumbId ? `/api/files/${s.thumbId}/thumb` : r.kind === "saved" ? r.preview : null;
+  const picture = (r.kind === "saved" && r.preview) || (s?.thumbId && `/api/files/${s.thumbId}/thumb`);
   const [icon, title, detail] =
     r.kind === "duplicate"
       ? [<Copy key="i" size={20} className="shrink-0 text-warn" aria-hidden />, "Already saved earlier", "Opens the one you have"]
@@ -205,21 +198,24 @@ function RecentRow({ r, held, landed, onRetaken }: { r: Recent; /** Done, but it
         ? [<Loader2 key="i" size={20} className="shrink-0 animate-spin text-accent" aria-hidden />, "Reading receipt…", "Usually takes under a minute"]
         : s?.status === "filed"
           ? [<CheckCircle2 key="i" size={20} className="shrink-0 text-good" aria-hidden />, s.merchantName ?? "Receipt", `Filed · ${money(s.totalCents)}`]
-          : [<TriangleAlert key="i" size={20} className="shrink-0 text-warn" aria-hidden />, s?.merchantName ?? "Receipt", s?.status === "failed" ? "Couldn't be read" : s?.retake ? "Hard to read. Check it, or retake it" : "Something to check"];
+          : [<TriangleAlert key="i" size={20} className="shrink-0 text-warn" aria-hidden />, s?.merchantName ?? "Receipt", s?.status === "failed" ? "Couldn’t be read" : s?.retake ? "Hard to read" : "Something to check"];
+  const retake = s?.retake && !reading;
+  const glow = landed ? `row-landed ${s?.status === "filed" ? "" : "[--landed:var(--warn)]"}` : "";
   const link = (
-    <Link href={s?.status === "needs_review" && !reading ? `/review?id=${r.id}` : `/receipts/${r.id}`} data-nav="forward" className={`${row} min-w-0 flex-1 hover:bg-surface-2 ${landed ? "row-landed" : ""}`}>
+    <Link href={s?.status === "needs_review" && !reading ? `/review?id=${r.id}` : `/receipts/${r.id}`} data-nav="forward" className={`${row} min-w-0 flex-1 hover:bg-surface-2 ${retake ? "" : glow}`}>
       {/* Which of the papers on the table this is. */}
-      {picture && <img src={picture} alt="" className="h-14 w-11 shrink-0 rounded-lg border border-line bg-surface-2 object-cover object-top" />}
+      {picture && <img src={picture} alt="" className="h-[min(3.5rem,64px)] w-[min(2.75rem,50px)] shrink-0 rounded-lg border border-line bg-surface-2 object-cover object-top" />}
       <span className="min-w-0 flex-1" aria-live="polite">
-        <span className="block truncate text-body">{title}</span>
-        <span className="block text-footnote text-ink-2">{detail}</span>
+        <span className="line-clamp-2 text-body wrap-break-word">{title}</span>
+        <span className={`block text-footnote ${retake ? "text-warn" : "text-ink-2"}`}>{detail}</span>
       </span>
-      {icon}
-      {!s?.retake && <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />}
+      {/* Beside Retake there's room for the name or for these, and the button says enough. */}
+      {!retake && icon}
+      {!retake && <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />}
     </Link>
   );
-  return s?.retake && !reading ? (
-    <div className="flex items-center">
+  return retake ? (
+    <div className={`flex items-center ${glow}`}>
       {link}
       <RetakeButton receiptId={r.id} className="btn-secondary mr-3 h-auto min-h-11 shrink-0 px-3 py-1.5 text-callout" onSent={() => onRetaken(r.id)} />
     </div>

@@ -48,12 +48,14 @@ function changed() {
   window.dispatchEvent(new Event(QUEUE_EVENT));
 }
 
-export async function queueUpload(item: Pick<QueuedUpload, "userId" | "files" | "fields">): Promise<void> {
+/** Gives back its id in the queue. */
+export async function queueUpload(item: Pick<QueuedUpload, "userId" | "files" | "fields">): Promise<string> {
   const entry: QueuedUpload = { ...item, id: crypto.randomUUID(), createdAt: Date.now(), attempts: 0 };
   await tx("readwrite", (s) => s.put(entry));
   // Ask the browser not to evict it under storage pressure. Best effort.
   await navigator.storage?.persist?.().catch(() => false);
   changed();
+  return entry.id;
 }
 
 export async function listUploads(userId: string): Promise<QueuedUpload[]> {
@@ -71,6 +73,10 @@ async function saveUpload(u: QueuedUpload) {
 
 export interface FlushResult {
   uploaded: number;
+  /** The receipts they became. */
+  receiptIds: string[];
+  /** No longer in the queue: uploaded, or the server won't have them. */
+  gone: string[];
   rejected: { names: string; error: string }[];
   remaining: number;
   stoppedBy?: "offline" | "signed-out";
@@ -78,7 +84,7 @@ export interface FlushResult {
 
 /** Upload this person's queued receipts, oldest first. Stops at the first network failure. */
 export async function flushUploads(userId: string): Promise<FlushResult> {
-  const result: FlushResult = { uploaded: 0, rejected: [], remaining: 0 };
+  const result: FlushResult = { uploaded: 0, receiptIds: [], gone: [], rejected: [], remaining: 0 };
   const items = await listUploads(userId);
   for (const [i, item] of items.entries()) {
     const form = new FormData();
@@ -98,13 +104,17 @@ export async function flushUploads(userId: string): Promise<FlushResult> {
       break;
     }
     if (res.ok) {
+      const body = (await res.json().catch(() => null)) as { receipts?: { id?: string; duplicate?: boolean }[] } | null;
       result.uploaded += 1;
+      result.receiptIds.push(...(body?.receipts ?? []).flatMap((r) => (r.id && !r.duplicate ? [r.id] : [])));
+      result.gone.push(item.id);
       await removeUpload(item.id);
     } else if (res.status >= 400 && res.status < 500) {
       // The server won't take it (bad file type, too big): retrying won't help.
       const body = (await res.json().catch(() => null)) as { error?: string; receipts?: { error?: string }[] } | null;
       const error = body?.receipts?.map((r) => r.error).filter(Boolean).join(" ") || body?.error || `Upload refused (${res.status}).`;
       result.rejected.push({ names: item.files.map((f) => f.name).join(", "), error });
+      result.gone.push(item.id);
       await removeUpload(item.id);
     } else {
       await saveUpload({ ...item, attempts: item.attempts + 1, lastError: `Server error ${res.status}` });

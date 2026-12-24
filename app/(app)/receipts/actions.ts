@@ -523,7 +523,7 @@ export async function unapproveReceipt(id: string): Promise<ActionResult> {
   }
 }
 
-/** The "Just added" list, while Claude reads them and when someone comes back to it. */
+/** How receipts that were just added are doing, while they're being read and when someone comes back to them. */
 export async function checkOn(ids: string[]): Promise<ReceiptStatus[]> {
   const user = await assertUser("viewer");
   return receiptStatuses(user.id, z.array(uuid).max(50).parse(ids));

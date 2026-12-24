@@ -487,7 +487,7 @@ select.field {
 }
 @keyframes row-landed {
   from {
-    background-color: color-mix(in srgb, var(--good) 18%, transparent);
+    background-color: color-mix(in srgb, var(--landed, var(--good)) 18%, transparent);
   }
 }
 

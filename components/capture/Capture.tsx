@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, CreditCard, FileText, ImagePlus, Images, ListChecks, Loader2, Mail, Plus, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { Camera, CreditCard, FileText, ImagePlus, Images, ListChecks, Loader2, Mail, Plus, RotateCcw, Trash2, TriangleAlert, Upload } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -10,6 +10,7 @@ import { FieldRow, sheetInput } from "@/components/Grouped";
 import { Sheet } from "@/components/Sheet";
 import { SwitchField } from "@/components/Switch";
 import { toast } from "@/components/Toaster";
+import { UploadQueue } from "@/components/UploadQueue";
 import { useBusy } from "@/lib/client/busy";
 import { buzz } from "@/lib/client/haptics";
 import { smallCopy } from "@/lib/client/preview";
@@ -19,7 +20,7 @@ import { money, plural } from "@/lib/format";
 import type { ReceiptStatus } from "@/lib/receipts/queries";
 import type { PersonOption } from "@/lib/split";
 import { isContact, userWho, type Who } from "@/lib/split/shares";
-import { bringIn, isReading, type Recent, startReading, withStatuses } from "./recent";
+import { bringIn, isReading, justDone, type Recent, startReading, withStatuses } from "./recent";
 
 interface Picked {
   key: string;
@@ -71,7 +72,9 @@ export function useCapture(): Capture {
 }
 
 const ACCEPT = "image/*,application/pdf,.heic,.heif";
-export const isPdf = (f: File) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf");
+const isPdf = (f: File) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf");
+/** Computers don't always know what an iPhone's photo is, except by its name. */
+const isPhoto = (f: File) => f.type.startsWith("image/") || /\.hei[cf]$/i.test(f.name);
 let keySeq = 0;
 
 /** Whether photos on this device are usually of several receipts. */
@@ -92,6 +95,23 @@ const usually = {
     }
   },
 };
+
+/** After a while away many can be done at once. The rest go straight on the list. */
+const MOST_SLIPS = 3;
+
+interface List {
+  recent: Recent[];
+  brought: readonly ReceiptStatus[] | null;
+  fresh: ReceiptStatus[];
+}
+
+/** Any receipt that's done after this and wasn't before gets printed, unless they've been told already. */
+function changed(s: List, recent: Recent[], told = false): List {
+  return { ...s, recent, fresh: told ? s.fresh : [...s.fresh, ...justDone(s.recent, recent)].slice(-MOST_SLIPS) };
+}
+
+/** Pages that count what was just filed. */
+const LISTS = ["/", "/receipts"];
 
 /** Longest a receipt is asked after without stopping: something is wrong by then, and the Add page asks again when it's opened. */
 const GIVE_UP = 15 * 60_000;
@@ -126,9 +146,10 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [charge, setCharge] = useState<Charge | null>(null);
-  const [{ recent, brought }, setList] = useState<{ recent: Recent[]; brought: readonly ReceiptStatus[] | null }>({ recent: [], brought: null });
-  const [fresh, setFresh] = useState<ReceiptStatus[]>([]);
-  const change = useCallback((f: (l: Recent[]) => Recent[]) => setList((s) => ({ ...s, recent: f(s.recent) })), []);
+  const [{ recent, brought, fresh }, setList] = useState<List>({ recent: [], brought: null, fresh: [] });
+  const change = useCallback((f: (l: Recent[]) => Recent[], told = false) => setList((s) => changed(s, f(s.recent), told)), []);
+  /** Each list the server sends counts once: by the next time the page draws, this one may know better. */
+  const bring = useCallback((today: readonly ReceiptStatus[]) => setList((s) => (s.brought === today ? s : { ...changed(s, bringIn(s.recent, today, Date.now())), brought: today })), []);
 
   // The frame's pickers start a receipt; the sheets have their own (a modal
   // dialog makes everything outside it inert, pickers included).
@@ -147,8 +168,10 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
 
   const [moving, start] = useTransition();
   useEffect(() => onGoing("/scan", moving), [moving, onGoing]);
+  /** Where it's printed: the top of the Add page. */
   const toAddPage = () => {
     if (pathname !== "/scan") start(() => router.push("/scan"));
+    else scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
 
   // --- Following what was added ----------------------------------------------
@@ -161,7 +184,7 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
     setWas(pathname);
     if (was === "/scan") {
       // What was about to be printed is on the list next time.
-      setFresh([]);
+      setList((s) => ({ ...s, fresh: [] }));
       // Who it was for holds while they add one after another, not for whatever is bought next week.
       if (picked.length === 0) {
         setForWho([me]);
@@ -190,16 +213,17 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
       if (Date.now() - started > GIVE_UP) return clearInterval(timer);
       const found = await checkOn(ids).catch(noticeStale);
       if (!found || !live) return; // Offline or signed out: again at the next tick.
+      const elsewhere = page.current !== "/scan";
+      change((l) => withStatuses(l, ids, found), elsewhere);
       const done = found.filter((f) => f.status !== "processing");
-      if (done.length === 0 && found.length === ids.length) return;
-      change((l) => withStatuses(l, ids, found));
-      if (done.length === 0) return;
-      if (page.current === "/scan") return setFresh((q) => [...q, ...done]);
       const [one] = done;
-      const name = one!.merchantName ?? "Your receipt";
-      if (done.length > 1) toast({ message: `${done.length} receipts are in`, action: { label: "Look", run: () => router.push("/scan") } });
-      else if (one!.status === "filed") toast({ message: `Filed ${name}, ${money(one!.totalCents)}`, action: { label: "Open", run: () => router.push(`/receipts/${one!.id}`) } });
-      else toast({ message: `${name} has something to check`, action: { label: "Check", run: () => router.push(`/review?id=${one!.id}`) } });
+      if (!one || !elsewhere) return;
+      const name = one.merchantName ?? "Your receipt";
+      if (done.length > 1) toast({ polite: true, message: `${done.length} receipts are in`, action: { label: "Look", run: () => router.push("/scan") } });
+      else if (one.status === "filed") toast({ polite: true, message: `Filed ${name}, ${money(one.totalCents)}`, action: { label: "Open", run: () => router.push(`/receipts/${one.id}`) } });
+      else toast({ polite: true, message: `${name} has something to check`, action: { label: "Check", run: () => router.push(`/review?id=${one.id}`) } });
+      // The totals and lists in front of them count it now too.
+      if (LISTS.includes(page.current)) router.refresh();
     };
     const timer = setInterval(ask, 3000);
     // Back from the camera or another app: right away, not at the next tick.
@@ -272,8 +296,8 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
     if (rest.length === 0) setSheet(false);
   }
 
-  function clear(keep?: string | null) {
-    picked.forEach((p) => p.url !== keep && drop(p));
+  function clear(keep: readonly (string | null | undefined)[] = []) {
+    picked.forEach((p) => !keep.includes(p.url) && drop(p));
     setPicked([]);
     setSelected(0);
     setSeveral(false);
@@ -305,8 +329,8 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
     if (note.trim()) fields.note = note.trim();
     if (charge && asPages) fields.chargeId = charge.id;
     try {
-      await queueUpload({ userId, files: picked.map((p) => p.file), fields });
-      change((l) => [{ key: `r${++keySeq}`, kind: "queued", receipts: receiptsCount }, ...l]);
+      const id = await queueUpload({ userId, files: picked.map((p) => p.file), fields });
+      change((l) => [{ key: id, at: Date.now(), kind: "queued", id, receipts: receiptsCount }, ...l]);
       if (asPages) setCharge(null);
       clear();
       setSheet(false);
@@ -339,15 +363,16 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
     xhr.onload = () => {
       const body = xhr.response as { receipts?: Result[]; splits?: { id: string }[]; error?: string } | null;
       if (xhr.status >= 200 && xhr.status < 300 && body?.receipts) {
-        const preview = asPages ? (picked[0]?.url ?? null) : null;
-        const rows = body.receipts.map((r): Recent => {
-          const key = `r${++keySeq}`;
-          if (r.error) return { key, kind: "failed", error: r.error };
-          return r.duplicate ? { key, kind: "duplicate", id: r.id! } : { key, kind: "saved", id: r.id!, status: null, preview };
+        // One receipt for all the photos, or one for each in the same order.
+        const previews = picked.map((p) => p.url);
+        const rows = body.receipts.map((r, i): Recent => {
+          const row = { key: `r${++keySeq}`, at: Date.now() };
+          if (r.error) return { ...row, kind: "failed", error: r.error };
+          return r.duplicate ? { ...row, kind: "duplicate", id: r.id! } : { ...row, kind: "saved", id: r.id!, status: null, preview: previews[i] };
         });
         change((l) => [...rows, ...l]);
         if (asPages && rows.some((x) => x.kind !== "failed")) setCharge(null);
-        clear(preview);
+        clear(previews.slice(0, rows.length));
         setSheet(false);
         // Straight on to checking what was found; several photos wait in a list.
         if (body.splits?.length === 1) router.push(`/scan/split/${body.splits[0]!.id}`);
@@ -376,7 +401,7 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
   useEffect(() => {
     if (pathname !== "/scan" && !sheet) return;
     const onPaste = (e: ClipboardEvent) => {
-      const pasted = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/") || isPdf(f));
+      const pasted = [...(e.clipboardData?.files ?? [])].filter((f) => isPhoto(f) || isPdf(f));
       if (pasted.length === 0 || uploading) return;
       // Copied from a document, there's text with it: in a text field, that's what was meant.
       if ((e.target as Element | null)?.closest?.("input, textarea") && e.clipboardData?.types.includes("text/plain")) return;
@@ -388,6 +413,37 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
     return () => removeEventListener("paste", onPaste);
   });
 
+  // Files dragged in from a computer's folder, onto any page. The browser would open them and leave the app.
+  const [dragged, setDragged] = useState(false);
+  const stillOver = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    const onOver = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      setDragged(!uploading);
+      // Comes again and again for as long as they hold it over the page. Not every browser says when they've left.
+      clearTimeout(stillOver.current);
+      stillOver.current = setTimeout(() => setDragged(false), 600);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      clearTimeout(stillOver.current);
+      setDragged(false);
+      if (uploading) return;
+      const dropped = [...e.dataTransfer.files].filter((f) => isPhoto(f) || isPdf(f));
+      if (dropped.length === 0) return void toast({ message: "Only photos and PDFs can be added", tone: "error" });
+      replacing.current = null;
+      add(dropped, "upload");
+    };
+    addEventListener("dragover", onOver);
+    addEventListener("drop", onDrop);
+    return () => {
+      removeEventListener("dragover", onOver);
+      removeEventListener("drop", onDrop);
+    };
+  });
+
   // The camera was closed without a picture: perhaps they have one already.
   useEffect(() => {
     const el = camera.current;
@@ -397,6 +453,8 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
     return () => el?.removeEventListener("cancel", closed);
   }, []);
 
+  const onSent = useCallback((gone: string[], ids: string[]) => change((l) => startReading(l.filter((r) => r.kind !== "queued" || !gone.includes(r.id)), ids, Date.now())), [change]);
+
   const latest = useRef({ add });
   useEffect(() => {
     latest.current = { add };
@@ -405,11 +463,11 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
     () => ({
       recent,
       brought,
-      bring: (today) => setList((s) => (s.brought === today ? s : { recent: bringIn(s.recent, today), brought: today })),
+      bring,
       lookAgain,
       fresh,
-      printed: (id) => setFresh((q) => q.filter((x) => x.id !== id)),
-      follow: (ids) => change((l) => startReading(l, ids)),
+      printed: (id) => setList((s) => ({ ...s, fresh: s.fresh.filter((x) => x.id !== id) })),
+      follow: (ids) => change((l) => startReading(l, ids, Date.now())),
       takePhoto: () => camera.current?.click(),
       chooseFiles: () => files.current?.click(),
       openMenu: () => setMenu(true),
@@ -420,7 +478,7 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
       setError,
       uploading,
     }),
-    [recent, brought, fresh, charge, error, uploading, change, lookAgain],
+    [recent, brought, fresh, charge, error, uploading, change, bring, lookAgain],
   );
 
   const current = picked[selected];
@@ -435,6 +493,14 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
       {picker(camera, "camera")}
       {picker(files, "upload")}
       {children}
+      <UploadQueue userId={userId} onSent={onSent} />
+      {dragged && (
+        <div className="pointer-events-none fixed inset-3 z-[70] flex items-center justify-center rounded-3xl border-2 border-dashed border-accent bg-accent-soft/80">
+          <p className="flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-headline text-accent-ink shadow-[var(--shadow-float)]">
+            <Upload size={20} aria-hidden /> Drop to add
+          </p>
+        </div>
+      )}
 
       {count > 0 && !sheet && (
         <div className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] z-[36] mx-auto max-w-md lg:right-6 lg:bottom-6 lg:left-auto lg:mx-0 lg:w-96">
@@ -449,7 +515,7 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
               )}
               <p className="min-w-0 flex-1">
                 <span className="block text-body font-medium">Not saved yet</span>
-                <span className="block text-callout text-ink-2">{asPages ? plural(count, "page") : plural(count, "receipt")} waiting</span>
+                <span className="block text-callout text-ink-2">{plural(count, picked.some((p) => isPdf(p.file)) ? "file" : "photo")} waiting</span>
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2">
