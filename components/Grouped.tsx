@@ -59,32 +59,6 @@ export const fieldInput =
 /** The same inside a sheet, where rows sit on a grey block. */
 export const sheetInput = fieldInput.replace("bg-surface-2", "bg-surface");
 
-/** An on/off switch: a checkbox with the switch role, 51×31 like iOS. */
-export function Switch({ id, checked, onChange, disabled, label }: { id?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {
-  return (
-    <span className="relative inline-flex h-[31px] w-[51px] shrink-0">
-      <input
-        id={id}
-        type="checkbox"
-        role="switch"
-        aria-label={label}
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        className="peer absolute inset-0 z-10 cursor-pointer appearance-none rounded-full disabled:cursor-not-allowed"
-      />
-      <span
-        aria-hidden
-        className="absolute inset-0 rounded-full bg-ink-3/45 transition-colors duration-200 peer-checked:bg-accent peer-disabled:opacity-50"
-      />
-      <span
-        aria-hidden
-        className="absolute top-[2px] left-[2px] size-[27px] rounded-full bg-white shadow-[0_2px_6px_rgb(0_0_0/0.18)] transition-transform duration-200 ease-(--ease-out-quick) peer-checked:translate-x-5"
-      />
-    </span>
-  );
-}
-
 /** Icon tiles stay saturated in both themes, like iOS Settings; each keeps a white glyph above 4.5:1. */
 const TILE = {
   blue: "bg-[#2563eb]",

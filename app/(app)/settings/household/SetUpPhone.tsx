@@ -3,8 +3,9 @@
 import { Check, CheckCircle2, ChevronRight, Loader2, Send, Smartphone, UserPlus } from "lucide-react";
 import { useEffect, useId, useState, useTransition } from "react";
 import { Avatar } from "@/components/Badges";
-import { FieldRow, sheetInput, Switch } from "@/components/Grouped";
+import { FieldRow, sheetInput } from "@/components/Grouped";
 import { Sheet } from "@/components/Sheet";
+import { SwitchField } from "@/components/Switch";
 import { toast } from "@/components/Toaster";
 import { phoneCodeState, setUpPhone, type PhoneSetup } from "./actions";
 
@@ -114,13 +115,7 @@ function SetUpSheet({ open, onClose, people }: { open: boolean; onClose: () => v
           )}
           {who !== null && who !== "new" && (
             <div className={block}>
-              <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
-                <label htmlFor={`${id}-others`} className="min-w-0">
-                  <span className="block text-body">Sign out their other devices</span>
-                  <span className="block text-footnote text-ink-2">For a lost phone. Takes up to five minutes</span>
-                </label>
-                <Switch id={`${id}-others`} checked={signOutOthers} onChange={setSignOutOthers} />
-              </div>
+              <SwitchField label="Sign out their other devices" detail="For a lost phone. Takes up to five minutes" checked={signOutOthers} onChange={setSignOutOthers} />
             </div>
           )}
           {error && (

@@ -3,8 +3,9 @@
 import { Check, Loader2, Plus } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import { Avatar } from "@/components/Badges";
-import { FieldRow, sheetInput, Switch } from "@/components/Grouped";
+import { FieldRow, sheetInput } from "@/components/Grouped";
 import { Sheet } from "@/components/Sheet";
+import { SwitchField } from "@/components/Switch";
 import { toast } from "@/components/Toaster";
 import { centsToInput, money, parseMoney } from "@/lib/format";
 import type { PersonOption } from "@/lib/split";
@@ -153,13 +154,7 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
             <FieldRow label="Name" htmlFor={`${id}-name`}>
               <input id={`${id}-name`} className={sheetInput} autoFocus autoComplete="off" maxLength={60} value={adding.name} onChange={(e) => setAdding({ ...adding, name: e.target.value })} />
             </FieldRow>
-            <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
-              <label htmlFor={`${id}-household`} className="min-w-0">
-                <span className="block text-body">Part of the household</span>
-                <span className="block text-footnote text-ink-2">{adding.household ? "Their share counts in your spending" : "Their share doesn’t count in your spending"}</span>
-              </label>
-              <Switch id={`${id}-household`} checked={adding.household} onChange={(household) => setAdding({ ...adding, household })} />
-            </div>
+            <SwitchField label="Part of the household" detail={adding.household ? "Their share counts in your spending" : "Their share doesn’t count in your spending"} checked={adding.household} onChange={(household) => setAdding({ ...adding, household })} />
             <div className="flex gap-2 p-3">
               <button type="button" className="btn-secondary flex-1" onClick={() => setAdding(null)}>
                 Cancel

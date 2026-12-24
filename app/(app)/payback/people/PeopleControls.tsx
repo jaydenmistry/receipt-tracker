@@ -3,8 +3,9 @@
 import { Check, ChevronRight, Loader2, Plus } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import { Avatar } from "@/components/Badges";
-import { FieldRow, Group, sheetInput, Switch } from "@/components/Grouped";
+import { FieldRow, Group, sheetInput } from "@/components/Grouped";
 import { Sheet } from "@/components/Sheet";
+import { SwitchField } from "@/components/Switch";
 import { toast } from "@/components/Toaster";
 import type { PersonOption } from "@/lib/split";
 import type { Who } from "@/lib/split/shares";
@@ -139,13 +140,7 @@ function PersonSheet({ open, onClose, person, users }: { open: boolean; onClose:
             <FieldRow label="Name" htmlFor={`${id}-name`}>
               <input id={`${id}-name`} className={sheetInput} maxLength={60} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
             </FieldRow>
-            <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
-              <label htmlFor={`${id}-household`} className="min-w-0">
-                <span className="block text-body">Part of the household</span>
-                <span className="block text-footnote text-ink-2">{household ? "Their share counts in your spending" : "Their share doesn’t count in your spending"}</span>
-              </label>
-              <Switch id={`${id}-household`} checked={household} onChange={setHousehold} />
-            </div>
+            <SwitchField label="Part of the household" detail={household ? "Their share counts in your spending" : "Their share doesn’t count in your spending"} checked={household} onChange={setHousehold} />
           </form>
           {person && (
             <div className={block}>

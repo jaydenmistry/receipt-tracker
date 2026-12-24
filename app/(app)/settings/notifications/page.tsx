@@ -48,9 +48,7 @@ export default async function NotificationsPage() {
         </Group>
 
         <Group title="What to send" id="g-prefs">
-          <div className="px-4 py-1">
-            <PrefSwitches rows={rows} />
-          </div>
+          <PrefSwitches rows={rows} />
         </Group>
 
         {devices.length > 0 && (

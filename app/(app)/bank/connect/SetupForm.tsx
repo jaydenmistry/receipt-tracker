@@ -2,7 +2,8 @@
 
 import { Loader2 } from "lucide-react";
 import { useId, useState, useTransition } from "react";
-import { FieldRow, Group, sheetInput, Switch } from "@/components/Grouped";
+import { FieldRow, Group, sheetInput } from "@/components/Grouped";
+import { SwitchField } from "@/components/Switch";
 import type { SetupAccount } from "@/lib/plaid/connections";
 import { endConnection, saveSetup } from "./actions";
 
@@ -36,26 +37,14 @@ export function SetupForm({ id, accounts }: { id: string; accounts: SetupAccount
     >
       {rows.map((r, i) => (
         <Group key={r.id} note={r.already ? "This one comes in through another connection already." : r.existing && r.use ? `Carries on from ${r.existing}, with the charges you already uploaded.` : r.kind === "card" && r.use ? "Everyone in the household sees a card’s charges." : undefined}>
-          <div className="flex min-h-14 items-center justify-between gap-3 px-4 py-2">
-            <label htmlFor={`${uid}-use-${i}`} className="min-w-0">
-              <span className="block text-body font-medium">{r.name}</span>
-              <span className="tnum block text-footnote text-ink-2">{[r.kind === "card" ? "Credit card" : "Bank account", r.last4 && `···· ${r.last4}`].filter(Boolean).join(" · ")}</span>
-            </label>
-            <Switch id={`${uid}-use-${i}`} checked={r.use} disabled={pending} onChange={(use) => set(i, { use })} />
-          </div>
+          <SwitchField label={<span className="font-medium">{r.name}</span>} detail={<span className="tnum">{[r.kind === "card" ? "Credit card" : "Bank account", r.last4 && `···· ${r.last4}`].filter(Boolean).join(" · ")}</span>} checked={r.use} disabled={pending} onChange={(use) => set(i, { use })} />
           {r.use && !r.existing && (
             <FieldRow label="Name here" htmlFor={`${uid}-name-${i}`}>
               <input id={`${uid}-name-${i}`} className={sheetInput} required maxLength={60} value={r.label} onChange={(e) => set(i, { label: e.target.value })} />
             </FieldRow>
           )}
           {r.use && !r.existing && r.kind === "checking" && (
-            <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
-              <label htmlFor={`${uid}-share-${i}`} className="min-w-0">
-                <span className="block text-body">Share with the household</span>
-                <span className="block text-footnote text-ink-2">Off: only you see its charges</span>
-              </label>
-              <Switch id={`${uid}-share-${i}`} checked={r.shared} disabled={pending} onChange={(shared) => set(i, { shared })} />
-            </div>
+            <SwitchField label="Share with the household" detail="Off: only you see its charges" checked={r.shared} disabled={pending} onChange={(shared) => set(i, { shared })} />
           )}
         </Group>
       ))}

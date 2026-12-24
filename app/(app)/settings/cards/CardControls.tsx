@@ -3,8 +3,9 @@
 import { ChevronRight, CreditCard, Landmark, Loader2, Plus, X } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import { PrivateBadge } from "@/components/Badges";
-import { FieldRow, Group, sheetInput, Switch } from "@/components/Grouped";
+import { FieldRow, Group, sheetInput } from "@/components/Grouped";
 import { Sheet } from "@/components/Sheet";
+import { SwitchField } from "@/components/Switch";
 import { toast } from "@/components/Toaster";
 import { plural } from "@/lib/format";
 import { removeUpload } from "../../bank/actions";
@@ -208,13 +209,7 @@ function AccountSheet({ account, kind, seen, cards, open, onClose, people, userI
               </div>
             </div>
             {kind === "checking" && (!account || account.mine) && (
-              <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
-                <label htmlFor={`${id}-share`} className="min-w-0">
-                  <span className="block text-body">Share with the household</span>
-                  <span className="block text-footnote text-ink-2">Off: only you see its charges</span>
-                </label>
-                <Switch id={`${id}-share`} checked={shared} onChange={setShared} />
-              </div>
+              <SwitchField label="Share with the household" detail="Off: only you see its charges" checked={shared} onChange={setShared} />
             )}
           </div>
         </form>

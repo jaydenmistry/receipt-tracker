@@ -3,9 +3,10 @@
 import { BellOff, Camera, Check, ChevronRight, FilePlus2, Loader2, type LucideIcon, Search, Undo2, X } from "lucide-react";
 import Link from "next/link";
 import { useId, useState, useTransition } from "react";
-import { FieldRow, Row, sheetInput, Switch } from "@/components/Grouped";
+import { FieldRow, Row, sheetInput } from "@/components/Grouped";
 import { PickList } from "@/components/PickList";
 import { Sheet } from "@/components/Sheet";
+import { SwitchField } from "@/components/Switch";
 import { toast } from "@/components/Toaster";
 import type { ChargeView, View } from "@/lib/bank";
 import { formatDate, formatMonth, money, plural } from "@/lib/format";
@@ -298,13 +299,7 @@ function ChargeSheet({ charge: c, open, onClose, day, categories, people }: { ch
               {people.find((p) => p.id === create.ownerId)?.name} will owe {create.paidBy.name} {amount(c.cents)}. It’s {create.paidBy.name}’s card.
             </p>
           )}
-          <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
-            <label htmlFor={`${id}-private`} className="min-w-0">
-              <span className="block text-body">Private</span>
-              <span className="block text-footnote text-ink-2">Only the owner and you see it</span>
-            </label>
-            <Switch id={`${id}-private`} checked={create.private} onChange={(on) => edit({ private: on })} />
-          </div>
+          <SwitchField label="Private" detail="Only the owner and you see it" checked={create.private} onChange={(on) => edit({ private: on })} />
         </form>
       )}
       {error && (

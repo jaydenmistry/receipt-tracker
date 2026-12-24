@@ -2,8 +2,9 @@
 
 import { FileSpreadsheet, Loader2, Upload } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
-import { FieldRow, sheetInput, Switch } from "@/components/Grouped";
+import { FieldRow, sheetInput } from "@/components/Grouped";
 import { Sheet } from "@/components/Sheet";
+import { SwitchField } from "@/components/Switch";
 import { toast } from "@/components/Toaster";
 import { type Columns, detectColumns, last4InName, MAX_ROWS, outIsNegative, parseCsv, readCharges, readTable, type Table } from "@/lib/bank/csv";
 import type { AccountKind } from "@/lib/bank/describe";
@@ -225,13 +226,7 @@ function FileSheet({ name, table, open, onClose, accounts, people, userId, forma
 
         <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
           {columns.amount !== null && (
-            <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
-              <label htmlFor={`${id}-flip`} className="min-w-0">
-                <span className="block text-body">Swap spent and back</span>
-                <span className="block text-footnote text-ink-2">If purchases above say “back”</span>
-              </label>
-              <Switch id={`${id}-flip`} checked={flipped} onChange={setFlipped} />
-            </div>
+            <SwitchField label="Swap spent and back" detail="If purchases above say “back”" checked={flipped} onChange={setFlipped} />
           )}
           <button type="button" className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left text-body active:bg-line" onClick={() => setPicking(true)}>
             <FileSpreadsheet size={18} className="shrink-0 text-accent" aria-hidden /> Something’s in the wrong place
