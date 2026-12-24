@@ -7,6 +7,7 @@ import { centsToInput, formatDate, money } from "@/lib/format";
 import { questionsFor } from "@/lib/questions";
 import { categoryOptions, getReceiptDetail } from "@/lib/receipts/queries";
 import { reasonLabel } from "@/lib/review";
+import { ASKS, purchaseOffers, returnsAround } from "@/lib/returns";
 import { requireUser } from "@/lib/session";
 import { canPick, loadPeople, loadSplits, payerOf, splitInput, toOption } from "@/lib/split";
 import { shareOut, type SplitMode, userWho } from "@/lib/split/shares";
@@ -15,6 +16,7 @@ import { AutoRefresh } from "./AutoRefresh";
 import { ChargeRow } from "./ChargeRow";
 import { DuplicateBanner } from "./DuplicateBanner";
 import { ReceiptView } from "./ReceiptView";
+import { GivenBack, ReturnOf } from "./ReturnRows";
 import { TrackPurchaseForm, WarrantyToggle } from "../../warranties/WarrantyControls";
 
 export const metadata = { title: "Receipt" };
@@ -30,6 +32,9 @@ const EVENT_TEXT: Record<string, string> = {
   reviewed: "Checked and filed",
   unreviewed: "Put back to check",
   reread: "Sent back to Claude",
+  retaken: "Took a new photo",
+  return_linked: "Matched to its purchase",
+  return_unlinked: "Taken off its purchase",
   answered: "Answered a question",
   unanswered: "Took an answer back",
   split: "Said who it’s for",
@@ -45,8 +50,9 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   if (!detail) notFound();
   const { receipt, files, items, events, warranties, duplicateOf } = detail;
   // Something a question can settle: ask it, rather than opening the whole editor. "Edit everything" comes back here.
-  if (user.role !== "viewer" && !(await searchParams).edit && questionsFor({ ...receipt, reasons: receipt.reviewReasons, hasOther: duplicateOf !== null }).length > 0) redirect(`/review?id=${receipt.id}`);
-  const [cats, people, splits, holder, charges, cards, tracked] = await Promise.all([
+  const hasPurchases = receipt.reviewReasons.includes(ASKS) && ((await purchaseOffers(user.id, [receipt.id])).get(receipt.id) ?? []).length > 0;
+  if (user.role !== "viewer" && !(await searchParams).edit && questionsFor({ ...receipt, reasons: receipt.reviewReasons, hasOther: duplicateOf !== null, hasPurchases }).length > 0) redirect(`/review?id=${receipt.id}`);
+  const [cats, people, splits, holder, charges, cards, tracked, around] = await Promise.all([
     categoryOptions(),
     loadPeople(),
     loadSplits([receipt.id]),
@@ -57,7 +63,10 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
       user.id,
       items.map((i) => i.productId),
     ),
+    returnsAround(user.id, receipt.id, receipt.returnOfId),
   ]);
+  const isReturn = (receipt.totalCents ?? 0) < 0 || items.some((i) => i.returned);
+  const cameBack = new Set(around.back.flatMap((x) => x.lines));
   const editable = user.role !== "viewer"; // it was found, so they can see it
   const split = splits.get(receipt.id);
   const forWho = split?.people ?? (receipt.ownerId ? [{ who: userWho(receipt.ownerId), cents: null }] : []);
@@ -145,6 +154,9 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
       splitItems={items.map((i) => ({ id: i.id, name: i.normalizedName ?? i.description, cents: i.totalCents, who: split?.lines.get(i.id) ?? [] }))}
       pages={pages.map((p) => ({ id: p.id, pageNo: p.pageNo, width: p.width, height: p.height }))}
       pdfId={pdf?.id ?? null}
+      canRetake={editable && receipt.status !== "processing" && !pdf && pages.every((p) => p.displayKey !== p.originalKey)}
+      checked={receipt.reviewedAt !== null}
+      returned={items.filter((i) => i.returned || cameBack.has(i.id)).map((i) => i.id)}
       banners={banners}
       cards={Object.fromEntries(cards)}
       storeId={receipt.merchantId && receipt.purchaseDate && receipt.totalCents !== null && ["filed", "needs_review"].includes(receipt.status) ? receipt.merchantId : null}
@@ -178,6 +190,8 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
         learnRule: false,
       }}
     >
+      {isReturn && receipt.status !== "processing" && <ReturnOf id={receipt.id} purchase={around.of} editable={editable} />}
+      {around.back.length > 0 && <GivenBack returns={around.back.map(({ id, merchantName, date, totalCents }) => ({ id, merchantName, date, totalCents }))} />}
       {charges.length > 0 && (
         <Group title={charges.length > 1 ? "Bank charges" : "Bank charge"} id="g-charge">
           {charges.map((c) => (
@@ -188,22 +202,28 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
       {warranties.length > 0 && (
         <Group title="Warranty and returns" id="g-warranty">
           {warranties.map((w) => (
-            <div key={w.id} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 ${w.status !== "active" ? "text-ink-3" : ""}`}>
+            <div key={w.id} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 ${w.status !== "active" || w.wentBack ? "text-ink-3" : ""}`}>
               <span className="flex items-center gap-2 text-body">
                 <ShieldCheck size={17} className="shrink-0 text-accent" aria-hidden />
                 {w.itemName}
               </span>
               <span className="flex items-center gap-1 text-callout text-ink-2">
-                {w.returnBy && <>Return by {formatDate(w.returnBy)}</>}
-                {w.returnBy && w.warrantyUntil && " · "}
-                {w.warrantyUntil && <>Warranty to {formatDate(w.warrantyUntil)}</>}
-                {editable && <WarrantyToggle id={w.id} closed={w.status !== "active"} />}
+                {w.wentBack ? (
+                  "Returned"
+                ) : (
+                  <>
+                    {w.returnBy && <>Return by {formatDate(w.returnBy)}</>}
+                    {w.returnBy && w.warrantyUntil && " · "}
+                    {w.warrantyUntil && <>Warranty to {formatDate(w.warrantyUntil)}</>}
+                    {editable && <WarrantyToggle id={w.id} closed={w.status !== "active"} />}
+                  </>
+                )}
               </span>
             </div>
           ))}
         </Group>
       )}
-      {editable && receipt.status !== "processing" && (
+      {editable && receipt.status !== "processing" && !((receipt.totalCents ?? 0) < 0) && (
         <TrackPurchaseForm
           receiptId={receipt.id}
           defaultName={receipt.merchantName ? `Purchase at ${receipt.merchantName}` : "Purchase"}

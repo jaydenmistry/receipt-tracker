@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ViewTransition } from "react";
-import { Avatar, PrivateBadge, StatusBadge } from "@/components/Badges";
+import { Avatar, PrivateBadge, RefundBadge, StatusBadge } from "@/components/Badges";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { formatDate, money } from "@/lib/format";
 import type { ReceiptRow } from "@/lib/receipts/queries";
@@ -42,6 +42,8 @@ export function ReceiptListItem({ r, className = "", showOwner = true }: { r: Re
         <span className="tnum text-callout font-semibold">{money(r.totalCents)}</span>
         <div className="flex items-center gap-1.5">
           <StatusBadge status={r.status} />
+          {r.status !== "needs_review" && (r.totalCents ?? 0) < 0 && <RefundBadge />}
+          {r.returnedCents > 0 && <span className="chip bg-surface-2 text-ink-2">{r.returnedCents >= (r.totalCents ?? 0) ? "Returned" : "Part returned"}</span>}
           {showOwner &&
             (r.forPeople ? (
               <span className="flex -space-x-1.5">

@@ -3,12 +3,13 @@
 import { Check, ChevronLeft, ChevronRight, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
-import { Avatar, PrivateBadge, StatusBadge } from "@/components/Badges";
+import { Avatar, PrivateBadge, RefundBadge, StatusBadge } from "@/components/Badges";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { CollapsingTitle } from "@/components/CollapsingTitle";
-import { CheckFlag, FieldRow, fieldInput, Group, Row, Switch } from "@/components/Grouped";
+import { CheckFlag, FieldRow, fieldInput, Group, Row } from "@/components/Grouped";
 import { PageBody } from "@/components/PageHeader";
 import { Sheet } from "@/components/Sheet";
+import { SwitchField } from "@/components/Switch";
 import type { ViewerPage } from "@/components/PhotoViewer";
 import { formatDate, money, parseMoney } from "@/lib/format";
 import { doubtedFields } from "@/lib/review";
@@ -52,6 +53,9 @@ export function ReceiptView({
   splitItems,
   pages,
   pdfId,
+  canRetake,
+  checked,
+  returned,
   banners,
   storeId,
   histories,
@@ -69,6 +73,11 @@ export function ReceiptView({
   splitItems: SplitItem[];
   pages: ViewerPage[];
   pdfId: string | null;
+  canRetake: boolean;
+  /** Someone went over it, so there may be edits to lose. */
+  checked: boolean;
+  /** Lines that were given back: here, or on a return of this purchase. */
+  returned: string[];
   banners: React.ReactNode;
   /** The store's page, once this receipt counts there. */
   storeId: string | null;
@@ -186,6 +195,7 @@ export function ReceiptView({
             <span aria-hidden>·</span>
             <span>{formatDate(v.purchaseDate || null, "long")}</span>
             <StatusBadge status={status} />
+            {(total ?? 0) < 0 && <RefundBadge />}
             {v.visibility === "private" && <PrivateBadge />}
           </p>
         </header>
@@ -195,7 +205,7 @@ export function ReceiptView({
         {banners}
         <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
           <div className="min-w-0 lg:sticky lg:top-[calc(env(safe-area-inset-top)+3.75rem)] lg:self-start">
-            <ReceiptPhoto receiptId={initial.id} pages={pages} pdfId={pdfId} />
+            <ReceiptPhoto key={pages[0]?.id} receiptId={initial.id} pages={pages} pdfId={pdfId} canRetake={canRetake && !editing} checked={checked} />
           </div>
 
           <div className="min-w-0 space-y-6">
@@ -228,12 +238,15 @@ export function ReceiptView({
                     </select>
                   </FieldRow>
                   {categoryChanged && (
-                    <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
-                      <label htmlFor="learn" className="text-callout text-ink-2">
-                        Always file {v.merchantName.trim()} under {category?.name}
-                      </label>
-                      <Switch id="learn" checked={v.learnRule} onChange={(on) => set("learnRule", on)} />
-                    </div>
+                    <SwitchField
+                      label={
+                        <span className="text-callout text-ink-2">
+                          Always file {v.merchantName.trim()} under {category?.name}
+                        </span>
+                      }
+                      checked={v.learnRule}
+                      onChange={(on) => set("learnRule", on)}
+                    />
                   )}
                   <FieldRow label="For" htmlFor="forWho">
                     <select
@@ -277,17 +290,7 @@ export function ReceiptView({
                       ))}
                     </select>
                   </FieldRow>
-                  <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-1.5">
-                    <label htmlFor="private" className="text-body">
-                      Private
-                    </label>
-                    <Switch
-                      id="private"
-                      checked={v.visibility === "private"}
-                      disabled={!canMakePrivate && v.visibility !== "private"}
-                      onChange={(on) => set("visibility", on ? "private" : "household")}
-                    />
-                  </div>
+                  <SwitchField label="Private" checked={v.visibility === "private"} disabled={!canMakePrivate && v.visibility !== "private"} onChange={(on) => set("visibility", on ? "private" : "household")} />
                 </Group>
 
                 <Group title="Amounts" id="g-amounts">
@@ -414,6 +417,7 @@ export function ReceiptView({
                   <>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-body">{it.description || "Untitled item"}</span>
+                      {it.id && returned.includes(it.id) && <span className="block text-footnote text-ink-2">Returned</span>}
                       {(it.quantity !== 1 || (it.normalizedName && it.normalizedName.toLowerCase() !== it.description.toLowerCase())) && (
                         <span className="block truncate text-footnote text-ink-2">
                           {it.quantity !== 1 && `${it.quantity} × `}

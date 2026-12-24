@@ -14,6 +14,10 @@ export function StatusBadge({ status }: { status: string }) {
   );
 }
 
+export function RefundBadge() {
+  return <span className="chip bg-good-soft text-good">Refund</span>;
+}
+
 export function PrivateBadge() {
   return (
     <span className="chip bg-surface-2 text-ink-2" title="Only visible to its owner">

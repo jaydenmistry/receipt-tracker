@@ -4,6 +4,8 @@ import { db, schema } from "@/lib/db";
 import { visibleTo } from "@/lib/receipts/access";
 import { forPerson } from "@/lib/spending";
 import { validDate } from "@/lib/receipts/derive";
+import { wentBack } from "@/lib/returns";
+import { blamesPhoto } from "@/lib/review";
 
 const r = schema.receipts;
 const c = schema.categories;
@@ -38,6 +40,8 @@ export interface ReceiptRow {
   /** Everyone it's for, when it's split or for someone without an account. */
   forPeople: { name: string; color: string }[] | null;
   thumbId: string | null;
+  /** What came back of it, on returns this person can see. */
+  returnedCents: number;
 }
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -88,6 +92,7 @@ export async function listReceipts(userId: string, f: ReceiptFilters, page = 1, 
       forPeople: sql<ReceiptRow["forPeople"]>`(select json_agg(json_build_object('name', coalesce(u.name, x.name), 'color', coalesce(u.color, x.color)) order by s.position)
         from receipt_shares s left join "user" u on u.id = s.user_id left join contacts x on x.id = s.contact_id where s.receipt_id = ${r.id})`,
       thumbId: sql<string | null>`(select f.id from receipt_files f where f.receipt_id = ${r.id} and f.kind = 'page' order by f.page_no limit 1)`,
+      returnedCents: sql<number>`coalesce((select sum(greatest(-x.total_cents, 0)) from receipts x where x.return_of_id = ${r.id} and x.deleted_at is null and (x.visibility = 'household' or ${userId} in (x.owner_id, x.uploaded_by_id, x.paid_by_id))), 0)::int`,
     })
     .from(r)
     .leftJoin(c, eq(c.id, r.categoryId))
@@ -163,12 +168,29 @@ export async function getReceiptDetail(userId: string, id: string) {
       .where(eq(schema.receiptEvents.receiptId, id))
       .orderBy(desc(schema.receiptEvents.createdAt))
       .limit(30),
-    db.select().from(schema.warranties).where(eq(schema.warranties.receiptId, id)),
+    db.select({ id: schema.warranties.id, itemName: schema.warranties.itemName, status: schema.warranties.status, returnBy: schema.warranties.returnBy, warrantyUntil: schema.warranties.warrantyUntil, wentBack }).from(schema.warranties).where(eq(schema.warranties.receiptId, id)),
   ]);
   const duplicateOf = receipt.duplicateOfId
     ? await db.query.receipts.findFirst({ where: and(eq(r.id, receipt.duplicateOfId), visibleTo(userId)) })
     : null;
   return { receipt, files, items, events, warranties, duplicateOf: duplicateOf ?? null };
+}
+
+export interface ReceiptStatus {
+  id: string;
+  status: string;
+  merchantName: string | null;
+  totalCents: number | null;
+  /** It didn't come out well, and it's one photo that can be taken again. */
+  retake: boolean;
+}
+
+/** Where receipts just added stand. Ones that are gone, or aren't theirs to see, are left out. */
+export async function receiptStatuses(userId: string, ids: string[]): Promise<ReceiptStatus[]> {
+  if (ids.length === 0) return [];
+  const photos = sql<number>`(select count(*) from receipt_files f where f.receipt_id = "receipts"."id" and f.kind = 'page' and f.display_key is distinct from f.original_key)::int`;
+  const rows = await db.select({ id: r.id, status: r.status, merchantName: r.merchantName, totalCents: r.totalCents, reasons: r.reviewReasons, photos }).from(r).where(and(inArray(r.id, ids), visibleTo(userId)));
+  return rows.map(({ reasons, photos: n, ...x }) => ({ ...x, retake: n === 1 && blamesPhoto(x.status, reasons) }));
 }
 
 export async function reviewCount(userId: string): Promise<number> {
