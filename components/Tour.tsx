@@ -16,8 +16,8 @@ interface Stop {
 const STOPS: (Stop & { edits?: boolean })[] = [
   { at: "/", tab: "/scan", title: "Add a receipt", text: "Tap the camera and take a picture of the receipt. That’s it.", edits: true },
   { at: "/receipts", tab: "/receipts", title: "Receipts", text: "Everything the family has saved is here." },
-  { at: "/review", tab: "/receipts", title: "Questions", text: "If a receipt is hard to read, we’ll ask you one thing about it.", edits: true },
-  { at: "/payback", tab: "/more", title: "Paying back", text: "See what you owe, and mark it paid. It’s under More." },
+  { at: "/review", tab: "/receipts", title: "To check", text: "If a receipt is hard to read, we’ll ask you one thing about it.", edits: true },
+  { at: "/payback", tab: "/payback", title: "Paying back", text: "See what you owe, and mark it paid." },
 ];
 
 /**
