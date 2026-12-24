@@ -1,4 +1,6 @@
-import { type Page, test as base, expect } from "playwright/test";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { type Browser, type BrowserContext, type Page, test as base, expect } from "playwright/test";
 import pg from "pg";
 import { e2eEnv } from "./env.mjs";
 
@@ -28,6 +30,21 @@ export async function sql<T extends pg.QueryResultRow>(text: string, values: unk
   } finally {
     await db.end();
   }
+}
+
+/** Someone of a test's own, on their own phone: what they keep private isn't in anyone else's lists. `ip`: sign-ups are limited per address. */
+export async function joinAs(browser: Browser, name: string, email: string, ip: string): Promise<{ context: BrowserContext; page: Page }> {
+  const { stdout } = await promisify(execFile)("npx", ["tsx", "--conditions=react-server", "scripts/cli.ts", "create-invite", email], { env: e2eEnv });
+  const context = await browser.newContext({ baseURL: "http://localhost:3200", storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "cf-connecting-ip": ip } });
+  const page = await context.newPage();
+  await page.goto(stdout.match(/http\S+\/invite\/\S+/)![0]);
+  await page.getByLabel("Your name").fill(name);
+  await page.getByLabel("Password", { exact: true }).fill("correct horse battery");
+  await page.getByLabel("Confirm password").fill("correct horse battery");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  await sql(`update "user" set tour_seen_at = now() where email = $1`, [email]);
+  return { context, page };
 }
 
 export const tab = (page: Page, name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name });

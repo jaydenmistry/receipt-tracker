@@ -1,5 +1,5 @@
-import type { Page } from "playwright/test";
-import { expect, sheet, sql, test, toast } from "./helpers";
+import type { BrowserContext, Page } from "playwright/test";
+import { expect, joinAs, sheet, sql, test, toast } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -11,11 +11,22 @@ const two = JSON.stringify([
 ]);
 const filed = (id: string) => sql<{ n: number; w: number; note: string }>("select count(*)::int n, min(f.width) w, min(r.notes) note from receipts r join receipt_files f on f.receipt_id = r.id where r.deleted_at is null and r.id = any((select receipt_ids from photo_splits where id = $1)::uuid[])", [id]);
 
-test("one photo, several receipts: outline, fix, save", async ({ page }) => {
+let context: BrowserContext;
+let page: Page;
+
+/** Remy keeps everything private: receipts come and go here, and would do so in other tests' lists. */
+test.beforeAll(async ({ browser }) => {
+  ({ context, page } = await joinAs(browser, "Remy Stone", "remy@example.com", "203.0.113.140"));
+});
+test.beforeEach(() => page.goto("/scan").then(() => page.evaluate(() => localStorage.clear())));
+test.afterAll(() => context.close());
+
+test("one photo, several receipts: outline, fix, save", async () => {
   await page.goto("/scan");
   await page.locator("input[capture]").first().setInputFiles(PHOTO);
   await sheet(page).getByRole("switch", { name: /Several receipts in this photo/ }).tap();
   await sheet(page).getByLabel("Note for Claude").fill("Road trip");
+  await sheet(page).getByRole("switch", { name: "Private" }).check();
   await sheet(page).getByRole("button", { name: "Find the receipts" }).tap();
   await expect(page).toHaveURL(/\/scan\/split\//);
   const id = page.url().split("/").at(-1)!;
@@ -50,13 +61,50 @@ test("one photo, several receipts: outline, fix, save", async ({ page }) => {
   await sql("delete from receipts where notes = 'Road trip'");
 });
 
-test("when Claude couldn't look, it can try again", async ({ page }) => {
+test("one that came out badly is photographed by itself", async () => {
+  await page.goto("/scan");
+  await page.locator("input[capture]").first().setInputFiles({ name: "pile.jpg", mimeType: "image/jpeg", buffer: await pile(3) });
+  await sheet(page).getByRole("switch", { name: /Several receipts/ }).tap();
+  await sheet(page).getByLabel("Note for Claude").fill("Retake trip");
+  await sheet(page).getByRole("switch", { name: "Private" }).check();
+  await sheet(page).getByRole("button", { name: "Find the receipts" }).tap();
+  await expect(page.getByText("Looking for receipts…")).toBeVisible();
+  const id = page.url().split("/").at(-1)!;
+  await sql("update photo_splits set status = 'ready', found = $2, details = $3 where id = $1", [id, two, JSON.stringify([{ problem: null, retake: null }, { problem: "blurry", retake: null }])]);
+  await expect(page.getByText("1 may be hard to read.")).toBeVisible();
+  await shot(page, "split-hint");
+  await page.getByRole("button", { name: "Fix receipt 2, blurry" }).tap();
+  await expect(sheet(page).getByText("This one looks blurry.")).toBeVisible();
+  await shot(page, "split-hint-sheet");
+  const better = await pile(4);
+  await sheet(page).locator("input[type=file]").setInputFiles({ name: "better.jpg", mimeType: "image/jpeg", buffer: better });
+  await expect(sheet(page).getByAltText("The new photo of receipt 2")).toBeVisible();
+  await shot(page, "split-retaken");
+  await sheet(page).getByRole("button", { name: "Done" }).tap();
+  await expect(page.getByText("may be hard to read")).toHaveCount(0);
+
+  // It's kept if they leave before saving.
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Fix receipt 2, new photo" })).toBeVisible();
+  await page.getByRole("button", { name: "Save 2 receipts" }).tap();
+  await expect(toast(page)).toContainText("Saved 2 receipts");
+  const { createHash } = await import("node:crypto");
+  const shas = await sql<{ sha: string }>("select f.sha256 sha from receipt_files f where f.receipt_id = any((select receipt_ids from photo_splits where id = $1)::uuid[])", [id]);
+  expect(shas).toHaveLength(2);
+  expect(shas.map((x) => x.sha)).toContain(createHash("sha256").update(better).digest("hex"));
+  await sql("delete from receipts where notes = 'Retake trip'");
+});
+
+test("when Claude couldn't look, it can try again", async () => {
   const upload = async (note: string) => {
     await page.goto("/scan");
     await page.locator("input[capture]").first().setInputFiles(PHOTO);
-    await sheet(page).getByRole("switch", { name: /Several receipts/ }).tap();
+    // Already on the second time: what this device usually takes is remembered.
+    await expect(sheet(page).getByRole("switch", { name: /Several receipts/ })).toBeChecked({ checked: note === "Second go" });
+    await sheet(page).getByRole("switch", { name: /Several receipts/ }).check();
     await sheet(page).getByLabel("Note for Claude").fill(note);
-    await sheet(page).getByRole("button", { name: "Find the receipts" }).tap();
+    await sheet(page).getByRole("switch", { name: "Private" }).check();
+  await sheet(page).getByRole("button", { name: "Find the receipts" }).tap();
     await expect(page.getByText("Looking for receipts…")).toBeVisible();
     return page.url().split("/").at(-1)!;
   };
@@ -86,10 +134,11 @@ test("when Claude couldn't look, it can try again", async ({ page }) => {
   await sql("delete from photo_splits where id = $1", [id]);
 });
 
-test("throwing the photo away saves nothing", async ({ page }) => {
+test("throwing the photo away saves nothing", async () => {
   await page.goto("/scan");
   await page.locator("input[capture]").first().setInputFiles(PHOTO);
   await sheet(page).getByRole("switch", { name: /Several receipts/ }).tap();
+  await sheet(page).getByRole("switch", { name: "Private" }).check();
   await sheet(page).getByRole("button", { name: "Find the receipts" }).tap();
   await page.getByRole("button", { name: "Outline them myself" }).tap();
   await expect(page.getByRole("button", { name: "Outline one" })).toBeVisible();
@@ -101,9 +150,10 @@ test("throwing the photo away saves nothing", async ({ page }) => {
   expect(await sql("select 1 from photo_splits where status <> 'done'")).toEqual([]);
 });
 
-test("several receipts saved as one can still be separated", async ({ page }) => {
+test("several receipts saved as one can still be separated", async () => {
   await page.goto("/scan");
   await page.locator("input[capture]").first().setInputFiles({ name: "pile.jpg", mimeType: "image/jpeg", buffer: await pile() });
+  await sheet(page).getByRole("switch", { name: "Private" }).check();
   await sheet(page).getByRole("button", { name: "Save receipt" }).tap();
   await expect(page.getByText("Just added")).toBeVisible();
   const [r] = await sql<{ id: string }>("update receipts set status = 'needs_review', merchant_name = 'Pile Mart', total_cents = 100, purchase_date = '2026-06-02', review_reasons = array['several_receipts', 'low_confidence'] where id = (select id from receipts where source = 'camera' and status = 'processing' order by created_at desc limit 1) returning id");
@@ -122,7 +172,8 @@ test("several receipts saved as one can still be separated", async ({ page }) =>
 });
 
 /** A different picture from the one the other tests use, so it isn't a copy of it. */
-async function pile() {
+async function pile(turn = 0) {
   const { default: sharp } = await import("sharp");
-  return sharp(PHOTO).flop().jpeg().toBuffer();
+  // As big as a phone takes it, so its halves aren't too small to read.
+  return sharp(PHOTO).rotate(turn).flop().resize({ width: 2400 }).jpeg().toBuffer();
 }

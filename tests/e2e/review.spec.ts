@@ -30,8 +30,8 @@ test("file by swipe, undo, file by button, put one off", async ({ page }) => {
   await expect.poll(top).not.toBe(second);
   await page.getByRole("button", { name: "I’m not sure" }).tap();
   await expect(page.getByRole("heading", { name: "That’s all for now" })).toBeVisible();
-  await expect.poll(async () => (await sql<{ n: number }>("select count(*)::int n from receipts where status = 'needs_review'"))[0]!.n).toBe(2);
-  await sql("update receipts set status = 'filed', review_reasons = '{}' where status = 'needs_review'");
+  await expect.poll(async () => (await sql<{ n: number }>("select count(*)::int n from receipts where status = 'needs_review' and merchant_name in ('Netflix', 'Spotify', 'Xfinity')"))[0]!.n).toBe(2);
+  await sql("update receipts set status = 'filed', review_reasons = '{}' where status = 'needs_review' and merchant_name in ('Netflix', 'Spotify', 'Xfinity')");
 });
 
 /** One made-up receipt with something wrong with it. */
