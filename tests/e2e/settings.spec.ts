@@ -50,3 +50,21 @@ test("the System page says when Claude turned the server's sign-in down", async 
   await expect(page.getByText("Reading receipts.")).toBeVisible();
   await sql("delete from settings where key in ('aiStatus', 'aiLastError', 'aiLastSuccessAt')");
 });
+
+test("text size changes the whole app, on this device only", async ({ page, browser }) => {
+  const size = (p = page) => p.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  await page.goto("/settings/account");
+  expect(await size()).toBe(16);
+  await page.locator("label", { hasText: "Larger" }).tap();
+  await expect.poll(() => size()).toBeCloseTo(20.8, 1);
+  // The server sends the next page at that size, so nothing jumps.
+  const html = await (await page.request.get("/more")).text();
+  expect(html).toContain("--text-scale:1.3");
+  await page.goto("/more");
+  expect(await size()).toBeCloseTo(20.8, 1);
+  const other = await browser.newContext({ baseURL: "http://localhost:3200", storageState: "data/e2e/admin.json" });
+  const elsewhere = await other.newPage();
+  await elsewhere.goto("/more");
+  expect(await size(elsewhere)).toBe(16);
+  await other.close();
+});
