@@ -27,8 +27,8 @@ export type ExtractOutcome = { kind: "done" } | { kind: "retry"; error: string }
 const MAX_IMAGES = 12;
 
 /** Today's date in the household's timezone, as YYYY-MM-DD. */
-export function todayIso(tz = process.env.TZ || "America/New_York"): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+export function todayIso(tz = process.env.TZ || "America/New_York", at = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
 }
 
 /** The machine-readable text that came with the upload (PDF text layer, email body), if any. */

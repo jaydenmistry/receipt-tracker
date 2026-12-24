@@ -1,8 +1,8 @@
-import { Camera, ChevronRight, ClipboardCheck, ReceiptText, X } from "lucide-react";
+import { Camera, ChevronRight, ClipboardCheck, ReceiptText, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { formatDate, formatMonth, money, plural } from "@/lib/format";
-import { categoryOptions, listReceipts, reviewCount, type ReceiptFilters, type ReceiptRow } from "@/lib/receipts/queries";
+import { categoryOptions, deletedCount, listReceipts, reviewCount, type ReceiptFilters, type ReceiptRow } from "@/lib/receipts/queries";
 import { requireUser } from "@/lib/session";
 import { spenders } from "@/lib/split";
 import { getStore } from "@/lib/stores";
@@ -28,11 +28,12 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
     store: one(sp.store),
   };
   const page = Math.max(1, Number.parseInt(one(sp.page) || "1", 10) || 1);
-  const [{ rows, hasMore, count, sumCents }, cats, people, toCheck] = await Promise.all([
+  const [{ rows, hasMore, count, sumCents }, cats, people, toCheck, deleted] = await Promise.all([
     listReceipts(user.id, filters, page),
     categoryOptions(),
     spenders(),
     user.role === "viewer" ? 0 : reviewCount(user.id),
+    user.role === "viewer" ? 0 : deletedCount(user.id),
   ]);
   const store = filters.store ? await getStore(user.id, filters.store) : null;
   const filtered = Object.values(filters).some(Boolean);
@@ -164,6 +165,13 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
               </Link>
             )}
           </nav>
+        )}
+        {deleted > 0 && !filtered && (
+          <p className="text-center">
+            <Link href="/receipts/deleted" data-nav="forward" className="pressable inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-callout text-ink-2">
+              <Trash2 size={16} aria-hidden /> Recently deleted <span className="tnum">({deleted})</span>
+            </Link>
+          </p>
         )}
       </PageBody>
     </>

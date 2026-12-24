@@ -10,7 +10,7 @@ import { enqueue } from "@/lib/jobs";
 import { merchantKey, tidyMerchantName } from "@/lib/merchants";
 import { splitReceiptPhoto } from "@/lib/photo/splits";
 import { type Answer, answered, questionsFor } from "@/lib/questions";
-import { canEdit, findReceipt, visibleTo } from "@/lib/receipts/access";
+import { canEdit, findReceipt, KEPT_DAYS, visibleTo } from "@/lib/receipts/access";
 import { receiptsChanged } from "@/lib/receipts/changed";
 import { linkItems } from "@/lib/products/link";
 import { validDate } from "@/lib/receipts/derive";
@@ -457,12 +457,12 @@ export async function deleteReceipt(id: string, from: "list" | "page" = "list"):
 
 const UNDO_WINDOW_MS = 10 * 60_000;
 
-/** Brings back a receipt deleted in the last few minutes by someone who could edit it. */
+/** Brings back a deleted receipt: Undo, or later from Recently deleted. */
 export async function restoreReceipt(id: string): Promise<ActionResult> {
   try {
     const user = await assertUser("member");
     const receipt = await findReceipt(uuid.parse(id));
-    if (!receipt?.deletedAt || Date.now() - receipt.deletedAt.getTime() > UNDO_WINDOW_MS || !canEdit({ ...receipt, deletedAt: null }, user)) {
+    if (!receipt?.deletedAt || Date.now() - receipt.deletedAt.getTime() > KEPT_DAYS * 86_400_000 || !canEdit({ ...receipt, deletedAt: null }, user)) {
       throw new AuthError(403, "This receipt can't be brought back now.");
     }
     await db.update(schema.receipts).set({ deletedAt: null, updatedAt: new Date() }).where(eq(schema.receipts.id, id));

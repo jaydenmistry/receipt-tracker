@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { Readable } from "node:stream";
 import { handle, jsonError } from "@/lib/api";
 import { db, schema } from "@/lib/db";
-import { canSee, sharedWith } from "@/lib/receipts/access";
+import { canSee, KEPT_DAYS, sharedWith } from "@/lib/receipts/access";
 import { fileSize, streamFile } from "@/lib/storage";
 import { assertUser } from "@/lib/session";
 
@@ -23,8 +23,11 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ fileId:
     .where(eq(schema.receiptFiles.id, fileId))
     .limit(1);
   const hit = row[0];
+  const deletedAt = hit?.receipt.deletedAt ?? null;
+  // Recently deleted still shows the small picture.
+  const lately = variant === "thumb" && deletedAt !== null && Date.now() - deletedAt.getTime() < KEPT_DAYS * 86_400_000;
   // 404 (not 403) so private receipts don't reveal that they exist.
-  if (!hit || !canSee({ ...hit.receipt, sharedWith: hit.sharedWith }, user.id)) return jsonError(404, "Not found");
+  if (!hit || !canSee({ ...hit.receipt, deletedAt: lately ? null : deletedAt, sharedWith: hit.sharedWith }, user.id)) return jsonError(404, "Not found");
 
   const { file } = hit;
   const key = variant === "thumb" ? file.thumbKey : variant === "display" ? file.displayKey : file.originalKey;

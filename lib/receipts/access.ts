@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull, or, type SQL, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import type { Receipt } from "@/lib/db/schema";
 
@@ -20,9 +20,21 @@ export const sharedWith = sql<string[]>`array(select s.user_id from receipt_shar
  * Every receipt query goes through this.
  */
 export function visibleTo(userId: string): SQL {
+  return and(isNull(r.deletedAt), theirsToSee(userId))!;
+}
+
+const theirsToSee = (userId: string) => or(eq(r.visibility, "household"), eq(r.ownerId, userId), eq(r.uploadedById, userId), eq(r.paidById, userId), sql`exists (select 1 from receipt_shares s where s.receipt_id = "receipts"."id" and s.user_id = ${userId})`)!;
+
+/** Days a deleted receipt can be brought back. */
+export const KEPT_DAYS = 30;
+
+/** Deleted lately, and theirs to bring back. Not a photo that was cut into the receipts in it: those took its place. */
+export function deletedFor(userId: string): SQL {
   return and(
-    isNull(r.deletedAt),
-    or(eq(r.visibility, "household"), eq(r.ownerId, userId), eq(r.uploadedById, userId), eq(r.paidById, userId), sql`exists (select 1 from receipt_shares s where s.receipt_id = "receipts"."id" and s.user_id = ${userId})`),
+    isNotNull(r.deletedAt),
+    gt(r.deletedAt, sql`now() - make_interval(days => ${KEPT_DAYS})`),
+    theirsToSee(userId),
+    sql`not exists (select 1 from receipt_events e where e.receipt_id = "receipts"."id" and e.type = 'deleted' and e.data->'cutInto' is not null)`,
   )!;
 }
 

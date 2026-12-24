@@ -1,7 +1,7 @@
 import "server-only";
 import { aliasedTable, and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
-import { visibleTo } from "@/lib/receipts/access";
+import { deletedFor, visibleTo } from "@/lib/receipts/access";
 import { forPerson } from "@/lib/spending";
 import { validDate } from "@/lib/receipts/derive";
 import { wentBack } from "@/lib/returns";
@@ -117,6 +117,47 @@ export async function listReceipts(userId: string, f: ReceiptFilters, page = 1, 
     sumCents: Number(totals?.sumCents ?? 0),
   };
 }
+
+export interface DeletedRow {
+  id: string;
+  merchantName: string | null;
+  purchaseDate: string | null;
+  totalCents: number | null;
+  deletedAt: Date;
+  /** Who deleted it. */
+  by: string | null;
+  byId: string | null;
+  categoryIcon: string | null;
+  categoryColor: string | null;
+  thumbId: string | null;
+}
+
+/** Receipts that can still be brought back, the last one deleted first. */
+export async function deletedReceipts(userId: string): Promise<DeletedRow[]> {
+  const last = sql`(select e.user_id from receipt_events e where e.receipt_id = "receipts"."id" and e.type = 'deleted' order by e.id desc limit 1)`;
+  const rows = await db
+    .select({
+      id: r.id,
+      merchantName: r.merchantName,
+      purchaseDate: r.purchaseDate,
+      totalCents: r.totalCents,
+      deletedAt: r.deletedAt,
+      by: schema.user.name,
+      byId: schema.user.id,
+      categoryIcon: c.icon,
+      categoryColor: c.color,
+      thumbId: sql<string | null>`(select f.id from receipt_files f where f.receipt_id = "receipts"."id" and f.kind = 'page' order by f.page_no limit 1)`,
+    })
+    .from(r)
+    .leftJoin(c, eq(c.id, r.categoryId))
+    .leftJoin(schema.user, eq(schema.user.id, last))
+    .where(deletedFor(userId))
+    .orderBy(desc(r.deletedAt))
+    .limit(200);
+  return rows.map((x) => ({ ...x, deletedAt: x.deletedAt! }));
+}
+
+export const deletedCount = (userId: string): Promise<number> => db.$count(r, deletedFor(userId));
 
 export async function householdPeople() {
   return db
