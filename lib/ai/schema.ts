@@ -31,6 +31,7 @@ export const LineItemSchema = z.object({
 
 export const ExtractionSchema = z.object({
   is_receipt: z.boolean().describe("false if the image is not a receipt, invoice or order confirmation"),
+  several_receipts: z.boolean().describe("true only if the photo shows two or more whole receipts from different purchases"),
   merchant_name: z.string().nullable().describe("Store/brand name as a shopper would say it, e.g. 'Walmart', not 'WAL-MART #1234'"),
   merchant_address: z.string().nullable(),
   purchase_date: z.string().nullable().describe("YYYY-MM-DD"),
@@ -67,3 +68,22 @@ export const InsightsSchema = z.object({
   markdown: z.string().describe("The report body in Markdown, 150-350 words"),
 });
 export type InsightsOutput = z.infer<typeof InsightsSchema>;
+
+const Corner = z.object({ x: z.number(), y: z.number() });
+
+/** Where the receipts are in a photo of several. */
+export const FindSchema = z.object({
+  receipts: z.array(
+    z.object({
+      looks_like: z.string().describe("The store's name or the first words printed, to tell them apart"),
+      top_left: Corner.describe("Where the receipt's first line starts"),
+      top_right: Corner,
+      bottom_right: Corner,
+      bottom_left: Corner,
+    }),
+  ),
+});
+
+export function findJsonSchema(): Record<string, unknown> {
+  return z.toJSONSchema(FindSchema, { target: "draft-7" }) as Record<string, unknown>;
+}

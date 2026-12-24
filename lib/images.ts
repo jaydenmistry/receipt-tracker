@@ -99,6 +99,24 @@ export async function processImage(buf: Buffer, type: SniffedType): Promise<Proc
   };
 }
 
+/** The whole photo the right way up as raw pixels, at most `max` on its long side, so a huge one can't use up the memory. */
+export async function uprightPixels(buf: Buffer, type: SniffedType, max = 6500): Promise<{ data: Buffer; width: number; height: number; channels: number }> {
+  const { data, info } = await sharp(await decodeable(buf, type), { failOn: "none", limitInputPixels: 120_000_000 })
+    .rotate()
+    .resize({ width: max, height: max, fit: "inside", withoutEnlargement: true })
+    .flatten({ background: "#ffffff" })
+    .toColourspace("srgb")
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height, channels: info.channels };
+}
+
+export const pixelsToJpeg = (p: { data: Uint8Array; width: number; height: number }, channels: number): Promise<Buffer> =>
+  sharp(p.data, { raw: { width: p.width, height: p.height, channels: channels as 1 | 3 } })
+    .jpeg({ quality: 92 })
+    .toBuffer();
+
 /** 64-bit difference hash: robust to rescaling and recompression, cheap to compare. */
 export async function dHash(buf: Buffer): Promise<string> {
   const { data } = await sharp(buf).greyscale().resize(9, 8, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });

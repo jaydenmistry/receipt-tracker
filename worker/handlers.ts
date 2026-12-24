@@ -4,6 +4,7 @@ import { runBudgetCheck } from "@/lib/budgets";
 import { runInsights } from "@/lib/insights";
 import { linkOldItems } from "@/lib/products/link";
 import { runNotify } from "@/lib/notify";
+import { runFind } from "@/lib/photo/find";
 import { runExtraction, type ExtractOutcome } from "@/lib/receipts/extract";
 import { runRecurringDetection, runReminders } from "@/lib/scheduled";
 
@@ -19,6 +20,10 @@ export const handlers: Record<JobType, Handler> = {
   extract: (job) => {
     const p = job.payload as Record<string, unknown>;
     return runExtraction(str(p.receiptId), { force: p.force === true, attempts: job.attempts, maxAttempts: job.maxAttempts });
+  },
+  find: async (job) => {
+    await runFind(str((job.payload as Record<string, unknown>).splitId));
+    return { kind: "done" };
   },
   "budget-check": async (job) => {
     const month = str((job.payload as Record<string, unknown>).month);

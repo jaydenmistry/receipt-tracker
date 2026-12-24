@@ -1,0 +1,43 @@
+import "server-only";
+import { and, eq } from "drizzle-orm";
+import sharp from "sharp";
+import { AiError, getAiClient } from "@/lib/ai";
+import { FIND_SYSTEM, findInstructions } from "@/lib/ai/prompt";
+import { findJsonSchema, FindSchema } from "@/lib/ai/schema";
+import { db, schema } from "@/lib/db";
+import { getSetting } from "@/lib/settings";
+import { getFile } from "@/lib/storage";
+import { grow, type Quad, tidy } from "./quad";
+
+/** Big enough to place a corner within a few pixels of the full photo, small enough that Claude doesn't shrink it. */
+const LOOK_AT = 1500;
+
+async function look(display: Buffer): Promise<{ found: Quad[]; problem: string | null }> {
+  try {
+    const client = await getAiClient();
+    if (!client) return { found: [], problem: "off" };
+    const until = await getSetting("aiLimitedUntil");
+    if (until && new Date(until) > new Date()) return { found: [], problem: "limit" };
+
+    const { data, info } = await sharp(display).resize({ width: LOOK_AT, height: LOOK_AT, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer({ resolveWithObject: true });
+    const res = await client.run({ system: FIND_SYSTEM, images: [{ data, mediaType: "image/jpeg" }], text: findInstructions(info.width, info.height), jsonSchema: findJsonSchema() });
+    const parsed = FindSchema.safeParse(res.output);
+    if (!parsed.success) throw new AiError("BadOutput", "Claude's answer didn't match the schema.");
+    const at = (p: { x: number; y: number }) => [p.x / info.width, p.y / info.height] as const;
+    const quads = parsed.data.receipts.map((r): Quad => [at(r.top_left), at(r.top_right), at(r.bottom_right), at(r.bottom_left)]);
+    return { found: tidy(quads).map((q) => grow(q)), problem: null };
+  } catch (err) {
+    console.error(err);
+    return { found: [], problem: err instanceof AiError && err.kind === "UsageLimited" ? "limit" : err instanceof AiError && err.kind === "NotConfigured" ? "off" : "failed" };
+  }
+}
+
+/** Somebody is waiting on the screen for this, so it never retries later: whatever goes wrong, they draw the outlines themselves. */
+export async function runFind(splitId: string): Promise<void> {
+  const s = schema.photoSplits;
+  const [split] = await db.select().from(s).where(and(eq(s.id, splitId), eq(s.status, "finding")));
+  if (!split) return;
+  const { found, problem } = await look(await getFile(split.displayKey));
+  // They may have started drawing meanwhile: leave that alone.
+  await db.update(s).set({ status: "ready", found, problem }).where(and(eq(s.id, splitId), eq(s.status, "finding")));
+}

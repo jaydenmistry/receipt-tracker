@@ -8,6 +8,7 @@ import { isTaxType } from "@/lib/taxes";
 
 export type ReviewReason =
   | "not_a_receipt"
+  | "several_receipts"
   | "missing_total"
   | "missing_date"
   | "future_date"
@@ -153,6 +154,7 @@ export function deriveExtraction(
     d.reasons = ["not_a_receipt"];
     return d;
   }
+  if (x.several_receipts) reasons.add("several_receipts");
   if (d.totalCents === null) reasons.add("missing_total");
   if (!d.purchaseDate) reasons.add("missing_date");
   else if (d.purchaseDate > addDays(ctx.today, 1)) reasons.add("future_date");

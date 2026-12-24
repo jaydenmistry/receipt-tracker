@@ -17,6 +17,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { Quad } from "@/lib/photo/quad";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 const created = () => ts("created_at").notNull().defaultNow();
@@ -386,6 +387,44 @@ export const receiptFiles = pgTable(
   },
   (t) => [index("receipt_files_receipt_idx").on(t.receiptId)],
 );
+
+/** One photo of several receipts, on its way to being cut up (lib/photo/splits.ts). */
+export const photoSplits = pgTable(
+  "photo_splits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** finding | ready | filing | done */
+    status: text("status").notNull().default("finding"),
+    originalKey: text("original_key").notNull(),
+    displayKey: text("display_key").notNull(),
+    /** Size of the photo as shown, the right way up. */
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    sha256: text("sha256").notNull(),
+    /** What Claude found, in reading order. */
+    found: jsonb("found").$type<Quad[]>().notNull().default([]),
+    /** Why nothing was looked for: off | limit | failed. The outlines can still be drawn by hand. */
+    problem: text("problem"),
+    /** What was chosen on the Add screen, for every receipt in the photo. */
+    options: jsonb("options").$type<PhotoSplitOptions>().notNull(),
+    /** The receipt this photo was first filed as, replaced by the ones cut out of it. */
+    fromReceiptId: uuid("from_receipt_id").references(() => receipts.id, { onDelete: "set null" }),
+    receiptIds: uuid("receipt_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    createdAt: created(),
+    /** When filing last started. */
+    filedAt: ts("filed_at"),
+  },
+  (t) => [index("photo_splits_user_idx").on(t.userId, t.status)],
+);
+export interface PhotoSplitOptions {
+  source: "camera" | "upload" | "share";
+  visibility: "household" | "private";
+  note: string | null;
+  bought?: { paidById: string; forWho: string[] };
+}
 
 export const lineItems = pgTable(
   "line_items",
@@ -797,4 +836,5 @@ export type BankAccount = typeof bankAccounts.$inferSelect;
 export type BankCharge = typeof bankCharges.$inferSelect;
 export type Contact = typeof contacts.$inferSelect;
 export type Settlement = typeof settlements.$inferSelect;
+export type PhotoSplit = typeof photoSplits.$inferSelect;
 export type Job = typeof jobs.$inferSelect;

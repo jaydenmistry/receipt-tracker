@@ -9,6 +9,7 @@ import type { Job } from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { claimJob, completeJob, deferJob, enqueue, failJob, listenForJobs, pruneJobs, recoverStuckJobs, type JobType } from "@/lib/jobs";
 import { notifySystem } from "@/lib/notify";
+import { pruneSplits } from "@/lib/photo/splits";
 import { todayIso } from "@/lib/receipts/extract";
 import { shiftMonth } from "@/lib/spending/allocate";
 import { setSetting } from "@/lib/settings";
@@ -125,6 +126,7 @@ async function main() {
     }),
     new Cron("30 3 * * *", { timezone: tz, protect: true }, async () => {
       await pruneJobs(14);
+      await pruneSplits(30);
     }),
     new Cron("30 4 * * *", { timezone: tz, protect: true }, async () => {
       await enqueue("recurring", {}, { dedupeKey: "recurring" });

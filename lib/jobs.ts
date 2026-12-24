@@ -9,6 +9,7 @@ import { db, getPool, schema } from "@/lib/db";
 
 export type JobType =
   | "extract" // read a receipt with Claude (or fall back to OCR)
+  | "find" // find the receipts in a photo of several
   | "notify" // send a web push
   | "insights" // monthly AI report
   | "recurring" // detect recurring merchants

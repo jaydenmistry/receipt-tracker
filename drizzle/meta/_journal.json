@@ -64,6 +64,13 @@
       "when": 1798006939624,
       "tag": "0008_verified_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798081749576,
+      "tag": "0009_photo_splits",
+      "breakpoints": true
     }
   ]
 }

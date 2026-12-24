@@ -131,6 +131,8 @@ export async function runExtraction(receiptId: string, job: { force?: boolean; a
     const parsed = ExtractionSchema.safeParse(res.output);
     if (!parsed.success) throw new AiError("BadOutput", `Claude's answer didn't match the schema: ${parsed.error.issues[0]?.message ?? "?"}`);
 
+    if (parsed.data.several_receipts && !(await couldBeSeveral(receipt.id, pages))) parsed.data.several_receipts = false;
+
     await setSetting("aiLastSuccessAt", new Date().toISOString());
     if (limitedUntil) await setSetting("aiLimitedUntil", null);
     await saveExtraction(receipt, parsed.data, { source: "claude", provider: res.provider, model: res.model }, cats, rules);
@@ -159,6 +161,13 @@ export async function runExtraction(receiptId: string, job: { force?: boolean; a
     if (!receipt.extractionSource) await ocrFallback(receipt, pages, "ocr_only", `${e.kind}: ${e.message}`);
     return { kind: "retry", error: `${e.kind}: ${e.message}` };
   }
+}
+
+/** Only one photo can hold several receipts: not pages, a PDF, or something already cut out of a photo. */
+async function couldBeSeveral(receiptId: string, pages: ReceiptFile[]): Promise<boolean> {
+  if (pages.length !== 1 || pages[0]!.originalKey === pages[0]!.displayKey) return false;
+  const e = schema.receiptEvents;
+  return (await db.$count(e, and(eq(e.receiptId, receiptId), sql`${e.data}->>'cutOut' = 'true'`))) === 0;
 }
 
 async function noteAiError(err: unknown) {

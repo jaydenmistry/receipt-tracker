@@ -43,6 +43,8 @@ export async function ingestReceipt(input: {
   note?: string | null;
   emailMessageId?: string | null;
   extraText?: string | null;
+  /** Cut out of a photo of several, so there's only one in it. */
+  cutOut?: boolean;
 }): Promise<{ id: string; duplicate: boolean }> {
   if (input.files.length === 0) throw new IngestError("No file.");
   if (input.files.length > MAX_PAGES) throw new IngestError(`At most ${MAX_PAGES} pages per receipt.`);
@@ -154,7 +156,7 @@ export async function ingestReceipt(input: {
         receiptId: id,
         userId: input.uploadedById,
         type: "created",
-        data: { source: input.source, pages: fileRows.filter((f) => f.kind === "page").length },
+        data: { source: input.source, ...(input.cutOut ? { cutOut: true } : {}), pages: fileRows.filter((f) => f.kind === "page").length },
       });
     });
   } catch (err) {

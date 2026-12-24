@@ -4,6 +4,7 @@ import { addMonths, deriveExtraction, statusFor, validDate } from "@/lib/receipt
 
 const base: Extraction = {
   is_receipt: true,
+  several_receipts: false,
   merchant_name: "Trader Joe's",
   merchant_address: null,
   purchase_date: "2026-12-14",
@@ -59,6 +60,7 @@ describe("deriveExtraction", () => {
   });
   it("flags low confidence and non-receipts", () => {
     expect(deriveExtraction({ ...base, confidence: 0.4 }, ctx).reasons).toContain("low_confidence");
+    expect(deriveExtraction({ ...base, several_receipts: true }, ctx).reasons).toEqual(["several_receipts"]);
     expect(deriveExtraction({ ...base, is_receipt: false, total: null, purchase_date: null }, ctx).reasons).toEqual(["not_a_receipt"]);
   });
   it("rejects junk card digits", () => {
