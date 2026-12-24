@@ -17,6 +17,11 @@ describe("what to ask", () => {
   it("goes from what matters most to least", () => {
     expect(kinds(x({ reasons: ["unknown_category", "missing_date", "low_confidence", "possible_duplicate", "not_a_receipt"], purchaseDate: null, categoryId: null, hasOther: true }))).toEqual(["receipt", "duplicate", "total", "date", "category"]);
   });
+  it("asks about several receipts before anything about one of them", () => {
+    const u = x({ reasons: ["low_confidence", "several_receipts"] });
+    expect(kinds(u)).toEqual(["several", "total"]);
+    expect(kinds(answered(u, { kind: "several" }))).toEqual(["total"]);
+  });
   it("leaves the hard ones to the full editor", () => {
     expect(questionsFor(x({ reasons: ["foreign_currency", "low_confidence"] }))).toEqual([]);
     expect(questionsFor(x({ status: "failed", reasons: ["ai_failed"], totalCents: null }))).toEqual([]);

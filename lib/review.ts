@@ -1,6 +1,7 @@
 /** Human wording for review reasons. Client-safe. */
 export const REVIEW_REASON_LABELS: Record<string, string> = {
   not_a_receipt: "Doesn't look like a receipt",
+  several_receipts: "Looks like several receipts in one photo",
   missing_total: "Couldn't find the total",
   missing_date: "Couldn't find the date",
   future_date: "Date is in the future",

@@ -9,6 +9,7 @@ import { db, schema } from "@/lib/db";
 import { parseMoney } from "@/lib/format";
 import { enqueue } from "@/lib/jobs";
 import { merchantKey, tidyMerchantName } from "@/lib/merchants";
+import { splitReceiptPhoto } from "@/lib/photo/splits";
 import { type Answer, answered, questionsFor } from "@/lib/questions";
 import { canEdit, findReceipt, visibleTo } from "@/lib/receipts/access";
 import { linkItems } from "@/lib/products/link";
@@ -247,8 +248,20 @@ const AnswerInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("duplicate") }),
   z.object({ kind: z.literal("total"), cents: z.number().int().min(-100_000_000).max(100_000_000) }),
   z.object({ kind: z.literal("date"), date: z.string() }),
+  z.object({ kind: z.literal("several") }),
   z.object({ kind: z.literal("category"), categoryId: uuid }),
 ]);
+
+/** "Yes, several": on to outlining them. The receipt stays as it is until they're saved. */
+export async function cutApart(id: string): Promise<{ ok: true; splitId: string } | { ok: false; error: string }> {
+  try {
+    const { user, receipt } = await editable(uuid.parse(id));
+    const split = await splitReceiptPhoto(user.id, receipt);
+    return split ? { ok: true, splitId: split.id } : { ok: false, error: "This receipt has no single photo to cut up." };
+  } catch (err) {
+    return fail(err) as { ok: false; error: string };
+  }
+}
 
 /** One answer from Review. Files the receipt once nothing is left to ask. */
 export async function answerQuestion(id: string, raw: Answer): Promise<{ ok: true; filed: boolean } | { ok: false; error: string }> {

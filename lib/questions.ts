@@ -6,6 +6,8 @@
 
 export type Question =
   | { kind: "receipt" }
+  /** One photo of several: they can be cut apart. */
+  | { kind: "several" }
   | { kind: "duplicate" }
   /** `confirm`: there's an amount to say yes to. */
   | { kind: "total"; confirm: boolean }
@@ -16,6 +18,8 @@ export type Question =
 export type Answer =
   /** Yes, it's a receipt. */
   | { kind: "receipt" }
+  /** No, just one. */
+  | { kind: "several" }
   /** No, not the same one. */
   | { kind: "duplicate" }
   | { kind: "total"; cents: number }
@@ -37,6 +41,7 @@ export const MAX_QUESTIONS = 3;
 
 const SETTLES: Record<Answer["kind"], string[]> = {
   receipt: ["not_a_receipt"],
+  several: ["several_receipts"],
   duplicate: ["possible_duplicate"],
   total: ["missing_total", "totals_mismatch", "items_mismatch", "low_confidence", "ocr_only"],
   date: ["missing_date", "future_date", "old_date", "check_date"],
@@ -51,6 +56,7 @@ export function questionsFor(x: Unclear): Question[] {
   const has = (kind: Answer["kind"]) => x.reasons.some((r) => SETTLES[kind].includes(r));
   const out: Question[] = [];
   if (has("receipt")) out.push({ kind: "receipt" });
+  if (has("several")) out.push({ kind: "several" });
   if (has("duplicate") && x.hasOther) out.push({ kind: "duplicate" });
   if (x.totalCents === null || has("total")) out.push({ kind: "total", confirm: x.totalCents !== null });
   if (x.purchaseDate === null || has("date")) out.push({ kind: "date", keep: x.purchaseDate !== null && !x.reasons.includes("future_date") });

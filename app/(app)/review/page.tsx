@@ -1,9 +1,11 @@
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { Loader2 } from "lucide-react";
+import { OpenSplits } from "@/components/OpenSplits";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { db, schema } from "@/lib/db";
 import { plural } from "@/lib/format";
 import { env } from "@/lib/env";
+import { openSplits } from "@/lib/photo/splits";
 import { visibleTo } from "@/lib/receipts/access";
 import { todayIso } from "@/lib/receipts/extract";
 import { categoryOptions } from "@/lib/receipts/queries";
@@ -22,7 +24,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const first = typeof id === "string" && /^[0-9a-f-]{36}$/.test(id) ? id : null;
   const r = schema.receipts;
   const c = schema.categories;
-  const [queue, [reading], categories] = await Promise.all([
+  const [queue, [reading], categories, splits] = await Promise.all([
     db
       .select({
         id: r.id,
@@ -51,6 +53,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
       .from(r)
       .where(and(visibleTo(user.id), eq(r.status, "processing"))),
     categoryOptions(),
+    openSplits(user.id),
   ]);
 
   const ids = queue.map((q) => q.id);
@@ -130,6 +133,11 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
             <Loader2 size={18} className="shrink-0 animate-spin text-accent" aria-hidden />
             Claude is still reading {plural(stillReading, "receipt")}. Any that need a look will join the stack.
             <AutoRefresh />
+          </div>
+        )}
+        {splits.length > 0 && (
+          <div className="mx-auto max-w-lg lg:max-w-4xl">
+            <OpenSplits splits={splits} />
           </div>
         )}
         <ReviewStack key={first} items={items} first={first} today={today} yesterday={yesterday} categories={[...choice.values()]} />

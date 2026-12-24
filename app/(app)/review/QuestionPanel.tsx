@@ -20,7 +20,7 @@ export interface CategoryChoice {
 const big = "h-auto min-h-14 w-full py-2 text-headline";
 
 /** One question about the receipt above it, with the likely answers as big buttons. Mount with a fresh key per question. */
-export function QuestionPanel({ r, q, today, yesterday, categories, busy, onAnswer, onDelete, onUnsure }: { r: ReviewItem; q: Question; today: string; yesterday: string; categories: CategoryChoice[]; busy: boolean; onAnswer: (a: Answer) => void; onDelete: (why: "copy" | "not a receipt") => void; onUnsure: () => void }) {
+export function QuestionPanel({ r, q, today, yesterday, categories, busy, onAnswer, onDelete, onCut, onUnsure }: { r: ReviewItem; q: Question; today: string; yesterday: string; categories: CategoryChoice[]; busy: boolean; onAnswer: (a: Answer) => void; onDelete: (why: "copy" | "not a receipt") => void; onCut: () => void; onUnsure: () => void }) {
   const id = useId();
   const [typing, setTyping] = useState(q.kind === "total" && !q.confirm);
   const [amount, setAmount] = useState("");
@@ -47,6 +47,18 @@ export function QuestionPanel({ r, q, today, yesterday, categories, busy, onAnsw
         </button>
         <button type="button" className={`btn-secondary ${big}`} disabled={busy} onClick={() => onDelete("not a receipt")}>
           No, delete it
+        </button>
+      </>
+    );
+  else if (q.kind === "several")
+    body = (
+      <>
+        {ask("Are there several receipts in this photo?", "Each one can be cut out and saved on its own.")}
+        <button type="button" className={`btn-primary ${big}`} disabled={busy} onClick={onCut}>
+          {busy && <Loader2 size={18} className="animate-spin" aria-hidden />} Yes, separate them
+        </button>
+        <button type="button" className={`btn-secondary ${big}`} disabled={busy} onClick={() => onAnswer({ kind: "several" })}>
+          No, just one
         </button>
       </>
     );

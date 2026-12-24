@@ -3,6 +3,7 @@
 import { Check, CheckCircle2, ChevronRight, Expand, ImageOff, RotateCcw, TriangleAlert } from "lucide-react";
 import { animate, m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { Row } from "@/components/Grouped";
@@ -12,7 +13,7 @@ import { SLOP, project, releaseVelocity, rubberband, type Sample } from "@/lib/c
 import { formatDate, money, plural } from "@/lib/format";
 import { doubtedFields, reasonLabel } from "@/lib/review";
 import { type Answer, answered, MAX_QUESTIONS, questionsFor } from "@/lib/questions";
-import { answerQuestion, approveReceipt, deleteReceipt, rereadReceipt, restoreReceipt, unapproveReceipt, undoAnswer } from "../receipts/actions";
+import { answerQuestion, approveReceipt, cutApart, deleteReceipt, rereadReceipt, restoreReceipt, unapproveReceipt, undoAnswer } from "../receipts/actions";
 import { type CategoryChoice, QuestionPanel } from "./QuestionPanel";
 
 export interface ReviewItem {
@@ -52,6 +53,7 @@ function yesTo(r: ReviewItem): Answer | null {
  * as shortcuts for the same buttons.
  */
 export function ReviewStack({ items, first, today, yesterday, categories }: { items: ReviewItem[]; first: string | null; today: string; yesterday: string; categories: CategoryChoice[] }) {
+  const router = useRouter();
   // Optimistic layer over the server's list (which `refresh()` updates).
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const [later, setLater] = useState<string[]>([]);
@@ -164,6 +166,14 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
     });
   }
 
+  function separate(r: ReviewItem) {
+    start(async () => {
+      const res = await cutApart(r.id);
+      if (!res.ok) return void toast({ message: res.error, tone: "error" });
+      router.push(`/scan/split/${res.splitId}`);
+    });
+  }
+
   function skip(r: ReviewItem) {
     setMoved(true);
     setFront((f) => (f === r.id ? null : f));
@@ -229,7 +239,7 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
         {stack.length > 2 && <div aria-hidden className="absolute inset-x-6 -bottom-4 h-12 rounded-3xl bg-surface opacity-50 shadow-[var(--shadow-card)] ring-1 ring-[var(--hairline)]" />}
         {stack.length > 1 && <div aria-hidden className="absolute inset-x-3 -bottom-2 h-12 rounded-3xl bg-surface opacity-80 shadow-[var(--shadow-card)] ring-1 ring-[var(--hairline)]" />}
         <Card key={top.id} r={top} enter={moved} yes={question ? "Yes" : "Looks right"} onApprove={question ? yes && !busy && (() => answer(top, yes)) : canApprove(top) && (() => approve(top))} onLater={question || stack.length > 1 ? () => skip(top) : null}>
-          {question && <QuestionPanel key={`${question.kind}-${asked[top.id] ?? 0}`} r={top} q={question} today={today} yesterday={yesterday} categories={categories} busy={busy} onAnswer={(a) => answer(top, a)} onDelete={(why) => remove(top, why)} onUnsure={() => skip(top)} />}
+          {question && <QuestionPanel key={`${question.kind}-${asked[top.id] ?? 0}`} r={top} q={question} today={today} yesterday={yesterday} categories={categories} busy={busy} onAnswer={(a) => answer(top, a)} onDelete={(why) => remove(top, why)} onCut={() => separate(top)} onUnsure={() => skip(top)} />}
         </Card>
       </div>
 
