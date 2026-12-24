@@ -63,7 +63,7 @@ Instead of the editor, a receipt that needs checking asks about the first thing 
 | Not a receipt | Is this a receipt? | Yes · No, delete it |
 
 - Every question has **I'm not sure**, which leaves the receipt in Review for someone else. When only those are left, Review says that’s all for now.
-- Opening a receipt that needs checking leads here too, also from "Just added" and from a notification.
+- Opening a receipt that needs checking leads here too, also from "Added today" and from a notification.
 - Most receipts need one answer. When more is in doubt, the next question follows. Never more than three; the rest stays in Review.
 - Answers can be undone, like filing today. Foreign currency and unreadable photos go straight to the full editor.
 - **Edit everything** is always one tap away.

@@ -278,3 +278,27 @@ From UI/UX Pro Max's pre-delivery checklist, adapted for a web app:
   alert red for status. That matches the direction above (translucent chrome over a calm, minimal layout, status colours kept apart from category colours).
 - Before round 1, run its design-system query to compare palettes and type pairings:
   `"personal finance expense tracker household mobile calm" --design-system --density 5 --motion 3`.
+
+### Round 6: design audit (December 24, done)
+
+Tried on a 360px Galaxy, an iPhone and a computer, with a weak signal, no signal and large text. Where this differs from the rounds above, this is how it is now.
+
+- **Tabs:** Home · Receipts · Add · Paying back · More. Budgets lives under More, which is split into everyday things and records. The tapped tab lights at once, and an
+  outline of the page shows if it takes a moment. With no signal, or when the server has a problem, the tabs stay and the page says what happened.
+- **Adding:** picking, the photo sheet and uploading live in the app's frame (`components/capture`), so the camera opens over any page. Holding Add offers the other ways.
+  "Added today" comes from the server and survives a reload. A receipt that's done is printed as a paper slip and drops onto that list; anywhere else a toast says so.
+- **Swipes:** a flick only ever opens a row. Deleting takes a tap, or dragging the row most of the way across. Recently deleted keeps receipts for 30 days.
+- **Questions:** the paper fills the card's width (`lib/photo/paper.ts`, on the phone), and Tesseract on the server finds the total, which gets a highlighter mark
+  (`lib/photo/locate.ts`). Without it the question works the same, only without the mark. A possible copy is shown next to the receipt that's already there.
+- **Who it's for:** one picker everywhere (`components/PeoplePicker.tsx`). A tap picks one person or people who pay together; "Split it" picks several.
+- **Unsaved work:** a sheet with something unsaved in it springs back and asks, instead of closing (`onHold` on `Sheet`, `components/Unsaved.tsx`).
+- **Wording:** everyday screens say "we". Claude is only named in Settings. The list of doubtful receipts is always "To check".
+- **On a computer:** from 1408px the receipts stay beside the open one (`components/desk`). Up and down move through them and `/` searches.
+- **Text size** follows the phone's own setting, plus a choice under Your account.
+
+Three things that are easy to get wrong here:
+
+- Chrome swallows the first tap after any quick drag the app tracks by hand. `useOwnTouches` (`lib/client/own-touches.ts`) prevents it.
+- Lifting the finger from a long press clicks whatever has appeared under it. `ignoreRelease` (`lib/client/gesture.ts`) prevents it.
+- Phones a few years old lack newer JavaScript such as `Map.groupBy`, and Next doesn't fill it in. ESLint rejects the common ones, and `tests/e2e/older-phones.spec.ts`
+  opens the app without them.

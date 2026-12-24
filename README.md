@@ -3,19 +3,19 @@
 A private receipt tracker for one household. Photograph a receipt (or upload it, share it from another app, or forward an email) and it gets read, filed and tracked. Claude reads each receipt
 down to the line items. Receipts it's sure about file themselves; the rest wait in a short review queue.
 
-- **Capture:** camera, upload (photos, HEIC, PDF, several pages per receipt), the phone's share sheet, email forwarding, and an offline queue that uploads later.
+- **Capture:** the Add button opens the camera from any page. Also upload (photos, HEIC, PDF, several pages per receipt), the phone's share sheet, email forwarding, and an offline queue that uploads later. Blurry photos are pointed out before they're saved, and each receipt prints itself on screen once it's read.
 - **Reading:** Claude on your Claude subscription (or an API key, switchable in Settings → System), with Tesseract OCR as the fallback. Learned filing rules and duplicate detection.
-- **Tracking:** budgets with alerts, warranties and return windows with reminders, recurring bills and subscriptions, tax-relevant purchases.
+- **Tracking:** budgets with alerts, warranties and return windows with reminders, recurring bills and subscriptions, tax-relevant purchases. Deleted receipts can be brought back for 30 days.
 - **Stores:** a page per store, and price history for things bought often.
 - **Bank charges:** upload any bank's CSV to match charges to receipts and see which ones have none. The file is read in the browser and never sent. Or connect a bank through Plaid and its charges come in by themselves.
-- **Splitting:** say who paid and who it was for, evenly, by amount or by item. Balances add up per person, with Settle up.
+- **Splitting:** say who paid and who it was for, evenly, by amount or by item. People who pay together, like parents, are one choice. Balances add up per person, with Settle up.
 - **Insights:** a short report on the 1st of each month: compared with last month and budgets, bigger-than-usual purchases, bills that changed.
 - **Exports:** an Excel workbook, a PDF summary, a tax packet with receipt photos, and a year-end zip with every original.
-- **Easy setup:** an admin signs someone’s phone in with a QR code and a one-time code. No password, a short tour, and receipts that weren’t clear ask one question at a time.
+- **Easy setup:** an admin signs someone’s phone in with a QR code and a one-time code. No password, a short tour, and receipts that weren’t clear ask one question at a time, with the total marked on the photo.
 - **Several receipts in one photo:** lay them side by side and turn on "Several receipts in this photo". Claude outlines each one, you check the outlines, and each is cut out flat and filed on its own. Ones that look blurry, cut off, covered or too small are pointed out, and any of them can be photographed again by itself, before or after saving.
 - **Returns:** a refund receipt finds the purchase it came from, stops that item's reminders and gives the money back to whoever it was for. If it could be from several, Review asks. If the original isn't here, the refund still counts, and it's matched when the original turns up.
 - **People:** invite-only accounts (admin, member, viewer), passwords, passkeys and Google sign-in. Receipts are shared with the household unless marked private.
-- **Phone-first:** installable app (PWA) with push notifications.
+- **Phone-first:** installable app (PWA) with push notifications, from iOS 16.4 and Chrome 111. On a wide computer screen the list stays beside the open receipt, and `/` searches from anywhere.
 
 Stack: Next.js (App Router), TypeScript, Postgres (Drizzle), Better Auth, a Postgres job queue run by a separate worker process, Tailwind. One Docker image runs both the app and the worker.
 
