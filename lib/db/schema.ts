@@ -610,6 +610,52 @@ export const insights = pgTable("insights", {
 // ─── Bank charges ────────────────────────────────────────────────────────────
 
 /** A card or checking account whose charges get uploaded. Named apart from Better Auth's `account`. */
+/** A bank someone signed in to through Plaid (lib/plaid). Only theirs to see and change. */
+export const bankConnections = pgTable(
+  "bank_connections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    itemId: text("item_id").notNull().unique(),
+    /** Encrypted (lib/plaid/secret.ts). */
+    token: text("token").notNull(),
+    bank: text("bank").notNull(),
+    /** setup (accounts not picked yet) | ok | login (the bank wants them to sign in again) */
+    status: text("status").notNull().default("setup"),
+    /** What the bank offered, until it's been set up. */
+    offered: jsonb("offered").$type<OfferedAccount[]>().notNull().default([]),
+    /** Where the last sync got to. */
+    cursor: text("cursor"),
+    /** Plaid has fetched everything it was asked for. */
+    complete: boolean("complete").notNull().default(false),
+    syncedAt: ts("synced_at"),
+    /** The last sync's problem, when it isn't about signing in. */
+    problem: text("problem"),
+    createdAt: created(),
+  },
+  (t) => [index("bank_connections_user_idx").on(t.userId)],
+);
+export interface OfferedAccount {
+  id: string;
+  name: string;
+  last4: string | null;
+  kind: "card" | "checking";
+}
+
+/** Someone is on Plaid's page right now, or closed it. Dropped after a day. */
+export const bankLinks = pgTable("bank_links", {
+  /** From Plaid: only good for asking how it went. */
+  token: text("token").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** Signing in again to one that's already here. */
+  connectionId: uuid("connection_id").references(() => bankConnections.id, { onDelete: "cascade" }),
+  createdAt: created(),
+});
+
 export const bankAccounts = pgTable("bank_accounts", {
   id: uuid("id").primaryKey().defaultRandom(),
   /** card | checking */
@@ -622,10 +668,14 @@ export const bankAccounts = pgTable("bank_accounts", {
   /** household | private: private ones exist only for `addedById`. */
   visibility: text("visibility").notNull().default("household"),
   addedById: text("added_by_id").references(() => user.id, { onDelete: "set null" }),
+  /** Its charges arrive by themselves through this connection. */
+  connectionId: uuid("connection_id").references(() => bankConnections.id, { onDelete: "set null" }),
+  /** Which account it is there. */
+  feedId: text("feed_id"),
   createdAt: created(),
 });
 
-/** One uploaded file. The file itself is never kept. */
+/** One uploaded file (never kept itself), or everything a connection brought in for an account. */
 export const bankImports = pgTable(
   "bank_imports",
   {
@@ -637,6 +687,8 @@ export const bankImports = pgTable(
     fromDate: date("from_date").notNull(),
     toDate: date("to_date").notNull(),
     added: integer("added").notNull(),
+    /** file | feed */
+    source: text("source").notNull().default("file"),
     createdAt: created(),
   },
   (t) => [index("bank_imports_account_idx").on(t.accountId)],
@@ -833,6 +885,7 @@ export type LineItem = typeof lineItems.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Warranty = typeof warranties.$inferSelect;
 export type BankAccount = typeof bankAccounts.$inferSelect;
+export type BankConnection = typeof bankConnections.$inferSelect;
 export type BankCharge = typeof bankCharges.$inferSelect;
 export type Contact = typeof contacts.$inferSelect;
 export type Settlement = typeof settlements.$inferSelect;

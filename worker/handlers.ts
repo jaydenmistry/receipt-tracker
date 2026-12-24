@@ -5,6 +5,7 @@ import { runInsights } from "@/lib/insights";
 import { linkOldItems } from "@/lib/products/link";
 import { runNotify } from "@/lib/notify";
 import { runFind } from "@/lib/photo/find";
+import { runBankSync } from "@/lib/plaid/sync";
 import { runExtraction, type ExtractOutcome } from "@/lib/receipts/extract";
 import { runRecurringDetection, runReminders } from "@/lib/scheduled";
 
@@ -31,6 +32,7 @@ export const handlers: Record<JobType, Handler> = {
     await runBudgetCheck(month);
     return { kind: "done" };
   },
+  "bank-sync": (job) => runBankSync(str((job.payload as Record<string, unknown>).connectionId)),
   products: async () => {
     const { linked } = await linkOldItems();
     if (linked) console.log(JSON.stringify({ msg: "products linked", linked }));

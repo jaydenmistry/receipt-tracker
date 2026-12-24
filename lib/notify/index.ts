@@ -11,6 +11,7 @@ async function recipients(p: NotifyPayload): Promise<string[]> {
   switch (p.kind) {
     case "receipt_filed":
     case "review_needed":
+    case "bank_login":
       return [p.userId];
     case "return_reminder":
     case "warranty_reminder":

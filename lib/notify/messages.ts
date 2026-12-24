@@ -6,7 +6,7 @@ import { reasonLabel } from "@/lib/review";
  * job payload into the title/body/link a phone shows.
  */
 
-export type NotifyKind = "receipt_filed" | "review_needed" | "budget_alert" | "return_reminder" | "warranty_reminder" | "monthly_report" | "system";
+export type NotifyKind = "receipt_filed" | "review_needed" | "budget_alert" | "return_reminder" | "warranty_reminder" | "monthly_report" | "bank_login" | "system";
 
 export type NotifyPayload =
   | { kind: "receipt_filed" | "review_needed"; receiptId: string; userId: string }
@@ -21,6 +21,7 @@ export type NotifyPayload =
       userIds: string[];
     }
   | { kind: "monthly_report"; month: string }
+  | { kind: "bank_login"; bank: string; userId: string }
   | { kind: "system"; title: string; body: string; url?: string };
 
 export interface PushMessage {
@@ -48,6 +49,8 @@ export const PREF_FOR_KIND = {
   return_reminder: "returnReminders",
   warranty_reminder: "warrantyReminders",
   monthly_report: "monthlyReport",
+  // Something only they can put right, like a receipt to check.
+  bank_login: "reviewNeeded",
   system: "systemAlerts",
 } as const satisfies Record<NotifyKind, string>;
 
@@ -122,6 +125,8 @@ export function buildMessage(p: NotifyPayload, receipt?: ReceiptContext | null):
       };
     case "monthly_report":
       return { title: `Your ${formatMonth(p.month)} report is ready`, body: "Where the money went, and what changed.", url: `/insights?month=${p.month}`, tag: `report-${p.month}` };
+    case "bank_login":
+      return { title: clip(`${p.bank} needs you to sign in again`, 80), body: "Until then, no new charges come in from there.", url: "/bank", tag: `bank-${p.bank}` };
     case "system":
       return { title: clip(p.title, 80), body: clip(p.body, 200), url: safePath(p.url, "/settings/system"), tag: `system-${p.title}` };
   }

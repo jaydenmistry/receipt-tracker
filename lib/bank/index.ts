@@ -28,6 +28,8 @@ export interface AccountView {
   visibility: "household" | "private";
   mine: boolean;
   charges: number;
+  /** Its charges arrive by themselves. */
+  connected: boolean;
   uploads: { id: string; from: string; to: string; added: number; at: Date }[];
 }
 
@@ -52,8 +54,16 @@ export async function listAccounts(userId: string): Promise<AccountView[]> {
     visibility: x.visibility as "household" | "private",
     mine: x.addedById === userId,
     charges,
-    uploads: uploads.filter((u) => u.accountId === x.id).map((u) => ({ id: u.id, from: u.fromDate, to: u.toDate, added: u.added, at: u.createdAt })),
+    connected: x.connectionId !== null,
+    uploads: uploads.filter((u) => u.accountId === x.id && u.source === "file").map((u) => ({ id: u.id, from: u.fromDate, to: u.toDate, added: u.added, at: u.createdAt })),
   }));
+}
+
+/** The days a connection brought in for an account: a file's charges from then are here already. */
+export async function feedDays(accountId: string): Promise<{ from: string; to: string } | null> {
+  const i = schema.bankImports;
+  const [x] = await db.select({ from: i.fromDate, to: i.toDate }).from(i).where(and(eq(i.accountId, accountId), eq(i.source, "feed")));
+  return x ?? null;
 }
 
 /** An account this person can see, or null. */

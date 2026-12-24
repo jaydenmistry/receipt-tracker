@@ -71,6 +71,13 @@
       "when": 1798081749576,
       "tag": "0009_photo_splits",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798082694883,
+      "tag": "0010_bank_connections",
+      "breakpoints": true
     }
   ]
 }

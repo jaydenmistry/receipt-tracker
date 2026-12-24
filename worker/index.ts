@@ -10,6 +10,7 @@ import { env } from "@/lib/env";
 import { claimJob, completeJob, deferJob, enqueue, failJob, listenForJobs, pruneJobs, recoverStuckJobs, type JobType } from "@/lib/jobs";
 import { notifySystem } from "@/lib/notify";
 import { pruneSplits } from "@/lib/photo/splits";
+import { queueSyncs } from "@/lib/plaid/sync";
 import { todayIso } from "@/lib/receipts/extract";
 import { shiftMonth } from "@/lib/spending/allocate";
 import { setSetting } from "@/lib/settings";
@@ -127,6 +128,10 @@ async function main() {
     new Cron("30 3 * * *", { timezone: tz, protect: true }, async () => {
       await pruneJobs(14);
       await pruneSplits(30);
+    }),
+    // Banks hand Plaid new charges a few times a day.
+    new Cron("20 */4 * * *", { timezone: tz, protect: true }, async () => {
+      await queueSyncs();
     }),
     new Cron("30 4 * * *", { timezone: tz, protect: true }, async () => {
       await enqueue("recurring", {}, { dedupeKey: "recurring" });

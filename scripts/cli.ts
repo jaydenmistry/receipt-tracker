@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db, getPool, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { createInvite, normalizeEmail } from "@/lib/invites";
+import { runBankSync } from "@/lib/plaid/sync";
 
 /**
  * Admin commands, run inside the app container:
@@ -18,7 +19,8 @@ function usage(): never {
   list-users
   set-role <email> <admin|member|viewer>
   disable <email>      sign them out and block sign-in
-  enable <email>`);
+  enable <email>
+  bank-sync            fetch new charges from every connected bank now`);
   process.exit(2);
 }
 
@@ -73,6 +75,13 @@ async function main() {
       await db.update(schema.user).set({ disabled, updatedAt: new Date() }).where(eq(schema.user.id, u.id));
       if (disabled) await db.delete(schema.session).where(eq(schema.session.userId, u.id));
       console.log(`${u.email} ${disabled ? "disabled and signed out" : "enabled"}`);
+      break;
+    }
+    case "bank-sync": {
+      for (const c of await db.select().from(schema.bankConnections)) {
+        const r = await runBankSync(c.id);
+        console.log(`${c.bank}: ${r.kind}${r.kind === "retry" ? ` (${r.error})` : r.kind === "defer" ? ` (${r.reason})` : ""}`);
+      }
       break;
     }
     default:
