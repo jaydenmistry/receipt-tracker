@@ -87,6 +87,12 @@ test("the same receipt twice, and not a receipt", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Is this the same receipt?" })).toBeVisible();
   await page.waitForTimeout(400);
   await page.screenshot({ path: "data/e2e/shots/question-copy.png" });
+  // Both answers, not just the one that deletes, are above the tab bar.
+  const tabs = (await page.getByRole("navigation", { name: "Main" }).boundingBox())!.y;
+  for (const name of ["Yes, remove the new one", "No, keep both"]) {
+    const box = (await page.getByRole("button", { name }).boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(tabs);
+  }
   await page.getByRole("button", { name: "Yes, remove the new one" }).tap();
   await expect(toast(page)).toContainText("Removed the new one");
   expect((await row(copy)).gone).toBe(true);
