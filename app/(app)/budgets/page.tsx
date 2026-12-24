@@ -124,6 +124,11 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
                     <li key={u.id ?? "none"} className="flex flex-wrap items-center gap-2 py-2">
                       <span className="min-w-0 flex-1 truncate text-callout">{u.cat?.name ?? "Uncategorized"}</span>
                       <span className="tnum font-medium">{money(u.cents, { whole: true })}</span>
+                      {!u.id && (
+                        <Link href={`/receipts?category=none&from=${month}-01&to=${monthEnd(month)}`} data-nav="forward" className="pressable -my-2 flex min-h-11 shrink-0 items-center rounded-lg px-2 text-callout font-medium text-accent">
+                          Sort these
+                        </Link>
+                      )}
                       {editable && u.id && <BudgetEdit categoryId={u.id} cents={null} label={u.cat?.name ?? ""} spent={u.cents} monthLabel={monthLabel} />}
                     </li>
                   ))}
