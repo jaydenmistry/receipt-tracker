@@ -9,9 +9,11 @@ import { FieldRow, Group, sheetInput } from "@/components/Grouped";
 import { RetakeButton } from "@/components/RetakeButton";
 import { Sheet } from "@/components/Sheet";
 import { SwitchField } from "@/components/Switch";
+import { useBusy } from "@/lib/client/busy";
 import { buzz } from "@/lib/client/haptics";
 import { smallCopy } from "@/lib/client/preview";
 import { queueUpload } from "@/lib/client/upload-queue";
+import { noticeStale } from "@/lib/client/version";
 import { money, plural } from "@/lib/format";
 import type { ReceiptStatus } from "@/lib/receipts/queries";
 import type { PersonOption } from "@/lib/split";
@@ -38,13 +40,29 @@ const ACCEPT = "image/*,application/pdf,.heic,.heif";
 const isPdf = (f: File) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf");
 let keySeq = 0;
 
-// "Just added", for coming back to it after opening one of them. Forgotten after a while.
+// "Just added", for coming back to it after opening one of them, also when the page was reloaded meanwhile. Forgotten after an hour.
+const ADDED = "rt-added";
+const HOUR = 60 * 60_000;
 let kept: Recent[] = [];
 let forget: ReturnType<typeof setTimeout> | undefined;
-function keep(list: Recent[]) {
+function keep(list: Recent[], userId: string) {
   kept = list.slice(0, 50);
   clearTimeout(forget);
-  forget = setTimeout(() => (kept = []), 60 * 60_000);
+  forget = setTimeout(() => (kept = []), HOUR);
+  try {
+    sessionStorage.setItem(ADDED, JSON.stringify({ userId, at: Date.now(), ids: kept.flatMap((r) => (r.kind === "saved" ? [r.id] : [])) }));
+  } catch {
+    // Private browsing: it lasts until the page is reloaded.
+  }
+}
+/** The ones from before a reload. */
+function keptIds(userId: string): string[] {
+  try {
+    const was = JSON.parse(sessionStorage.getItem(ADDED) ?? "null") as { userId: string; at: number; ids: string[] } | null;
+    return was?.userId === userId && Date.now() - was.at < HOUR ? was.ids : [];
+  } catch {
+    return []; // On the server, or in private browsing.
+  }
 }
 
 /** What was asked about, as it is now. Ones deleted since drop off the list. */
@@ -98,7 +116,9 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [recent, setRecent] = useState<Recent[]>(() => [...added.map((s): Recent => ({ key: s.id, kind: "saved", id: s.id, status: s })), ...kept.filter((k) => !(k.kind === "saved" && added.some((s) => s.id === k.id)))]);
-  useEffect(() => keep(recent), [recent]);
+  // Come back to after a while away: they may have been read, checked or deleted since.
+  const [arrivedWith] = useState(() => [...new Set([...recent.flatMap((r) => (r.kind === "saved" ? [r.id] : [])), ...keptIds(currentUserId)])].slice(0, 50));
+  useEffect(() => keep(recent, currentUserId), [recent, currentUserId]);
   // The bank charge the next receipt is for, until it's saved.
   const [forCharge, setForCharge] = useState(charge);
   // The page's pickers start a receipt; the sheet's own add pages and retake
@@ -146,13 +166,15 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Come back to after a while away: they may have been read, checked or deleted since.
-  const [arrivedWith] = useState(() => recent.flatMap((r) => (r.kind === "saved" ? [r.id] : [])));
   useEffect(() => {
     if (arrivedWith.length)
       checkOn(arrivedWith).then(
-        (found) => setRecent((list) => withStatuses(list, arrivedWith, found)),
-        () => {}, // Offline or signed out: what's known stays.
+        (found) =>
+          setRecent((list) => {
+            const here = new Set(list.map((r) => r.kind === "saved" && r.id));
+            return [...withStatuses(list, arrivedWith, found), ...arrivedWith.flatMap((id): Recent[] => (here.has(id) ? [] : found.filter((f) => f.id === id).map((status) => ({ key: id, kind: "saved", id, status }))))];
+          }),
+        noticeStale, // Offline or signed out: what's known stays.
       );
   }, [arrivedWith]);
 
@@ -164,7 +186,7 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
     const started = Date.now();
     const timer = setInterval(async () => {
       if (Date.now() - started > 15 * 60_000) return clearInterval(timer);
-      const found = await checkOn(ids).catch(() => null);
+      const found = await checkOn(ids).catch(noticeStale);
       if (!found) return; // Offline or signed out: try again next tick.
       setRecent((list) => withStatuses(list, ids, found));
       if (found.length && found.every((f) => f.status !== "processing")) buzz(found.some((f) => f.retake) ? "wrong" : "done");
@@ -327,6 +349,7 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
   }
 
   const uploading = progress !== null;
+  useBusy(count > 0 || uploading); // photos that were taken but not saved
   // Pasting a picture (a screenshot, say) is the same as picking its file. Every render, so it always adds to what's there now.
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
