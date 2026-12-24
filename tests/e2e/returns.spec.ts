@@ -198,7 +198,7 @@ test("a better photo, from the list, from Review and from the receipt", async ()
 
   await unread(id);
   // Printed first, then on the list.
-  await expect(page.getByText("Hard to read. Check it, or retake it")).toBeVisible({ timeout: 12_000 });
+  await expect(page.locator("#g-recent").locator("..").getByText("Hard to read")).toBeVisible({ timeout: 12_000 });
   await shot(page, "added-retake", false);
   await page.getByRole("link", { name: /Smudge Cafe/ }).tap();
   await expect(page.getByRole("heading", { name: "Is the total $9.00?" })).toBeVisible();

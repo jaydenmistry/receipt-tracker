@@ -107,6 +107,10 @@ test("the camera opens from any page, and the receipt is printed once it's read"
   await page.waitForTimeout(1100);
   await page.screenshot({ path: "data/e2e/shots/slip-filed.png" });
   await expect(row).toContainText("Filed · $14.07", { timeout: 6000 });
+  // Once, not again at the next look.
+  await page.waitForTimeout(3500);
+  await expect(page.locator(".receipt-shadow")).toHaveCount(0);
+  await expect(row).toContainText("Filed · $14.07");
 
   // Somewhere else by the time it's done: a toast says so.
   chooser = page.waitForEvent("filechooser");
