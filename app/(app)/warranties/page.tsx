@@ -96,7 +96,7 @@ export default async function WarrantiesPage() {
         <section className="card px-4 pt-3 pb-1">
           <h2 className="font-semibold">Under warranty {covered.length > 0 && <span className="font-normal text-ink-3">· {covered.length}</span>}</h2>
           {covered.length === 0 ? (
-            <p className="py-3 text-callout text-ink-3">Electronics, appliances and tools get a warranty date automatically when Claude reads the receipt.</p>
+            <p className="py-3 text-callout text-ink-3">Electronics, appliances and tools get a warranty date by themselves when the receipt is read.</p>
           ) : (
             <ul className="divide-y divide-line">{covered.map((r) => item(r, r.warrantyUntil!, "warranty"))}</ul>
           )}

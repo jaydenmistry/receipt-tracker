@@ -60,7 +60,7 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
             <Landmark size={32} className="text-ink-3" />
             <p className="text-ink-2">Nothing marked deductible in {year} yet.</p>
             <p className="max-w-md text-callout text-ink-3">
-              Claude marks pharmacy, doctor and donation receipts automatically. You can mark any receipt or single item from its page.
+              Pharmacy, doctor and donation receipts are marked automatically. You can mark any receipt or single item from its page.
             </p>
           </div>
         ) : (

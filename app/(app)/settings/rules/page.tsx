@@ -31,7 +31,7 @@ export default async function RulesPage() {
         <div className="max-w-2xl">
           {rules.length === 0 ? (
             <div className="card p-6 text-center text-callout text-ink-2">
-              No rules yet. When you change a receipt&apos;s category, tick <span className="font-medium text-ink">Always file this store here</span> and Claude will follow it from then on.
+              No rules yet. When you change a receipt&apos;s category, tick <span className="font-medium text-ink">Always file this store here</span> and new receipts follow it from then on.
             </div>
           ) : (
             <ul className="card divide-y divide-line px-4">
