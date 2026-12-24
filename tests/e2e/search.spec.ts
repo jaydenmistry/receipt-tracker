@@ -78,3 +78,38 @@ test("filters while typing, half a word at a time", async ({ browser }) => {
   await sql("delete from receipts where uploaded_by_id = (select id from \"user\" where email = 'quill@example.com')");
   await context.close();
 });
+
+test("says what a search found, and filters by whole months", async ({ browser }) => {
+  const { context, page } = await joinAs(browser, "Orla Finch", "orla@example.com", "203.0.113.192");
+  await sql(`with r as (insert into receipts (status, visibility, owner_id, uploaded_by_id, merchant_name, purchase_date, total_cents, search_text)
+      select 'filed', 'private', id, id, 'Bolt Hardware', date_trunc('month', current_date)::date - 1, 14997, 'Bolt Hardware RYB DRL KIT Drill driver kit DRILL BITS' from "user" where email = 'orla@example.com' returning id)
+    insert into line_items (receipt_id, position, description, normalized_name, quantity, total_cents) select r.id, x.p, x.d, x.n, 1, x.c from r, (values (0, 'RYB DRL KIT', 'Drill driver kit', 12900), (1, 'DRILL BITS', null, 1999), (2, 'MISC', null, 98)) x(p, d, n, c)`);
+  await page.goto("/receipts?q=drill");
+  const row = page.getByRole("link", { name: /^Bolt Hardware/ });
+  await expect(row).toContainText("Drill driver kit$129.00+1 more");
+  await page.goto("/receipts?q=bolt");
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText("Drill");
+
+  await page.goto("/receipts");
+  const pick = async (when: string) => {
+    await page.getByRole("button", { name: /^Filter/ }).tap();
+    await page.locator("dialog[open]").getByText(when, { exact: true }).tap();
+    await page.locator("dialog[open]").getByRole("button", { name: "Show receipts" }).tap();
+  };
+  await pick("This month");
+  await expect(row).toHaveCount(0);
+  await pick("Last month");
+  await expect(row).toBeVisible();
+  const chip = page.getByRole("link", { name: "Remove filter: Last month" });
+  await expect(chip).toHaveCount(1);
+  await chip.tap();
+  await expect(page).toHaveURL(/\/receipts$/);
+
+  // What it is comes first, what the store prints second.
+  await row.tap();
+  const items = page.locator("#g-items").locator("..");
+  await expect(items).toContainText(/Drill driver kit.*RYB DRL KIT.*\$129\.00/);
+  await sql("delete from receipts where uploaded_by_id = (select id from \"user\" where email = 'orla@example.com')");
+  await context.close();
+});

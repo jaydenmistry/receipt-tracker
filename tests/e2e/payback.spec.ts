@@ -1,6 +1,6 @@
 import type { Browser, Page } from "playwright/test";
 import sharp from "sharp";
-import { added, expect, sheet, sql, test, toast } from "./helpers";
+import { added, expect, joinAs, sheet, sql, swipe, test, toast } from "./helpers";
 
 const shot = async (page: Page, name: string, fullPage = true) => {
   await page.waitForTimeout(400);
@@ -58,7 +58,7 @@ test("bought for someone else: they owe all of it", async ({ page }) => {
   await openSplit(page);
   await expect(sheet(page).getByLabel("Paid by")).toHaveValue(/^u:/);
   await chip(page, "Sam").tap();
-  await chip(page, "Me").tap();
+  await expect(chip(page, "Me")).toHaveAttribute("aria-pressed", "false"); // one tap, one person
   await expect(sheet(page)).toContainText("Sam owes you $42.00");
   await shot(page, "split-one", false);
   await save(page);
@@ -70,6 +70,7 @@ test("bought for someone else: they owe all of it", async ({ page }) => {
 test("by amount, with a friend added on the spot", async ({ page }) => {
   await page.goto(`/receipts/${ids["Split Dinner"]}`);
   await openSplit(page);
+  await sheet(page).getByRole("button", { name: "Split it" }).tap();
   await sheet(page).getByRole("button", { name: "Someone else" }).tap();
   await sheet(page).getByLabel("Name").fill("Jo Park");
   await sheet(page).getByRole("button", { name: "Add", exact: true }).tap();
@@ -89,11 +90,19 @@ test("by amount, with a friend added on the spot", async ({ page }) => {
 test("by item: tax follows the items", async ({ page }) => {
   await page.goto(`/receipts/${ids["Split Grocer"]}`);
   await openSplit(page);
+  await sheet(page).getByRole("button", { name: "Split it" }).tap();
   await chip(page, "Sam").tap();
   await sheet(page).getByRole("radio", { name: "Items" }).tap();
   await expect(sheet(page).getByRole("button", { name: "Save" })).toBeDisabled();
   await sheet(page).getByRole("group", { name: "Coffee beans is for" }).getByRole("button", { name: "Sam" }).tap();
+  // Swiped down by accident, it asks and keeps what's been done.
+  await swipe(page, [195, (await sheet(page).getByRole("heading", { name: "Who’s it for?" }).boundingBox())!.y], [195, 800], 8);
+  await expect(sheet(page).getByText("This isn’t saved yet")).toBeVisible();
+  await page.waitForTimeout(500);
+  await shot(page, "split-unsaved", false);
+  await expect(sheet(page).getByRole("group", { name: "Coffee beans is for" }).getByRole("button", { name: "Sam" })).toHaveAttribute("aria-pressed", "true");
   await sheet(page).getByText("Give the other 2 to").locator("..").getByRole("button", { name: "Me" }).tap();
+  await expect(sheet(page).getByText("This isn’t saved yet")).toHaveCount(0);
   // $12 of $20 in items, so 60% of the $22 total.
   await expect(sheet(page)).toContainText("Sam owes you $13.20");
   await shot(page, "split-items", false);
@@ -147,6 +156,7 @@ test("what a friend owes, and a private receipt, stay with whoever they're for",
   // Splitting it with Sam says what that means, then lets them see it.
   await page.goto(`/receipts/${ids["Quiet Gift"]}`);
   await openSplit(page);
+  await sheet(page).getByRole("button", { name: "Split it" }).tap();
   await chip(page, "Sam").tap();
   await expect(sheet(page)).toContainText("This receipt is private. Sam will be able to see it.");
   await save(page);
@@ -230,7 +240,7 @@ test("changed while editing", async ({ page }) => {
   await page.goto(`/receipts/${ids["Split Hardware"]}`);
   await page.getByRole("button", { name: "Edit" }).tap();
   await expect(page.getByLabel("For", { exact: true })).toHaveValue(`u:${sam!.id}`);
-  await page.getByLabel("For", { exact: true }).selectOption({ label: "Alex Admin (me)" });
+  await page.getByLabel("For", { exact: true }).selectOption({ label: "Me" });
   await page.getByRole("button", { name: "Done" }).first().tap();
   await expect(page.getByRole("button", { name: /^For/ })).toContainText("Me");
   // Editing something else afterwards leaves a split alone.
@@ -240,4 +250,43 @@ test("changed while editing", async ({ page }) => {
   await page.getByLabel("Notes").fill("hello");
   await page.getByRole("button", { name: "Done" }).first().tap();
   await expect(page.getByRole("button", { name: /^For/ })).toContainText("$13.20");
+});
+
+test("parents who pay together are one choice", async ({ browser }) => {
+  // Two people of our own, so nobody else's balances change.
+  const { context, page: kid } = await joinAs(browser, "Iris Vale", "iris@example.com", "203.0.113.191");
+  await sql(`with g as (insert into settle_groups (name) values ('Folks') returning id)
+    insert into contacts (name, color, household, added_by_id, settle_group_id) select x.name, '#0f766e', true, (select id from "user" where email = 'iris@example.com'), g.id from g, (values ('Otto Vale'), ('Greta Vale')) x(name)`);
+  await receipt("iris@example.com", "Vale Pharmacy", 1801, [["Cough syrup", 1200], ["Tissues", 601]], "private");
+  await kid.goto(`/receipts/${ids["Vale Pharmacy"]}`);
+  await openSplit(kid);
+  await chip(kid, "Folks").tap();
+  await expect(sheet(kid)).toContainText("Folks owe you $18.01.");
+  await save(kid);
+  await expect(kid.getByRole("button", { name: /^For/ })).toHaveText(/Folks/);
+  await kid.goto("/payback");
+  await expect(kid.getByRole("link", { name: /Folks owe you/ })).toContainText("$18.01");
+
+  // By item they're one side too.
+  await kid.goto(`/receipts/${ids["Vale Pharmacy"]}`);
+  await openSplit(kid);
+  await expect(chip(kid, "Folks")).toHaveAttribute("aria-pressed", "true");
+  await sheet(kid).getByRole("button", { name: "Split it" }).tap();
+  await chip(kid, "Me").tap();
+  await sheet(kid).getByRole("radio", { name: "Items" }).tap();
+  await sheet(kid).getByRole("group", { name: "Cough syrup is for" }).getByRole("button", { name: "Folks" }).tap();
+  await sheet(kid).getByText("Give the other 1 to").locator("..").getByRole("button", { name: "Me" }).tap();
+  await expect(sheet(kid)).toContainText("Folks owe you $12.00.");
+  await shot(kid, "split-together", false);
+  await save(kid);
+  // In the edit form as well.
+  await kid.getByRole("button", { name: "Edit", exact: true }).tap();
+  await kid.getByRole("combobox", { name: "For", exact: true }).selectOption({ label: "Folks" });
+  await expect(kid.getByText("Folks will owe you $18.01.")).toBeVisible();
+  await kid.getByRole("button", { name: "Done" }).first().tap();
+  await expect(kid.getByRole("button", { name: /^For/ })).toHaveText(/Folks/);
+  expect(await sql("select 1 from receipt_shares where receipt_id = $1", [ids["Vale Pharmacy"]])).toHaveLength(2);
+  await sql("delete from receipts where id = $1", [ids["Vale Pharmacy"]]);
+  await sql("delete from contacts where name in ('Otto Vale', 'Greta Vale')");
+  await context.close();
 });

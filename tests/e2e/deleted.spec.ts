@@ -75,6 +75,30 @@ test("holding a row opens its actions, and letting go presses none of them", asy
   await expect(sheet(page)).toHaveCount(0);
 });
 
+test("a tap right after a flick counts", async () => {
+  await page.goto("/receipts");
+  const b = (await row("Lantern Books").boundingBox())!;
+  const y = b.y + b.height / 2;
+  // The button a flicked row shows.
+  await swipe(page, [330, y], [150, y], 7);
+  await page.waitForTimeout(300);
+  await page.getByRole("listitem").filter({ has: row("Lantern Books") }).locator("[data-swipe-action]").filter({ hasText: "Delete" }).tap();
+  await expect(toast(page)).toContainText("Deleted Lantern Books");
+  await toast(page).getByRole("button", { name: "Undo" }).tap();
+  await expect(row("Lantern Books")).toBeVisible();
+  // The page, once a sheet is flicked shut.
+  await page.getByRole("button", { name: /^Filter/ }).tap();
+  await expect(sheet(page)).toBeVisible();
+  await page.waitForTimeout(500);
+  const top = (await sheet(page).getByRole("heading").boundingBox())!.y;
+  await swipe(page, [195, top], [195, top + 320], 7);
+  await expect(sheet(page)).toHaveCount(0);
+  await page.getByRole("button", { name: /^Filter/ }).tap();
+  await expect(sheet(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet(page)).toHaveCount(0);
+});
+
 test("not after a month", async () => {
   await sql("update receipts set deleted_at = now() - interval '31 days' where merchant_name = 'Pinecone Cafe'");
   await page.goto("/receipts/deleted");

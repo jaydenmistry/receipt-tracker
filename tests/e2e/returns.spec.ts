@@ -243,3 +243,36 @@ test("a better photo, from the list, from Review and from the receipt", async ()
   await expect(sheet(page)).toHaveCount(0);
   await expect(page.getByText("We’re reading this receipt.")).toBeVisible();
 });
+
+test("kept it, returned it, and changed their mind", async () => {
+  const { id } = await receipt("Birch Audio", 10, 9900, [["OVER EAR HDPH", 9900]]);
+  await sql("insert into warranties (receipt_id, item_name, return_by, warranty_until) values ($1, 'Birch earbuds', current_date + 4, current_date + 900)", [id]);
+  const kept = async () => (await sql<{ status: string; settled: boolean }>("select status, return_closed_at is not null settled from warranties where receipt_id = $1", [id]))[0]!;
+  await page.goto("/warranties");
+  const section = (name: RegExp) => page.locator("section", { has: page.getByRole("heading", { name }) });
+  const open = section(/^Return windows/).getByRole("listitem").filter({ hasText: "Birch earbuds" });
+  const covered = section(/^Under warranty/).getByRole("listitem").filter({ hasText: "Birch earbuds" });
+  await expect(open).toContainText("4 days left");
+  await expect(covered).not.toContainText("days left"); // years away: the date says enough
+  await shot(page, "returns-open");
+  await open.getByRole("button", { name: "I returned it" }).tap();
+  await expect(toast(page)).toContainText("Add the refund receipt too");
+  await expect(open).toHaveCount(0);
+  await expect(covered).toHaveCount(0);
+  expect((await kept()).status).toBe("returned");
+  await toast(page).getByRole("button", { name: "Undo" }).tap();
+  await expect(open).toBeVisible();
+
+  await open.getByRole("button", { name: "I kept it" }).tap();
+  await expect(open).toHaveCount(0);
+  await expect(covered).toBeVisible();
+  await expect.poll(kept).toEqual({ status: "active", settled: true });
+  await page.goto(`/receipts/${id}`);
+  await expect(page.getByRole("button", { name: "I kept it" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Stop tracking" }).tap();
+  await expect.poll(kept).toEqual({ status: "dismissed", settled: true });
+  // Undone, the return stays settled.
+  await toast(page).getByRole("button", { name: "Undo" }).tap();
+  await expect.poll(kept).toEqual({ status: "active", settled: true });
+  await sql("delete from receipts where id = $1", [id]);
+});
