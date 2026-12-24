@@ -4,6 +4,8 @@ import { STATIC_SECURITY_HEADERS } from "./lib/security-headers";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // Which build this is, the same in the pages and the server (`npm run build` makes one up). See lib/client/version.ts.
+  env: { APP_VERSION: process.env.APP_VERSION ?? "dev" },
   reactStrictMode: true,
   // Native or subprocess-spawning packages stay out of the bundle.
   serverExternalPackages: [
