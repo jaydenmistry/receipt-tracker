@@ -1,12 +1,14 @@
 "use client";
 
-import { Check, CheckCircle2, ChevronRight, Expand, ImageOff, RotateCcw, TriangleAlert } from "lucide-react";
+import { Check, ChevronRight, Expand, ImageOff, RotateCcw, TriangleAlert } from "lucide-react";
 import { animate, m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { CategoryIcon } from "@/components/CategoryIcon";
+import { DrawnCheck } from "@/components/DrawnCheck";
 import { Row } from "@/components/Grouped";
+import { PaperPhoto, type PhotoFocus } from "@/components/PaperPhoto";
 import { PhotoButton } from "@/components/PhotoButton";
 import { PhotoViewer, type ViewerPage } from "@/components/PhotoViewer";
 import { toast } from "@/components/Toaster";
@@ -228,7 +230,7 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
   if (!top) {
     return (
       <div className="card flex flex-col items-center gap-3 px-6 py-14 text-center">
-        <CheckCircle2 size={36} className="text-good" aria-hidden />
+        <DrawnCheck ring still={!moved} className="size-14 text-good" />
         <h2 className="text-headline">All caught up</h2>
         <p className="text-callout text-ink-2">Receipts we aren&apos;t sure about show up here.</p>
         <Link href="/receipts" className="btn-secondary mt-2">
@@ -242,7 +244,7 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
   if (stack.every((r) => later.includes(r.id)) && top.id !== front) {
     return (
       <div className="card flex flex-col items-center gap-3 px-6 py-14 text-center">
-        <CheckCircle2 size={36} className="text-good" aria-hidden />
+        <DrawnCheck ring still className="size-10 text-good" />
         <h2 className="text-headline">That’s all for now</h2>
         <p className="text-callout text-ink-2">{plural(stack.length, "receipt")} left for later, or for someone else.</p>
         <button type="button" className="btn-secondary mt-2" onClick={() => (setLater([]), setAsked({}))}>
@@ -309,10 +311,13 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
 function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: ReviewItem; enter: boolean; yes: string; onApprove: (() => void) | false | null; onLater: (() => void) | null; /** What's under the photo, given a way to open any of the photos. */ children?: ((view: (photoId: string) => void) => React.ReactNode) | null }) {
   const reduce = useReducedMotion() ?? false;
   const card = useRef<HTMLDivElement>(null);
-  const [page, setPage] = useState(0);
+  const kind = questionsFor(unclear(r))[0]?.kind;
+  const [turned, setPage] = useState<number | null>(null);
+  // On a receipt in several parts, the total is on the last one.
+  const page = turned ?? (kind === "total" ? r.pages.length - 1 : 0);
   const photos = photosOf(r);
-  const [viewer, setViewer] = useState({ at: 0, open: false });
-  const view = (photoId: string) => setViewer({ at: Math.max(0, photos.findIndex((p) => p.id === photoId)), open: true });
+  const [viewer, setViewer] = useState<{ at: number; open: boolean; focus?: PhotoFocus }>({ at: 0, open: false });
+  const view = (photoId: string, focus?: PhotoFocus) => setViewer({ at: Math.max(0, photos.findIndex((p) => p.id === photoId)), open: true, focus });
   const viewed = photos[viewer.at] ?? photos[0];
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-400, 0, 400], [-5, 0, 5]);
@@ -327,7 +332,7 @@ function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: Re
   const flag = (f: string) => doubted.has(f);
   const shown = r.pages[page] ?? r.pages[0];
   /** Asking whether it's a copy: the two next to each other, small enough that both answers fit under them. */
-  const pair = questionsFor(unclear(r))[0]?.kind === "duplicate" && r.other ? [{ label: "The new one", of: "the new receipt", x: r }, { label: "Already here", of: "the receipt we have", x: r.other }] : null;
+  const pair = kind === "duplicate" && r.other ? [{ label: "The new one", of: "the new receipt", x: r }, { label: "Already here", of: "the receipt we have", x: r.other }] : null;
   const itemsOff = r.itemCount > 0 && r.subtotalCents !== null && r.itemsCents !== r.subtotalCents;
 
   /** Throw the card off one side, then act. Reduced motion skips the throw. */
@@ -440,6 +445,17 @@ function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: Re
               </figure>
             ))}
           </div>
+        ) : shown && kind !== "receipt" && kind !== "several" && kind !== "purchase" ? (
+          // Something to read on it, so the paper is as large as it can be.
+          <PaperPhoto
+            key={`${shown.id}-${kind}`}
+            page={shown}
+            alt={`Receipt from ${r.merchantName ?? "an unknown store"}`}
+            start={kind === "total" ? "total" : "top"}
+            look={kind === "total" ? `/api/receipts/${r.id}/total?page=${shown.id}` : null}
+            onOpen={(focus) => view(shown.id, focus)}
+            className="h-[32dvh] w-full lg:h-[min(70dvh,40rem)]"
+          />
         ) : shown ? (
           <button type="button" onClick={() => view(shown.id)} aria-haspopup="dialog" aria-label="View the photo full screen" className="group relative block w-full cursor-zoom-in">
             <img
@@ -539,6 +555,7 @@ function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: Re
           open={viewer.open}
           onClose={() => setViewer((v) => ({ ...v, open: false }))}
           source={() => card.current?.querySelector<HTMLElement>(`[data-photo="${viewed.id}"]`) ?? null}
+          focus={viewer.focus}
           downloadHref={`/api/files/${viewed.id}/original`}
         />
       )}
