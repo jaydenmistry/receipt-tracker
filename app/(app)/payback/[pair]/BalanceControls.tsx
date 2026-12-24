@@ -31,7 +31,7 @@ export function SettleUp({ party, name, net, today }: { party: string; name: str
     <>
       <button
         type="button"
-        className={`${net === 0 ? "btn-secondary" : "btn-primary"} flex-1`}
+        className={`${net === 0 ? "btn-secondary" : "btn-primary"} basis-full whitespace-nowrap sm:flex-1 sm:basis-auto`}
         aria-haspopup="dialog"
         onClick={() => {
           setV(fresh());
@@ -130,7 +130,7 @@ export function ShareBalance({ text, pdf }: { text: string; pdf: string }) {
       <button type="button" className="btn-secondary flex-1" onClick={share}>
         <Share size={17} aria-hidden /> Share
       </button>
-      <a href={pdf} download className="btn-secondary">
+      <a href={pdf} download className="btn-secondary flex-1 sm:flex-none">
         <FileText size={17} aria-hidden /> PDF
       </a>
     </>
