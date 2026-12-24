@@ -79,7 +79,7 @@ export function ItemSheet({
             What it was
           </label>
           <input id="item-desc" className="input" value={d.description} autoFocus={isNew} onChange={(e) => set({ description: e.target.value })} placeholder="As printed on the receipt" />
-          {d.normalizedName && d.normalizedName.toLowerCase() !== d.description.toLowerCase() && <p className="mt-1 px-1 text-footnote text-ink-2">Claude read it as {d.normalizedName}</p>}
+          {d.normalizedName && d.normalizedName.toLowerCase() !== d.description.toLowerCase() && <p className="mt-1 px-1 text-footnote text-ink-2">We read it as {d.normalizedName}</p>}
         </div>
         <div className="grid grid-cols-[1fr_7rem] gap-3">
           <div>

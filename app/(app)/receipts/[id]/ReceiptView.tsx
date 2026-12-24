@@ -483,7 +483,7 @@ export function ReceiptView({
             {!editing && editable && status !== "processing" && (
               <Group>
                 <button type="button" onClick={() => setConfirm("reread")} className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-body text-accent hover:bg-surface-2">
-                  <Sparkles size={19} aria-hidden /> Read again with Claude
+                  <Sparkles size={19} aria-hidden /> Read the photo again
                 </button>
                 <button
                   type="button"
@@ -540,7 +540,7 @@ export function ReceiptView({
         onClose={() => setConfirm(null)}
         title={confirm === "reread" ? "Read it again?" : "Discard your changes?"}
         description={
-          confirm === "reread" ? "Claude reads the photo again and replaces what's here, including your edits." : "What you changed on this receipt won't be saved."
+          confirm === "reread" ? "We read the photo again and replace what's here, including your edits." : "What you changed on this receipt won't be saved."
         }
         footer={
           <div className="flex gap-2">

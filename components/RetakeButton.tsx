@@ -51,7 +51,7 @@ export function RetakeButton({ receiptId, page, label = "Retake", className, onS
     const r = await sendPhoto(`/api/receipts/${receiptId}/photo`, photo, page ? { page } : {});
     setSending(false);
     if (!r.ok) return void toast({ message: r.error, tone: "error" });
-    toast({ message: "Got it. Claude is reading the new photo" });
+    toast({ message: "Got it. Reading the new photo" });
     onSent();
   });
   return (

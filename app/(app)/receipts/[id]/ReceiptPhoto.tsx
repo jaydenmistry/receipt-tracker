@@ -70,7 +70,7 @@ export function ReceiptPhoto({ receiptId, pages, pdfId, canRetake, checked }: { 
           open={asking}
           onClose={() => setAsking(false)}
           title="Take a new photo?"
-          description="Claude reads the new photo and replaces what’s here, including what people changed."
+          description="We read the new photo and replace what’s here, including what people changed."
           footer={
             <div className="grid grid-cols-2 gap-2">
               <button type="button" className="btn-secondary h-auto min-h-12 py-2" onClick={() => setAsking(false)}>

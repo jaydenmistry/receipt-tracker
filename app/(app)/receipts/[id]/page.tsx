@@ -26,12 +26,12 @@ const RECENT_EVENTS = 5;
 
 const EVENT_TEXT: Record<string, string> = {
   created: "Uploaded",
-  extracted: "Read by Claude",
-  ocr_fallback: "Read with local OCR",
+  extracted: "Read",
+  ocr_fallback: "Read quickly",
   edited: "Edited",
   reviewed: "Checked and filed",
   unreviewed: "Put back to check",
-  reread: "Sent back to Claude",
+  reread: "Sent to be read again",
   retaken: "Took a new photo",
   return_linked: "Matched to its purchase",
   return_unlinked: "Taken off its purchase",
@@ -83,7 +83,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
       {receipt.status === "processing" && (
         <div className="mb-4 flex items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3 text-callout text-ink">
           <Loader2 size={18} className="shrink-0 animate-spin text-accent" aria-hidden />
-          Claude is reading this receipt. This page updates by itself.
+          We’re reading this receipt. This page updates by itself.
         </div>
       )}
       {receipt.status === "needs_review" && receipt.reviewReasons.length > 0 && (
@@ -247,7 +247,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
             <ol className="ml-4 space-y-1.5 border-l border-line pl-4 text-callout">{events.slice(RECENT_EVENTS).map(eventItem)}</ol>
           </details>
         )}
-        {receipt.aiModel && (
+        {user.role === "admin" && receipt.aiModel && (
           <p className="mt-3 px-4 text-footnote text-ink-3">
             Read by {receipt.aiModel} via {receipt.aiProvider === "api" ? "the API" : "your Claude plan"}.
           </p>

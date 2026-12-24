@@ -210,7 +210,7 @@ test("a better photo, from the list, from Review and from the receipt", async ()
 
   await sql("delete from jobs where payload->>'receiptId' = $1", [id]);
   await page.locator("#g-recent").locator("..").locator("input[type=file]").setInputFiles({ name: "b.jpg", mimeType: "image/jpeg", buffer: await photo(20) });
-  await expect(toast(page)).toContainText("Claude is reading the new photo");
+  await expect(toast(page)).toContainText("Reading the new photo");
   await expect(page.getByText("Reading receipt…")).toBeVisible();
   expect((await files(id)).map((f) => f.kind)).toEqual(["replaced", "page"]);
   expect(await jobs(id)).toBe(1);
@@ -219,7 +219,7 @@ test("a better photo, from the list, from Review and from the receipt", async ()
   await page.goto(`/review?id=${id}`);
   await shot(page, "review-retake", false);
   await page.locator("article input[type=file]").setInputFiles({ name: "c.jpg", mimeType: "image/jpeg", buffer: await photo(30) });
-  await expect(toast(page)).toContainText("Claude is reading the new photo");
+  await expect(toast(page)).toContainText("Reading the new photo");
   await expect(page.getByRole("heading", { name: "Is the total $9.00?" })).toHaveCount(0);
   // Not clear either: it's back in the stack.
   await unread(id);
@@ -229,7 +229,7 @@ test("a better photo, from the list, from Review and from the receipt", async ()
   await page.goto(`/receipts/${id}`);
   await shot(page, "receipt-retake", false);
   await page.locator("input[type=file]").setInputFiles({ name: "d.jpg", mimeType: "image/jpeg", buffer: await photo(40) });
-  await expect(page.getByText("Claude is reading this receipt.")).toBeVisible();
+  await expect(page.getByText("We’re reading this receipt.")).toBeVisible();
   expect((await files(id)).map((f) => f.kind)).toEqual(["replaced", "replaced", "replaced", "page"]);
 
   // Someone went over it since: their changes would go, so it says so first.
@@ -240,5 +240,5 @@ test("a better photo, from the list, from Review and from the receipt", async ()
   await shot(page, "receipt-retake-ask", false);
   await sheet(page).locator("input[type=file]").setInputFiles({ name: "e.jpg", mimeType: "image/jpeg", buffer: await photo(50) });
   await expect(sheet(page)).toHaveCount(0);
-  await expect(page.getByText("Claude is reading this receipt.")).toBeVisible();
+  await expect(page.getByText("We’re reading this receipt.")).toBeVisible();
 });
