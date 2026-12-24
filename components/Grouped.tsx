@@ -1,5 +1,6 @@
 import { ChevronRight, type LucideIcon, TriangleAlert } from "lucide-react";
 import Link from "next/link";
+import { LinkBusy } from "@/components/LinkBusy";
 
 /** An inset grouped list (iOS Settings style): a small heading, rows in one card, an optional note under it. */
 export function Group({ title, note, children, id }: { title?: React.ReactNode; note?: React.ReactNode; children: React.ReactNode; id?: string }) {
@@ -93,7 +94,8 @@ export function NavRow({
   badge?: number;
 }) {
   return (
-    <Link href={href} data-nav="forward" className="flex min-h-12 items-center gap-3 px-4 py-2 hover:bg-surface-2 active:bg-surface-2">
+    <Link href={href} data-nav="forward" className="relative flex min-h-12 items-center gap-3 px-4 py-2 hover:bg-surface-2 active:bg-surface-2">
+      <LinkBusy />
       {Icon && (
         <span className={`flex size-[30px] shrink-0 items-center justify-center rounded-lg text-white ${TILE[tile]}`}>
           <Icon size={18} strokeWidth={2.25} aria-hidden />

@@ -2,13 +2,15 @@ import Link from "next/link";
 import { ViewTransition } from "react";
 import { Avatar, PrivateBadge, RefundBadge, StatusBadge } from "@/components/Badges";
 import { CategoryIcon } from "@/components/CategoryIcon";
+import { LinkBusy } from "@/components/LinkBusy";
 import { formatDate, money } from "@/lib/format";
 import type { ReceiptRow } from "@/lib/receipts/queries";
 
 /** One receipt in a list: the photo (or its category's icon), store, category, date, amount. */
 export function ReceiptListItem({ r, className = "", showOwner = true }: { r: ReceiptRow; className?: string; showOwner?: boolean }) {
   return (
-    <Link href={`/receipts/${r.id}`} data-nav="forward" draggable={false} className={`flex items-center gap-3 px-3 py-2.5 hover:bg-surface-2 sm:px-4 ${className}`}>
+    <Link href={`/receipts/${r.id}`} data-nav="forward" draggable={false} className={`relative flex items-center gap-3 px-3 py-2.5 hover:bg-surface-2 sm:px-4 ${className}`}>
+      <LinkBusy />
       {r.thumbId ? (
         // Shares its name with the photo on the receipt's page, which it grows into.
         <ViewTransition name={`receipt-photo-${r.id}`} share="morph" default="none">
