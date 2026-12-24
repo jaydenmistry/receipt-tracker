@@ -1,5 +1,5 @@
 import "server-only";
-import { aliasedTable, and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
+import { aliasedTable, and, asc, desc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { deletedFor, visibleTo } from "@/lib/receipts/access";
 import { forPerson } from "@/lib/spending";
@@ -13,7 +13,7 @@ const c = schema.categories;
 
 export interface ReceiptFilters {
   q?: string;
-  category?: string; // category id (includes its children)
+  category?: string; // category id (includes its children), or "none"
   person?: string; // user or contact id
   status?: string;
   from?: string;
@@ -60,7 +60,8 @@ function filterSql(userId: string, f: ReceiptFilters): SQL {
       )!,
     );
   }
-  if (f.category && UUID.test(f.category)) {
+  if (f.category === "none") parts.push(isNull(r.categoryId));
+  else if (f.category && UUID.test(f.category)) {
     parts.push(or(eq(r.categoryId, f.category), inArray(r.categoryId, db.select({ id: c.id }).from(c).where(eq(c.parentId, f.category))))!);
   }
   if (f.person && f.person.length < 100) parts.push(forPerson(f.person));

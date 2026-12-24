@@ -54,7 +54,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
   // The filters in force, each a chip that removes itself.
   const STATUS_LABEL: Record<string, string> = { needs_review: "Needs review", processing: "Reading", filed: "Filed", failed: "Failed" };
   const chips: [keyof ReceiptFilters, string][] = [];
-  if (filters.category) chips.push(["category", cats.find((c) => c.id === filters.category)?.name ?? "Category"]);
+  if (filters.category) chips.push(["category", filters.category === "none" ? "Uncategorized" : (cats.find((c) => c.id === filters.category)?.name ?? "Category")]);
   if (filters.person) chips.push(["person", filters.person === user.id ? "Mine" : (people.find((p) => p.id === filters.person)?.name ?? "Person")]);
   if (filters.status) chips.push(["status", STATUS_LABEL[filters.status] ?? filters.status]);
   if (filters.from) chips.push(["from", `From ${formatDate(filters.from)}`]);

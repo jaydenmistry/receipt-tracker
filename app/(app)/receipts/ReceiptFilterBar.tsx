@@ -137,6 +137,7 @@ export function ReceiptFilterBar({ filters, categories, people }: { filters: Rec
             </label>
             <select id="f-category" className="input" value={draft.category} onChange={(e) => set("category", e.target.value)}>
               <option value="">All categories</option>
+              <option value="none">Uncategorized</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.depth ? `\u2003${c.name}` : c.name}
