@@ -120,9 +120,9 @@ export function ReceiptList({ groups, me, canEdit, showOwner }: { groups: Receip
                         setMenuOpen(true);
                       }}
                     >
-                      <ReceiptListItem r={r} showOwner={showOwner} className="group-focus-within/row:bg-surface-2 group-hover/row:bg-surface-2" />
+                      <ReceiptListItem r={r} showOwner={showOwner} className="group-hover/row:bg-surface-2 group-has-focus-visible/row:bg-surface-2" />
                       {/* Pointer and keyboard: the swipe actions as buttons, over the amount. */}
-                      <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center gap-1.5 bg-linear-to-l from-surface-2 from-75% to-transparent pr-3 pl-10 opacity-0 transition-opacity duration-150 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100 sm:pr-4">
+                      <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center gap-1.5 bg-linear-to-l from-surface-2 from-75% to-transparent pr-3 pl-10 opacity-0 transition-opacity duration-150 group-has-focus-visible/row:pointer-events-auto group-has-focus-visible/row:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100 sm:pr-4">
                         {[leading, trailing].map(
                           (a) =>
                             a && (
