@@ -20,7 +20,7 @@ Hosted on **hp-envy** (home server) at **https://receipts.jmistry.com**.
 | Sign-in | Email + password, passkeys (Face ID / fingerprint), Google |
 | Privacy | Receipts shared with the household by default; any receipt can be marked private |
 | Households | Just one family |
-| Capture | Camera, photo/PDF upload, multi-page receipts, phone share sheet, email forwarding (IMAP) |
+| Capture | Camera, photo/PDF upload, multi-page receipts, several receipts in one photo, phone share sheet, email forwarding (IMAP) |
 | Extraction | Full detail: merchant, date/time, subtotal, tax, tip, discounts, total, payment method, card last 4, every line item with qty, price and category |
 | Filing | Auto-file confident results; uncertain ones go to a **Needs review** queue |
 | AI | Claude **Sonnet** (`claude-sonnet-5-5`) via Jayden's **Pro** subscription (`CLAUDE_CODE_OAUTH_TOKEN`, Claude Agent SDK), with a switch to an Anthropic API key |

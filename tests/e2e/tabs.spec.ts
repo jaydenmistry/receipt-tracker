@@ -32,7 +32,8 @@ test("tabs switch at once; opening and leaving a receipt animates", async ({ pag
   }
   expect(await transitions()).toBe(0);
 
-  await page.locator("li a[href^='/receipts/']").first().tap();
+  // One from the seed: the newest can belong to another test, and be deleted by it.
+  await page.locator("li a[href^='/receipts/']").filter({ hasText: "Kroger" }).first().tap();
   await expect(page).toHaveURL(/\/receipts\/.+/);
   await expect.poll(transitions).toBe(1);
   await page.getByRole("link", { name: "Receipts" }).first().tap();
