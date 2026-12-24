@@ -40,6 +40,7 @@ export interface ExportReceipt {
   subtotalCents: number | null;
   taxCents: number | null;
   tipCents: number | null;
+  feesCents: number | null;
   discountCents: number | null;
   totalCents: number | null;
   paymentMethod: string | null;
@@ -124,6 +125,7 @@ export async function loadExportReceipts(userId: string, from: string, to: strin
       subtotalCents: x.subtotalCents,
       taxCents: x.taxCents,
       tipCents: x.tipCents,
+      feesCents: x.feesCents,
       discountCents: x.discountCents,
       totalCents: x.totalCents,
       paymentMethod: x.paymentMethod,

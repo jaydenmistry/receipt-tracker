@@ -38,6 +38,7 @@ export function workbookSheets(receipts: ExportReceipt[], tree: Tree): Sheet[] {
       { header: "Total", type: "money" },
       { header: "Tax", type: "money", width: 10 },
       { header: "Tip", type: "money", width: 10 },
+      { header: "Shipping & fees", type: "money", width: 15 },
       { header: "Subtotal", type: "money" },
       { header: "Paid with", type: "text", width: 14 },
       { header: "Whose", type: "text", width: 12 },
@@ -62,6 +63,7 @@ export function workbookSheets(receipts: ExportReceipt[], tree: Tree): Sheet[] {
         x.totalCents,
         x.taxCents,
         x.tipCents,
+        x.feesCents,
         x.subtotalCents,
         paidWith(x),
         x.owner ?? "",
@@ -76,7 +78,7 @@ export function workbookSheets(receipts: ExportReceipt[], tree: Tree): Sheet[] {
     }),
   };
   if (receipts.length) {
-    receiptsSheet.rows.push(["Total", "", "", "", total, ...(shared ? [...Array<string>(12).fill(""), friends || null] : [])]);
+    receiptsSheet.rows.push(["Total", "", "", "", total, ...(shared ? [...Array<string>(13).fill(""), friends || null] : [])]);
     receiptsSheet.boldRows = [receiptsSheet.rows.length - 1];
   }
 

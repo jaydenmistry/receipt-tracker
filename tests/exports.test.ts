@@ -36,7 +36,7 @@ describe("archive names", () => {
 });
 
 describe("deductible entries", () => {
-  const base = { time: null, merchantId: null, address: null, subtotalCents: null, taxCents: null, tipCents: null, discountCents: null, paymentMethod: null, cardBrand: null, ownerId: null, owner: null, private: false, status: "filed", notes: null, returnBy: null, source: "upload", files: [] };
+  const base = { time: null, merchantId: null, address: null, subtotalCents: null, taxCents: null, tipCents: null, feesCents: null, discountCents: null, paymentMethod: null, cardBrand: null, ownerId: null, owner: null, private: false, status: "filed", notes: null, returnBy: null, source: "upload", files: [] };
   const item = (description: string, totalCents: number, taxType: string | null) => ({ description, quantity: 1, unitPriceCents: totalCents, totalCents, categoryId: null, taxType });
   const receipts = [
     { ...base, id: "a", date: "2026-01-02", merchant: "CVS", categoryId: "pharmacy", totalCents: 2000, taxType: "medical", items: [item("Advil", 900, "medical"), item("Gum", 300, null)] },
