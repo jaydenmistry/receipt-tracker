@@ -8,20 +8,20 @@ const PAGES = ["/", "/receipts", "/scan", "/review", "/budgets", "/more", "/insi
 let context: BrowserContext;
 let page: Page;
 
-/** Wren's receipts have the longest names there are, and nobody else sees them. */
+/** Nell’s receipts have the longest names there are, and nobody else sees them. */
 test.beforeAll(async ({ browser }) => {
-  ({ context, page } = await joinAs(browser, "Wren Hale", "wren@example.com", "203.0.113.170"));
+  ({ context, page } = await joinAs(browser, "Nell Harrow", "nell@example.com", "203.0.113.170"));
   await sql(`insert into categories (name, slug, sort_order) values ('Restaurants, takeout and work lunches', 'e2e-long', 999)`);
   for (const [i, store] of ["La Parrilla Mexican Restaurant & Cantina", "The Original Neighborhood Hardware & Garden Center", "Ace", "Supercalifragilisticexpialidocious", "Corner Shop"].entries())
     await sql(
       `insert into receipts (status, visibility, owner_id, uploaded_by_id, merchant_name, purchase_date, total_cents, review_reasons, category_id)
-       select $3, 'private', id, id, $1, current_date - $2::int, 1234567, $4, (select id from categories where slug = 'e2e-long') from "user" where email = 'wren@example.com'`,
+       select $3, 'private', id, id, $1, current_date - $2::int, 1234567, $4, (select id from categories where slug = 'e2e-long') from "user" where email = 'nell@example.com'`,
       [store, i, i % 2 ? "filed" : "needs_review", i % 2 ? [] : ["low_confidence"]],
     );
   await sql(`insert into warranties (receipt_id, item_name, return_by) select id, 'Noise-cancelling over-ear headphones with a carrying case', current_date + 3 from receipts where merchant_name = 'Corner Shop'`);
 });
 test.afterAll(async () => {
-  await sql(`delete from receipts where uploaded_by_id = (select id from "user" where email = 'wren@example.com')`);
+  await sql(`delete from receipts where uploaded_by_id = (select id from "user" where email = 'nell@example.com')`);
   await sql(`delete from categories where slug = 'e2e-long'`);
   await context.close();
 });
