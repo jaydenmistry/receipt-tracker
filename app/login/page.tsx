@@ -22,7 +22,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="mb-8 text-center">
         <img src="/icons/icon-192.png" alt="" width={64} height={64} className="mx-auto mb-4 rounded-2xl" />
         <h1 className="text-title">Receipts</h1>
-        <p className="mt-1 text-callout text-ink-2">The Mistry household receipt tracker</p>
+        <p className="mt-1 text-callout text-ink-2">All the family’s receipts in one place</p>
       </div>
       <SignIn next={target} googleEnabled={env.google !== null} fromIcon={source === "pwa"} googleError={googleError(error)} />
       <p className="mt-8 text-center text-footnote text-ink-3">Invite only. Ask a household admin for a link.</p>
