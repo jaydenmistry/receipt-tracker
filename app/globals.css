@@ -187,6 +187,11 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  /* Pulling down is ours (components/PullToRefresh): without this, Android reloads the whole page. */
+  overscroll-behavior-y: contain;
+}
+
 /* No scrolling the page behind an open sheet or dialog. */
 html:has(dialog[open]) {
   overflow: hidden;
@@ -397,6 +402,58 @@ select.field {
   animation-duration: 380ms;
   animation-timing-function: var(--ease-out-quick);
   z-index: 50;
+}
+
+/* Pull to refresh: the receipt prints line by line, each with a small push,
+   and tugs at the slot when it's far enough out to let go. */
+.receipt-feed {
+  animation: receipt-feed 640ms infinite;
+}
+.receipt-step {
+  animation: receipt-step 320ms infinite;
+}
+.receipt-torn {
+  animation: receipt-torn 300ms var(--ease-out-quick);
+}
+@keyframes receipt-feed {
+  0% {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  40%,
+  50% {
+    transform: translateY(8px);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  90%,
+  100% {
+    transform: translateY(16px);
+  }
+}
+@keyframes receipt-step {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  35% {
+    transform: translateY(1.5px);
+  }
+}
+@keyframes receipt-torn {
+  30% {
+    transform: rotate(-5deg) scale(1.04);
+  }
+  65% {
+    transform: rotate(3deg) scale(1.02);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Shortened to nothing, a loop only flickers. */
+  .receipt-feed,
+  .receipt-step,
+  .receipt-torn {
+    animation: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

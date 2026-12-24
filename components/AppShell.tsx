@@ -21,7 +21,9 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, ViewTransition } from "react";
+import { AutoUpdate } from "@/components/AutoUpdate";
 import { MotionProvider } from "@/components/MotionProvider";
+import { PullToRefresh } from "@/components/PullToRefresh";
 import { Toaster } from "@/components/Toaster";
 import { Tour } from "@/components/Tour";
 import { initials } from "@/lib/format";
@@ -171,9 +173,11 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
         </aside>
 
         <div className="min-w-0 flex-1 pb-28 lg:pb-10">
-          <ViewTransition key={pathname} enter="page" exit="page" default="none">
-            <div>{children}</div>
-          </ViewTransition>
+          <PullToRefresh>
+            <ViewTransition key={pathname} enter="page" exit="page" default="none">
+              <div>{children}</div>
+            </ViewTransition>
+          </PullToRefresh>
         </div>
         <UploadQueue userId={user.id} />
 
@@ -209,6 +213,7 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
           </div>
         </nav>
         <Toaster />
+        <AutoUpdate />
         {tour && <Tour canEdit={canEdit} onPoint={setPointed} />}
       </div>
     </MotionProvider>
