@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { BrowserContext, Page } from "playwright/test";
 import { e2eEnv } from "./env.mjs";
-import { expect, sheet, sql, test, toast } from "./helpers";
+import { expect, sheet, sql, swipe, test, toast } from "./helpers";
 import { fakePlaid } from "./plaid";
 
 test.describe.configure({ mode: "serial" });
@@ -136,6 +136,29 @@ test("the bank changes its mind, and a sign-in runs out", async () => {
   await expect(page.getByRole("heading", { name: "Signed in again" })).toBeVisible();
   await page.getByRole("link", { name: "Done" }).tap();
   await expect(page.getByText("wants you to sign in again")).toHaveCount(0);
+});
+
+test("pulling Bank charges down asks the bank now", async () => {
+  bank.state.pages.push({ added: [{ transaction_id: "tulips", account_id: "chk", amount: 18, date: day(1), original_description: "FEED TULIPS" }] });
+  await page.goto("/bank");
+  await expect(page.getByText("FEED TULIPS")).toHaveCount(0);
+  await sql("delete from jobs where type = 'bank-sync'");
+  await sql("update bank_connections set synced_at = now() - interval '10 minutes'");
+  await swipe(page, [200, 300], [200, 480], 14);
+  // The worker isn't running here: this does what it would, once the page has asked for it.
+  const asked = () => sql<{ n: number }>("select count(*)::int n from jobs where type = 'bank-sync' and status = 'pending'").then((r) => r[0]!.n);
+  await expect.poll(asked).toBe(1);
+  expect(await run("bank-sync")).toContain("done");
+  await sql("update jobs set status = 'done', finished_at = now() where type = 'bank-sync'");
+  await expect(page.getByText(/feed tulips/i).first()).toBeVisible();
+
+  // Not again so soon after.
+  await expect(page.getByText("Up to date")).toBeAttached();
+  await page.waitForTimeout(1200);
+  await swipe(page, [200, 300], [200, 480], 14);
+  await page.waitForTimeout(700);
+  expect(await asked()).toBe(0);
+  await sql("delete from bank_charges where fingerprint = 'plaid|tulips'");
 });
 
 test("only hers to see, and ending it keeps the charges", async ({ page: alex }) => {
