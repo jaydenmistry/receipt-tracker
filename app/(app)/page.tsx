@@ -16,6 +16,8 @@ import { owesText } from "@/lib/split/statement";
 import { monthEnd, shiftMonth } from "@/lib/spending/allocate";
 
 type SP = Record<string, string | string[] | undefined>;
+/** Categories shown here; Budgets has them all. */
+const TOP = 6;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -33,7 +35,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     dashboardData(user.id, month, ownerId),
     upcoming(user.id),
     subscriptionsMonthly(),
-    listReceipts(user.id, ownerId ? { person: ownerId } : {}, 1, 5),
+    listReceipts(user.id, ownerId ? { person: ownerId } : {}, 1, 5, "added"),
     user.role === "viewer" ? Promise.resolve(0) : reviewCount(user.id),
     hasAnyReceipts(user.id),
     loadBalances(user.id),
@@ -91,10 +93,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                   key={p.id}
                   href={href({ person: p.id })}
                   aria-current={ownerId === p.id}
-                  className={`hit flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-callout font-medium whitespace-nowrap ${ownerId === p.id ? "bg-surface shadow-[var(--shadow-card)]" : "text-ink-2"}`}
+                  className={`hit flex min-h-9 min-w-10 items-center justify-center gap-1.5 rounded-lg px-1.5 text-callout font-medium whitespace-nowrap sm:px-2.5 ${ownerId === p.id ? "bg-surface shadow-[var(--shadow-card)] max-sm:pr-2.5" : "text-ink-2"}`}
                 >
-                  <Avatar name={p.name} color={p.color} size={20} />
-                  {p.id === user.id ? "Me" : p.short}
+                  <span aria-hidden className="flex">
+                    <Avatar name={p.name} color={p.color} size={24} />
+                  </span>
+                  {/* A narrow phone fits everyone's letter, and the name of the one that's picked. */}
+                  <span className={ownerId === p.id ? "" : "max-sm:sr-only"}>{p.id === user.id ? "Me" : p.short}</span>
                 </Link>
               ))}
             </div>
@@ -126,7 +131,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         )}
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <div className="space-y-4">
+          {/* On a phone the two columns become one, in an order of its own: what was added last comes right after the month. */}
+          <div className="contents lg:block lg:space-y-4">
             <MonthHero
               month={month}
               label={formatMonth(month)}
@@ -165,7 +171,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               </p>
             </MonthHero>
 
-            <section className="card p-4">
+            <section className="card p-4 max-lg:order-2">
               <h2 className="mb-2 text-headline">Coming up</h2>
               {soon.items.length === 0 && soon.charges.length === 0 ? (
                 <p className="py-2 text-callout text-ink-3">No return deadlines or expected charges in the next couple of weeks.</p>
@@ -216,19 +222,21 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               )}
             </section>
 
-            <MonthColumns title="Last 6 months" data={d.trend} highlight={month} />
+            <div className="max-lg:order-3">
+              <MonthColumns title="Last 6 months" data={d.trend} highlight={month} />
+            </div>
 
-            <section className="card p-4">
+            <section className="card p-4 max-lg:order-4">
               <div className="mb-3 flex items-baseline justify-between">
                 <h2 className="font-semibold">Where it went</h2>
-                <Link href="/budgets" className="hit text-callout font-medium text-accent">
-                  Budgets
+                <Link href={month === thisMonth ? "/budgets" : `/budgets?month=${month}`} className="hit text-callout font-medium text-accent">
+                  {d.categories.length > TOP ? `All ${d.categories.length}` : "Budgets"}
                 </Link>
               </div>
               <MeterList
                 scale="spent"
                 emptyText="Nothing spent this month yet."
-                rows={d.categories.slice(0, 10).map((c) => ({
+                rows={d.categories.slice(0, TOP).map((c) => ({
                   key: c.id ?? "none",
                   name: c.name,
                   icon: c.icon,
@@ -241,9 +249,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             </section>
           </div>
 
-          <div className="space-y-4">
+          <div className="contents lg:block lg:space-y-4">
             {!ownerId && people.length > 1 && d.byPerson.size > 0 && (
-              <section className="card p-4">
+              <section className="card p-4 max-lg:order-5">
                 <h2 className="mb-3 font-semibold">Who spent it</h2>
                 <ul className="space-y-3">
                   {people
@@ -269,18 +277,17 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               </section>
             )}
 
-
-            <section>
+            <section className="max-lg:order-1">
               <div className="mb-2 flex items-baseline justify-between px-1">
-                <h2 className="font-semibold">Recent</h2>
+                <h2 className="font-semibold">Added lately</h2>
                 <Link href="/receipts" className="hit text-callout font-medium text-accent">
                   All receipts
                 </Link>
               </div>
               <ul className="card divide-y divide-line overflow-hidden">
-                {recent.rows.map((r) => (
-                  <li key={r.id}>
-                    <ReceiptListItem r={r} showOwner={!ownerId} />
+                {recent.rows.map((r, i) => (
+                  <li key={r.id} className={i > 2 ? "max-lg:hidden" : ""}>
+                    <ReceiptListItem r={r} today={d.today} showOwner={!ownerId} />
                   </li>
                 ))}
               </ul>
