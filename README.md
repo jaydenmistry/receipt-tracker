@@ -12,7 +12,8 @@ down to the line items. Receipts it's sure about file themselves; the rest wait 
 - **Insights:** a short report on the 1st of each month: compared with last month and budgets, bigger-than-usual purchases, bills that changed.
 - **Exports:** an Excel workbook, a PDF summary, a tax packet with receipt photos, and a year-end zip with every original.
 - **Easy setup:** an admin signs someone’s phone in with a QR code and a one-time code. No password, a short tour, and receipts that weren’t clear ask one question at a time.
-- **Several receipts in one photo:** lay them side by side and turn on "Several receipts in this photo". Claude outlines each one, you check the outlines, and each is cut out flat and filed on its own.
+- **Several receipts in one photo:** lay them side by side and turn on "Several receipts in this photo". Claude outlines each one, you check the outlines, and each is cut out flat and filed on its own. Ones that look blurry, cut off, covered or too small are pointed out, and any of them can be photographed again by itself, before or after saving.
+- **Returns:** a refund receipt finds the purchase it came from, stops that item's reminders and gives the money back to whoever it was for. If it could be from several, Review asks. If the original isn't here, the refund still counts, and it's matched when the original turns up.
 - **People:** invite-only accounts (admin, member, viewer), passwords, passkeys and Google sign-in. Receipts are shared with the household unless marked private.
 - **Phone-first:** installable app (PWA) with push notifications.
 
