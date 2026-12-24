@@ -19,4 +19,9 @@ export const e2eEnv = {
   BETTER_AUTH_SECRET: "e2e-only-secret-e2e-only-secret-e2e",
   UPLOAD_DIR: `${process.cwd()}/data/e2e/uploads`,
   AI_PROVIDER: "off",
+  // tests/e2e/plaid.ts stands in for Plaid.
+  PLAID_CLIENT_ID: "e2e-client",
+  PLAID_SECRET: "e2e-secret",
+  PLAID_TOKEN_KEY: "e2e-only-token-key-e2e-only-token-key",
+  PLAID_ENV: "http://127.0.0.1:3299",
 };
