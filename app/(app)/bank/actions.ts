@@ -13,6 +13,7 @@ import { enqueue } from "@/lib/jobs";
 import { merchantKey, tidyMerchantName } from "@/lib/merchants";
 import { canEdit, findReceipt } from "@/lib/receipts/access";
 import { buildSearchText } from "@/lib/receipts/extract";
+import { syncNow } from "@/lib/plaid/sync";
 import { assertUser, AuthError } from "@/lib/session";
 import { resolveStore } from "@/lib/stores";
 
@@ -38,6 +39,12 @@ async function chargeFor(id: string) {
   const charge = await getCharge(user.id, uuid.parse(id));
   if (!charge) throw new AuthError(403, "You can't change this charge.");
   return { user, charge };
+}
+
+/** Pulled down on Bank charges: what the banks have now, not at the next round in a few hours. */
+export async function fetchCharges(): Promise<void> {
+  await assertUser("member");
+  await syncNow();
 }
 
 // ─── Uploading ───────────────────────────────────────────────────────────────

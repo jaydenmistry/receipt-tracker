@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { rematch } from "@/lib/bank";
 import type { AccountKind } from "@/lib/bank/describe";
 import { db, schema } from "@/lib/db";
@@ -103,4 +103,15 @@ export async function queueSyncs(): Promise<void> {
   if (!env.plaid) return;
   await db.delete(schema.bankLinks).where(lt(schema.bankLinks.createdAt, new Date(Date.now() - 86_400_000)));
   for (const { id } of await db.select({ id: k.id }).from(k).where(ne(k.status, "setup"))) await syncSoon(id);
+}
+
+/** Someone is looking at the charges: asks the banks now, and gives the worker a few seconds to bring in what's new. Not again within a minute. */
+export async function syncNow(): Promise<void> {
+  if (!env.plaid) return;
+  const due = await db.select({ id: k.id }).from(k).where(and(ne(k.status, "setup"), ne(k.status, "login"), or(isNull(k.syncedAt), lt(k.syncedAt, new Date(Date.now() - 60_000)))));
+  if (due.length === 0) return;
+  for (const { id } of due) await syncSoon(id);
+  const j = schema.jobs;
+  const running = and(eq(j.type, "bank-sync"), inArray(j.status, ["pending", "running"]), lte(j.runAt, sql`now()`), inArray(sql`${j.payload}->>'connectionId'`, due.map((x) => x.id)));
+  for (let tries = 0; tries < 14 && (await db.$count(j, running)) > 0; tries++) await new Promise((done) => setTimeout(done, 500));
 }
