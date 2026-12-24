@@ -41,12 +41,13 @@ export function Slips({ reading, fresh, onPrinted }: { reading: number; fresh: R
     if (!id) return;
     // Felt as the check mark lands, not before.
     const mark = setTimeout(() => buzz(fine ? "done" : "wrong"), OUT.duration * 1000 + 120);
+    return () => clearTimeout(mark);
+  }, [id, fine]);
+  useEffect(() => {
+    if (!id) return;
     const drop = setTimeout(() => done.current(id), more ? HURRY : STAY);
-    return () => {
-      clearTimeout(mark);
-      clearTimeout(drop);
-    };
-  }, [id, fine, more]);
+    return () => clearTimeout(drop);
+  }, [id, more]);
 
   return (
     <AnimatePresence initial={false}>
