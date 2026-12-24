@@ -18,9 +18,9 @@ import {
   Landmark,
   Download,
 } from "lucide-react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, ViewTransition } from "react";
+import { useCallback, useEffect, useState, ViewTransition } from "react";
 import { AutoUpdate } from "@/components/AutoUpdate";
 import { MotionProvider } from "@/components/MotionProvider";
 import { PullToRefresh } from "@/components/PullToRefresh";
@@ -52,6 +52,11 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
   const canEdit = user.role !== "viewer";
   // The tab the tour is talking about.
   const [pointed, setPointed] = useState<string | null>(null);
+  // A tab that was tapped and whose page isn't here yet. It lights up at once,
+  // and after a moment an outline of its page takes the old one's place.
+  const [going, setGoing] = useState<string | null>(null);
+  const report = useCallback((href: string, pending: boolean) => setGoing((g) => (pending ? href : g === href ? null : g)), []);
+  const at = going ?? pathname;
 
   const primary: NavItem[] = [
     { href: "/", label: "Home", icon: Home },
@@ -141,7 +146,7 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
           )}
           <nav className="flex-1 space-y-0.5">
             {primary.map((item) => {
-              const active = isActive(pathname, item.href);
+              const active = isActive(at, item.href);
               return (
                 <Link
                   key={item.href}
@@ -151,6 +156,7 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
                     active ? "bg-accent-soft font-medium text-accent" : "text-ink-2 hover:bg-surface-2 hover:text-ink"
                   }`}
                 >
+                  <Going href={item.href} report={report} />
                   <item.icon className="size-[18px]" />
                   <span className="flex-1">{item.label}</span>
                   {item.badge ? <span className="chip bg-warn-soft text-warn tnum">{item.badge}</span> : null}
@@ -190,28 +196,30 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
         >
           <div className="mx-auto grid h-14 max-w-md grid-cols-5">
             {tabs.slice(0, 2).map((t) => (
-              <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} pointed={pointed === t.href} />
+              <TabLink key={t.href} item={t} active={isActive(at, t.href)} report={report} pointed={pointed === t.href} />
             ))}
             {canEdit ? (
               <Link
                 href="/scan"
                 aria-label="Add a receipt"
-                aria-current={isActive(pathname, "/scan") ? "page" : undefined}
+                aria-current={isActive(at, "/scan") ? "page" : undefined}
                 className="pressable flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-accent"
               >
+                <Going href="/scan" report={report} />
                 <span className={`flex h-8 w-12 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-float)] ${pointed === "/scan" ? POINTED : ""}`}>
                   <Camera className="size-5" aria-hidden />
                 </span>
                 Add
               </Link>
             ) : (
-              <TabLink item={{ href: "/insights", label: "Insights", icon: BarChart3 }} active={isActive(pathname, "/insights")} />
+              <TabLink item={{ href: "/insights", label: "Insights", icon: BarChart3 }} active={isActive(at, "/insights")} report={report} />
             )}
             {tabs.slice(2).map((t) => (
-              <TabLink key={t.href} item={t} active={isActive(pathname, t.href)} pointed={pointed === t.href} />
+              <TabLink key={t.href} item={t} active={isActive(at, t.href)} report={report} pointed={pointed === t.href} />
             ))}
           </div>
         </nav>
+        {going !== null && going !== pathname && <Outline title={TITLES[going] ?? primary.find((x) => x.href === going)?.label ?? ""} />}
         <Toaster />
         <AutoUpdate />
         {tour && <Tour canEdit={canEdit} onPoint={setPointed} />}
@@ -220,16 +228,57 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
   );
 }
 
+/** Pages whose title isn't what their tab says. */
+const TITLES: Record<string, string> = { "/scan": "Add receipt", "/more": "More" };
+
+/** Inside a tab's link: tells the shell it was tapped and its page isn't here yet. */
+function Going({ href, report }: { href: string; report: (href: string, pending: boolean) => void }) {
+  const { pending } = useLinkStatus();
+  useEffect(() => {
+    report(href, pending);
+  }, [href, pending, report]);
+  return null;
+}
+
+/** The page someone is waiting for, in outline, over the one they left. Fades in only once it's clear there's a wait (globals.css). */
+function Outline({ title }: { title: string }) {
+  return (
+    <div role="status" className="outline-page fixed inset-0 z-[35] overflow-hidden bg-bg lg:left-64">
+      <div className="mx-auto max-w-5xl px-4 pt-[calc(env(safe-area-inset-top)+1.25rem)] sm:px-6 lg:pt-10">
+        <p className="text-large-title tracking-[-0.022em]">
+          {title}
+          <span className="sr-only"> is loading</span>
+        </p>
+        <div aria-hidden className="mt-6 animate-pulse space-y-4">
+          <div className="h-11 rounded-xl bg-surface-2" />
+          <div className="card divide-y divide-line">
+            {[60, 45, 70, 50, 65, 40].map((w) => (
+              <div key={w} className="flex items-center gap-3 px-4 py-3">
+                <span className="size-11 shrink-0 rounded-xl bg-surface-2" />
+                <span className="flex-1 space-y-2">
+                  <span className="block h-3.5 rounded-full bg-surface-2" style={{ width: `${w}%` }} />
+                  <span className="block h-3 w-1/3 rounded-full bg-surface-2" />
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** A ring around what the tour is pointing at. */
 const POINTED = "ring-4 ring-accent/35";
 
-function TabLink({ item, active, pointed = false }: { item: NavItem; active: boolean; pointed?: boolean }) {
+function TabLink({ item, active, report, pointed = false }: { item: NavItem; active: boolean; report: (href: string, pending: boolean) => void; pointed?: boolean }) {
   return (
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={`pressable relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? "text-accent" : "text-ink-3"} ${pointed ? `rounded-2xl ${POINTED} ring-inset` : ""}`}
     >
+      <Going href={item.href} report={report} />
       <item.icon className="size-6" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
       {item.label}
       {item.badge ? (

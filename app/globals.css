@@ -404,6 +404,25 @@ select.field {
   z-index: 50;
 }
 
+/* Something was tapped and its page isn't here yet. Nothing for the first
+   moment, so a quick page never flashes one of these. */
+.outline-page {
+  animation: vt-fade-in 140ms 160ms ease-out backwards;
+}
+.link-busy {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  animation: link-busy 700ms 160ms ease-in-out infinite alternate backwards;
+}
+@keyframes link-busy {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Pull to refresh: the receipt prints line by line, each with a small push,
    and tugs at the slot when it's far enough out to let go. */
 .receipt-feed {
@@ -451,7 +470,8 @@ select.field {
   /* Shortened to nothing, a loop only flickers. */
   .receipt-feed,
   .receipt-step,
-  .receipt-torn {
+  .receipt-torn,
+  .link-busy {
     animation: none;
   }
 }
