@@ -226,6 +226,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 </Link>
               </div>
               <MeterList
+                scale="spent"
                 emptyText="Nothing spent this month yet."
                 rows={d.categories.slice(0, 10).map((c) => ({
                   key: c.id ?? "none",
@@ -234,7 +235,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                   color: c.color,
                   cents: c.cents,
                   budgetCents: ownerId ? null : c.budgetCents,
-                  href: c.id ? `/receipts?category=${c.id}&from=${month}-01&to=${monthEnd(month)}${ownerId ? `&person=${ownerId}` : ""}` : undefined,
+                  href: `/receipts?category=${c.id ?? "none"}&from=${month}-01&to=${monthEnd(month)}${ownerId ? `&person=${ownerId}` : ""}`,
                 }))}
               />
             </section>
