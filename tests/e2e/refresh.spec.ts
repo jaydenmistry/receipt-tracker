@@ -34,6 +34,7 @@ test("pulling a list down fetches it afresh", async () => {
   await add("Dawn Bakery");
   await page.goto("/receipts");
   await expect(page.getByRole("link", { name: /Dawn Bakery/ })).toBeVisible();
+  await page.waitForLoadState("networkidle"); // up and running, not just drawn
   await add("Fresh Flowers");
   const rest = await top();
 
