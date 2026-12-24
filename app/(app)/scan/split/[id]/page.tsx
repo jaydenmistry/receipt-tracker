@@ -15,7 +15,7 @@ export default async function SplitPage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   const split = /^[0-9a-f-]{36}$/.test(id) ? await getSplit(user.id, id) : null;
   if (!split) notFound();
-  if (split.status === "done") redirect(`/scan?added=${split.id}`);
+  if (split.status === "done") redirect("/scan");
   const photo = { url: `/api/splits/${split.id}`, width: split.width, height: split.height, longSide: split.longSide };
   const finding = split.status === "finding";
 

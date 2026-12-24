@@ -3,6 +3,7 @@
 import { Camera, Loader2, Plus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useCapture } from "@/components/capture/Capture";
 import { sendPhoto, useCamera } from "@/components/RetakeButton";
 import { Sheet } from "@/components/Sheet";
 import { toast } from "@/components/Toaster";
@@ -70,6 +71,7 @@ export function Waiting({ id }: { id: string }) {
  */
 export function SplitEditor({ id, photo, outlines, problem }: { id: string; photo: Photo; outlines: Outline[]; problem: string | null }) {
   const router = useRouter();
+  const { follow } = useCapture();
   useBusy(true); // moved corners are only here until they're saved
   const [items, setItems] = useState<Item[]>(() => outlines.map((x, key) => ({ ...x, key })));
   const nextKey = useRef(outlines.length);
@@ -138,7 +140,8 @@ export function SplitEditor({ id, photo, outlines, problem }: { id: string; phot
       const r = await saveSplitPhoto(id, plain(items)).catch(() => ({ ok: false as const, error: "No connection. Your photo is still here, so try again." }));
       if (!r.ok) return setError(r.error);
       toast(r.failed ? { message: `Saved ${plural(r.ids.length, "receipt")}. ${r.failed} couldn’t be cut out.`, tone: "error" } : { message: `Saved ${plural(r.ids.length, "receipt")}` });
-      router.replace(`/scan?added=${id}`);
+      follow(r.ids);
+      router.replace("/scan");
     });
   }
 

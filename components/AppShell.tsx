@@ -20,16 +20,20 @@ import {
 } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, ViewTransition } from "react";
+import { useCallback, useEffect, useRef, useState, ViewTransition } from "react";
 import { AutoUpdate } from "@/components/AutoUpdate";
+import { CaptureProvider, useCapture } from "@/components/capture/Capture";
 import { MotionProvider } from "@/components/MotionProvider";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { Toaster } from "@/components/Toaster";
 import { Tour } from "@/components/Tour";
 import { Trouble } from "@/components/Trouble";
+import { ignoreRelease, SLOP } from "@/lib/client/gesture";
+import { buzz } from "@/lib/client/haptics";
 import { initial } from "@/lib/format";
 import { navDirection } from "@/lib/nav-direction";
 import { entryFor, tabFor } from "@/lib/nav-tabs";
+import type { PersonOption } from "@/lib/split";
 
 export interface ShellUser {
   id: string;
@@ -45,7 +49,14 @@ interface NavItem {
   badge?: number;
 }
 
-export function AppShell({ user, reviewCount, tour, children }: { user: ShellUser; reviewCount: number; tour: boolean; children: React.ReactNode }) {
+/** What adding a receipt takes, from any page. */
+interface Adding {
+  people: PersonOption[];
+  maxMb: number;
+  forwardTo: string | null;
+}
+
+export function AppShell({ user, reviewCount, tour, adding, children }: { user: ShellUser; reviewCount: number; tour: boolean; adding: Adding; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const canEdit = user.role !== "viewer";
@@ -141,101 +152,145 @@ export function AppShell({ user, reviewCount, tour, children }: { user: ShellUse
     return () => clearTimeout(t);
   }, [pathname]);
 
-  return (
-    <MotionProvider>
-      <div className="min-h-dvh lg:flex">
-        {/* Desktop sidebar */}
-        <aside
-          data-app-nav
-          style={{ viewTransitionName: "sidebar" }}
-          className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface px-3 py-5 lg:flex"
-        >
-          <Link href="/" className="mb-6 flex items-center gap-2.5 px-3">
-            <img src="/icons/icon-192.png" alt="" width={32} height={32} className="rounded-lg" />
-            <span className="text-lg font-semibold tracking-tight">Receipts</span>
+  const frame = (
+    <div className="min-h-dvh lg:flex">
+      <a href="#main" className="sr-only rounded-xl bg-accent px-4 py-3 text-callout font-medium text-accent-ink focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60]">
+        Skip to the page
+      </a>
+      {/* Desktop sidebar */}
+      <aside
+        data-app-nav
+        style={{ viewTransitionName: "sidebar" }}
+        className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface px-3 py-5 lg:flex"
+      >
+        <Link href="/" className="mb-6 flex items-center gap-2.5 px-3">
+          <img src="/icons/icon-192.png" alt="" width={32} height={32} className="rounded-lg" />
+          <span className="text-lg font-semibold tracking-tight">Receipts</span>
+        </Link>
+        {canEdit && (
+          <Link href="/scan" className="btn-primary mx-1 mb-5">
+            <Camera className="size-5" />
+            Add receipt
           </Link>
-          {canEdit && (
-            <Link href="/scan" className="btn-primary mx-1 mb-5">
-              <Camera className="size-5" />
-              Add receipt
-            </Link>
-          )}
-          <nav aria-label="Sections" className="-mx-1 flex-1 space-y-0.5 overflow-y-auto px-1">
-            {everyday.map((x) => (
-              <SideLink key={x.href} item={x} current={current(entry === x.href, x.href)} report={report} />
-            ))}
-            <p className="px-3 pt-4 pb-1 text-footnote font-semibold text-ink-3">Records</p>
-            {records.map((x) => (
-              <SideLink key={x.href} item={x} current={current(entry === x.href, x.href)} report={report} />
-            ))}
-            <div className="pt-3">
-              <SideLink item={settings} current={current(entry === "/settings", "/settings")} report={report} />
-            </div>
-          </nav>
-          <Link href="/settings/account" className="mt-4 flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-surface-2">
-            <span
-              className="flex size-8 items-center justify-center rounded-full text-body font-semibold text-white"
-              style={{ background: user.color }}
-            >
-              {initial(user.name)}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-callout font-medium">{user.name}</span>
-              <span className="block text-footnote capitalize text-ink-3">{user.role}</span>
-            </span>
-          </Link>
-        </aside>
-
-        <div className="min-w-0 flex-1 pb-28 lg:pb-10">
-          {offline !== null && <Trouble retry={() => (navigator.onLine ? router.push(offline) : undefined)} />}
-          <div hidden={offline !== null}>
-            <PullToRefresh>
-              <ViewTransition key={pathname} enter="page" exit="page" default="none">
-                <div>{children}</div>
-              </ViewTransition>
-            </PullToRefresh>
-          </div>
-        </div>
-        <UploadQueue userId={user.id} />
-
-        {/* Phone tab bar: translucent, content scrolls under it */}
-        <nav
-          data-app-nav
-          aria-label="Main"
-          style={{ viewTransitionName: "tab-bar" }}
-          className="material fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_var(--hairline)] lg:hidden"
-        >
-          <div className="mx-auto grid h-14 max-w-md grid-cols-5">
-            {tabs.slice(0, 2).map((t) => (
-              <TabLink key={t.href} item={t} current={current(lit === t.href, t.href)} report={report} pointed={pointed === t.href} />
-            ))}
-            {canEdit ? (
-              <Link
-                href="/scan"
-                aria-label="Add a receipt"
-                aria-current={current(lit === "/scan", "/scan")}
-                className="pressable flex flex-col items-center justify-end gap-0.5 pb-1.5 text-[11px] font-medium text-accent"
-              >
-                <Going href="/scan" report={report} />
-                <span className={`flex h-8 w-12 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-float)] ${pointed === "/scan" ? POINTED : ""}`}>
-                  <Camera className="size-5" aria-hidden />
-                </span>
-                Add
-              </Link>
-            ) : (
-              <TabLink item={{ href: "/insights", label: "Insights", icon: BarChart3 }} current={current(at === "/insights", "/insights")} report={report} />
-            )}
-            {tabs.slice(2).map((t) => (
-              <TabLink key={t.href} item={t} current={current(lit === t.href, t.href)} report={report} pointed={pointed === t.href} />
-            ))}
+        )}
+        <nav aria-label="Sections" className="-mx-1 flex-1 space-y-0.5 overflow-y-auto px-1">
+          {everyday.map((x) => (
+            <SideLink key={x.href} item={x} current={current(entry === x.href, x.href)} report={report} />
+          ))}
+          <p className="px-3 pt-4 pb-1 text-footnote font-semibold text-ink-3">Records</p>
+          {records.map((x) => (
+            <SideLink key={x.href} item={x} current={current(entry === x.href, x.href)} report={report} />
+          ))}
+          <div className="pt-3">
+            <SideLink item={settings} current={current(entry === "/settings", "/settings")} report={report} />
           </div>
         </nav>
-        {going !== null && going !== pathname && <Outline title={TITLES[going] ?? sidebar.find((x) => x.href === going)?.label ?? ""} />}
-        <Toaster />
-        <AutoUpdate />
-        {tour && <Tour canEdit={canEdit} onPoint={setPointed} />}
-      </div>
+        <Link href="/settings/account" className="mt-4 flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-surface-2">
+          <span
+            className="flex size-8 items-center justify-center rounded-full text-body font-semibold text-white"
+            style={{ background: user.color }}
+          >
+            {initial(user.name)}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-callout font-medium">{user.name}</span>
+            <span className="block text-footnote capitalize text-ink-3">{user.role}</span>
+          </span>
+        </Link>
+      </aside>
+
+      <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-28 outline-none lg:pb-10">
+        {offline !== null && <Trouble retry={() => (navigator.onLine ? router.push(offline) : undefined)} />}
+        <div hidden={offline !== null}>
+          <PullToRefresh>
+            <ViewTransition key={pathname} enter="page" exit="page" default="none">
+              <div>{children}</div>
+            </ViewTransition>
+          </PullToRefresh>
+        </div>
+      </main>
+      <UploadQueue userId={user.id} />
+
+      {/* Phone tab bar: translucent, content scrolls under it */}
+      <nav
+        data-app-nav
+        aria-label="Main"
+        style={{ viewTransitionName: "tab-bar" }}
+        className="material fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_var(--hairline)] lg:hidden"
+      >
+        <div className="mx-auto grid h-14 max-w-md grid-cols-5">
+          {tabs.slice(0, 2).map((t) => (
+            <TabLink key={t.href} item={t} current={current(lit === t.href, t.href)} report={report} pointed={pointed === t.href} />
+          ))}
+          {canEdit ? (
+            <AddTab current={current(lit === "/scan", "/scan")} pointed={pointed === "/scan"} />
+          ) : (
+            <TabLink item={{ href: "/insights", label: "Insights", icon: BarChart3 }} current={current(at === "/insights", "/insights")} report={report} />
+          )}
+          {tabs.slice(2).map((t) => (
+            <TabLink key={t.href} item={t} current={current(lit === t.href, t.href)} report={report} pointed={pointed === t.href} />
+          ))}
+        </div>
+      </nav>
+      {going !== null && going !== pathname && <Outline title={TITLES[going] ?? sidebar.find((x) => x.href === going)?.label ?? ""} />}
+      <Toaster />
+      <AutoUpdate />
+      {tour && <Tour canEdit={canEdit} onPoint={setPointed} />}
+    </div>
+  );
+  return (
+    <MotionProvider>
+      {canEdit ? (
+        <CaptureProvider userId={user.id} {...adding} onGoing={report}>
+          {frame}
+        </CaptureProvider>
+      ) : (
+        frame
+      )}
     </MotionProvider>
+  );
+}
+
+/** Opens the phone's camera, from any page. Held down, it offers the other ways to add one. */
+function AddTab({ current, pointed }: { current: "page" | "true" | undefined; pointed: boolean }) {
+  const { takePhoto, chooseFiles, openMenu } = useCapture();
+  const hold = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
+  const letGo = () => {
+    if (hold.current) clearTimeout(hold.current.timer);
+    hold.current = null;
+  };
+  useEffect(() => letGo, []);
+  return (
+    <button
+      type="button"
+      aria-label="Add a receipt"
+      aria-current={current}
+      className="pressable flex flex-col items-center justify-end gap-0.5 pb-1.5 text-[11px] font-medium text-accent select-none [-webkit-touch-callout:none]"
+      onPointerDown={(e) => {
+        letGo();
+        hold.current = {
+          x: e.clientX,
+          y: e.clientY,
+          timer: setTimeout(() => {
+            ignoreRelease();
+            buzz("tick");
+            openMenu();
+          }, 450),
+        };
+      }}
+      onPointerMove={(e) => hold.current && Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > SLOP && letGo()}
+      onPointerUp={letGo}
+      onPointerCancel={letGo}
+      onPointerLeave={letGo}
+      onContextMenu={(e) => e.preventDefault()}
+      // A computer has no camera to open, only files to pick.
+      onClick={() => (matchMedia("(pointer: coarse)").matches ? takePhoto() : chooseFiles())}
+    >
+      <span className={`flex h-8 w-12 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-float)] ${pointed ? POINTED : ""}`}>
+        <Camera className="size-5" aria-hidden />
+      </span>
+      Add
+    </button>
   );
 }
 
