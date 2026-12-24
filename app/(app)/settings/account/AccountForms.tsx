@@ -132,7 +132,7 @@ export function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
   const [confirm, setConfirm] = useState("");
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
-  if (!hasPassword) return <p className="text-callout text-ink-2">You sign in with Google or a passkey, so there&apos;s no password to change.</p>;
+  if (!hasPassword) return <p className="text-callout text-ink-2">You don&apos;t use a password here, so there&apos;s nothing to change.</p>;
   return (
     <form
       className="space-y-3"
