@@ -11,6 +11,8 @@ interface Toast {
   /** One action, usually Undo. */
   action?: { label: string; run: () => void };
   tone?: "default" | "error";
+  /** Nothing happened that's worth a buzz. */
+  quiet?: boolean;
 }
 
 // One toast at a time: a new one replaces the last. The store lives in the
@@ -23,7 +25,7 @@ const emit = () => listeners.forEach((l) => l());
 
 export function toast(t: Omit<Toast, "id">): number {
   current = { ...t, id: nextId++ };
-  buzz(t.tone === "error" ? "wrong" : "done");
+  if (!t.quiet) buzz(t.tone === "error" ? "wrong" : "done");
   emit();
   return current.id;
 }
