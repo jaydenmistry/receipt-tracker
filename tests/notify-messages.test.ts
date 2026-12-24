@@ -17,9 +17,9 @@ describe("notification messages", () => {
 
   it("review needed uses the first reason", () => {
     const m = buildMessage({ kind: "review_needed", receiptId: "r1", userId: "u" }, receipt);
-    expect(m.title).toBe("Trader Joe's needs a quick look");
+    expect(m.title).toBe("Trader Joe's has something to check");
     expect(m.body.length).toBeGreaterThan(5);
-    expect(buildMessage({ kind: "review_needed", receiptId: "r2", userId: "u" }, null).title).toBe("A receipt needs a quick look");
+    expect(buildMessage({ kind: "review_needed", receiptId: "r2", userId: "u" }, null).title).toBe("A receipt has something to check");
   });
 
   it("budget alerts", () => {

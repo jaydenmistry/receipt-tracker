@@ -98,8 +98,8 @@ export function buildMessage(p: NotifyPayload, receipt?: ReceiptContext | null):
     }
     case "review_needed": {
       const where = receipt?.merchantName ?? "A receipt";
-      const why = receipt?.reviewReasons[0] ? reasonLabel(receipt.reviewReasons[0]) : "Claude wasn't sure about part of it.";
-      return { title: clip(`${where} needs a quick look`, 80), body: clip(why, 160), url: `/receipts/${p.receiptId}`, tag: `receipt-${p.receiptId}` };
+      const why = receipt?.reviewReasons[0] ? reasonLabel(receipt.reviewReasons[0]) : "We weren't sure about part of it.";
+      return { title: clip(`${where} has something to check`, 80), body: clip(why, 160), url: `/receipts/${p.receiptId}`, tag: `receipt-${p.receiptId}` };
     }
     case "budget_alert": {
       const over = p.threshold >= 100;
