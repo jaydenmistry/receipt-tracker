@@ -468,6 +468,29 @@ select.field {
     transform: rotate(3deg) scale(1.02);
   }
 }
+/* A receipt's paper: a shadow that follows its torn edge, and the check mark drawn once it's out. */
+.receipt-shadow {
+  filter: drop-shadow(0 0 0.5px var(--ink-3)) drop-shadow(0 3px 8px rgb(0 0 0 / 0.14));
+}
+.check-draws {
+  stroke-dasharray: 1;
+  animation: check-draws 320ms 640ms ease-out backwards;
+}
+@keyframes check-draws {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+/* A row that something just landed on. */
+.row-landed {
+  animation: row-landed 1.1s ease-out;
+}
+@keyframes row-landed {
+  from {
+    background-color: color-mix(in srgb, var(--good) 18%, transparent);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* Shortened to nothing, a loop only flickers. */
   .receipt-feed,
