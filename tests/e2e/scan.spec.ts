@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { expect, sheet, test } from "./helpers";
+import type { Page } from "playwright/test";
+import { added, expect, hold, joinAs, sheet, sql, test, toast } from "./helpers";
 
 const PHOTO = "tests/fixtures/grocery.jpg";
 
@@ -12,7 +13,7 @@ test("photograph a receipt, leave and come back, save, and catch the duplicate",
   await expect(page.getByText("Not saved yet")).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).tap();
   await page.getByRole("button", { name: "Save receipt" }).tap();
-  await expect(page.getByText("Just added")).toBeVisible();
+  await added(page);
   await expect(sheet(page)).toHaveCount(0);
 
   await page.locator("input[capture]").first().setInputFiles(PHOTO);
@@ -26,7 +27,7 @@ test("several uploads can be discarded", async ({ page }) => {
   await expect(sheet(page).getByRole("radio", { checked: true })).toContainText("2 separate receipts");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Discard" }).tap();
-  await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible();
+  await expect(page.getByText("Not saved yet")).toHaveCount(0);
 });
 
 test("a pasted picture is an upload", async ({ page }) => {
@@ -55,7 +56,7 @@ test("a pasted picture is an upload", async ({ page }) => {
   await expect(sheet(page).getByRole("heading", { name: "One receipt, 2 pages" })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Discard" }).tap();
-  await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible();
+  await expect(page.getByText("Not saved yet")).toHaveCount(0);
 });
 
 test("a blurry photo is pointed out before it's saved", async ({ page }) => {
@@ -73,4 +74,70 @@ test("a blurry photo is pointed out before it's saved", async ({ page }) => {
   await expect(hint).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Discard" }).tap();
+});
+
+const addTab = (page: Page) => page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Add a receipt" });
+
+test("the camera opens from any page, and the receipt is printed once it's read", async ({ browser }) => {
+  test.setTimeout(60_000);
+  // Someone of our own: what was added today is per person.
+  const { context, page } = await joinAs(browser, "Ivo Lund", "ivo@example.com", "203.0.113.190");
+  const { default: sharp } = await import("sharp");
+  const photo = (hue: string) => sharp({ create: { width: 700, height: 1000, channels: 3, background: hue } }).jpeg().toBuffer();
+  const read = (store: string, status = "filed") =>
+    sql(`update receipts set status = $2, merchant_name = $1, total_cents = 1407, purchase_date = current_date, visibility = 'private', review_reasons = $3
+      where id = (select id from receipts where status = 'processing' and uploaded_by_id = (select id from "user" where email = 'ivo@example.com') order by created_at desc limit 1)`, [store, status, status === "filed" ? [] : ["low_confidence"]]);
+
+  await page.goto("/more");
+  let chooser = page.waitForEvent("filechooser");
+  await addTab(page).tap();
+  await (await chooser).setFiles({ name: "a.jpg", mimeType: "image/jpeg", buffer: await photo("#dfe7d8") });
+  // Right there, over the page they were on.
+  await expect(sheet(page).getByRole("heading", { name: "New receipt" })).toBeVisible();
+  await expect(page).toHaveURL(/\/more$/);
+  await sheet(page).getByRole("button", { name: "Save receipt" }).tap();
+  await expect(page).toHaveURL(/\/scan$/);
+  const row = page.locator("#g-recent").locator("..").getByRole("link");
+  await expect(row).toContainText("Reading receipt…");
+  await expect(row.locator("img")).toBeVisible(); // which paper it is
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: "data/e2e/shots/slip-reading.png" });
+  await read("Marigold Market");
+  await expect(page.locator(".receipt-shadow", { hasText: "Marigold Market" })).toBeVisible({ timeout: 8000 });
+  await page.waitForTimeout(1100);
+  await page.screenshot({ path: "data/e2e/shots/slip-filed.png" });
+  await expect(row).toContainText("Filed · $14.07", { timeout: 6000 });
+
+  // Somewhere else by the time it's done: a toast says so.
+  chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Take another" }).tap();
+  await (await chooser).setFiles({ name: "b.jpg", mimeType: "image/jpeg", buffer: await photo("#e7d8df") });
+  await sheet(page).getByRole("button", { name: "Save receipt" }).tap();
+  await expect(row).toHaveCount(2);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home" }).tap();
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+  await read("Harbor Tools", "needs_review");
+  await expect(toast(page)).toContainText("Harbor Tools has something to check", { timeout: 8000 });
+
+  // Checked in the meantime. A reload shows how both stand, not that they're being read.
+  await sql("update receipts set status = 'filed', review_reasons = '{}' where merchant_name = 'Harbor Tools'");
+  await page.goto("/scan");
+  await expect(row.filter({ hasText: "Harbor Tools" })).toContainText("Filed", { timeout: 2000 });
+  await page.reload();
+  await expect(row).toHaveCount(2);
+  await expect(page.getByText("Reading receipt…")).toHaveCount(0);
+  await sql("delete from receipts where uploaded_by_id = (select id from \"user\" where email = 'ivo@example.com')");
+  await context.close();
+});
+
+test("holding the camera button offers the other ways to add one", async ({ page }) => {
+  await page.goto("/");
+  const box = (await addTab(page).boundingBox())!;
+  await (await hold(page, box.x + box.width / 2, box.y + 20))();
+  await expect(sheet(page).getByRole("button", { name: "Choose photos or a PDF" })).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: "data/e2e/shots/add-menu.png" });
+  await sheet(page).getByRole("link", { name: "See what you added today" }).tap();
+  await expect(page).toHaveURL(/\/scan$/);
+  await expect(sheet(page)).toHaveCount(0);
 });

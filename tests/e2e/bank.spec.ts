@@ -1,5 +1,5 @@
 import type { Page } from "playwright/test";
-import { expect, sheet, sql, test, toast } from "./helpers";
+import { added, expect, sheet, sql, test, toast } from "./helpers";
 
 const shot = (name: string) => ({ path: `data/e2e/shots/${name}.png`, fullPage: true });
 const us = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
@@ -9,7 +9,7 @@ const out = (cents: number) => (-cents / 100).toFixed(2);
 test.describe.configure({ mode: "serial" });
 
 async function pickFile(page: Page, name: string, text: string) {
-  await page.locator('input[type="file"]').first().setInputFiles({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
+  await page.locator('main input[type="file"]').first().setInputFiles({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
 }
 
 /** A made-up card file: two purchases with receipts, a dinner with a tip, one with no receipt, and a payment. */
@@ -123,11 +123,11 @@ test("a photo taken for a charge belongs to it", async ({ page }) => {
   await page.goto("/bank");
   await page.getByRole("button", { name: /Corner Cafe/ }).first().tap();
   await sheet(page).getByRole("link", { name: "Add photo" }).tap();
-  await expect(page.getByText(/For the charge from/)).toContainText("Corner Cafe · $7.77");
+  await expect(page.locator("main").getByText(/For the charge from/)).toContainText("Corner Cafe · $7.77");
   const png = await page.screenshot({ clip: { x: 0, y: 0, width: 300, height: 420 } });
   await page.locator('input[type="file"][multiple]').first().setInputFiles({ name: "cafe.png", mimeType: "image/png", buffer: png });
   await sheet(page).getByRole("button", { name: "Save receipt" }).tap();
-  await expect(page.getByRole("heading", { name: "Just added" })).toBeVisible();
+  await added(page);
   expect(await sql("select 1 from charge_matches m join bank_charges c on c.id = m.charge_id join receipts r on r.id = m.receipt_id where c.description like '%CORNER CAFE%' and m.state = 'confirmed' and r.status = 'processing'")).toHaveLength(1);
 });
 

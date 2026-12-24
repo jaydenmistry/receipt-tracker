@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "playwright/test";
-import { expect, joinAs, sheet, sql, test, toast } from "./helpers";
+import { added, expect, joinAs, sheet, sql, test, toast } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -158,7 +158,7 @@ test("several receipts saved as one can still be separated", async () => {
   await page.locator("input[capture]").first().setInputFiles({ name: "pile.jpg", mimeType: "image/jpeg", buffer: await pile() });
   await sheet(page).getByRole("switch", { name: "Private" }).check();
   await sheet(page).getByRole("button", { name: "Save receipt" }).tap();
-  await expect(page.getByText("Just added")).toBeVisible();
+  await added(page);
   const [r] = await sql<{ id: string }>("update receipts set status = 'needs_review', merchant_name = 'Pile Mart', total_cents = 100, purchase_date = '2026-06-02', review_reasons = array['several_receipts', 'low_confidence'] where id = (select id from receipts where source = 'camera' and status = 'processing' order by created_at desc limit 1) returning id");
   await page.goto(`/review?id=${r!.id}`);
   await expect(page.getByRole("heading", { name: "Are there several receipts in this photo?" })).toBeVisible();

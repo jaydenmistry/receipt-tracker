@@ -20,7 +20,6 @@ test("tabs switch at once; opening and leaving a receipt animates", async ({ pag
   for (const [name, title] of [
     ["Receipts", "Receipts"],
     ["Paying back", "Paying back"],
-    ["Add a receipt", "Add receipt"],
     ["More", "More"],
     ["Home", "Home"],
     ["Receipts", "Receipts"],

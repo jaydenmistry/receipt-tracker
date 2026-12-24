@@ -1,6 +1,6 @@
 import type { Browser, Page } from "playwright/test";
 import sharp from "sharp";
-import { expect, sheet, sql, test, toast } from "./helpers";
+import { added, expect, sheet, sql, test, toast } from "./helpers";
 
 const shot = async (page: Page, name: string, fullPage = true) => {
   await page.waitForTimeout(400);
@@ -220,7 +220,7 @@ test("said while adding", async ({ page }) => {
   await sheet(page).getByLabel("Paid by").scrollIntoViewIfNeeded();
   await shot(page, "scan-split", false);
   await sheet(page).getByRole("button", { name: "Save receipt" }).tap();
-  await expect(page.getByText("Just added")).toBeVisible();
+  await added(page);
   const [r] = await sql<{ mode: string; n: number; payer: string }>(`select r.split_mode as mode, u.email as payer, (select count(*)::int from receipt_shares s where s.receipt_id = r.id) as n from receipts r join "user" u on u.id = r.paid_by_id order by r.created_at desc limit 1`);
   expect(r).toEqual({ mode: "even", n: 2, payer: "alex@example.com" });
 });

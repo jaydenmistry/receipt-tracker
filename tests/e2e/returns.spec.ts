@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from "playwright/test";
 import sharp from "sharp";
-import { expect, joinAs, sheet, sql, swipe, test, toast } from "./helpers";
+import { added, expect, joinAs, sheet, sql, swipe, test, toast } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -197,14 +197,15 @@ test("a better photo, from the list, from Review and from the receipt", async ()
   const id = r!.id;
 
   await unread(id);
-  await expect(page.getByText("Hard to read. Check it, or retake it")).toBeVisible();
+  // Printed first, then on the list.
+  await expect(page.getByText("Hard to read. Check it, or retake it")).toBeVisible({ timeout: 12_000 });
   await shot(page, "added-retake", false);
   await page.getByRole("link", { name: /Smudge Cafe/ }).tap();
   await expect(page.getByRole("heading", { name: "Is the total $9.00?" })).toBeVisible();
 
   // Coming back shows how it stands, not that it's still being read.
   await page.goBack();
-  await expect(page.getByText("Just added")).toBeVisible();
+  await added(page);
   await expect(page.getByText("Smudge Cafe")).toBeVisible({ timeout: 1000 });
   await expect(page.getByText("Reading receipt…")).toHaveCount(0);
 
@@ -228,7 +229,7 @@ test("a better photo, from the list, from Review and from the receipt", async ()
   await sql("update receipts set status = 'filed', review_reasons = '{}' where id = $1", [id]);
   await page.goto(`/receipts/${id}`);
   await shot(page, "receipt-retake", false);
-  await page.locator("input[type=file]").setInputFiles({ name: "d.jpg", mimeType: "image/jpeg", buffer: await photo(40) });
+  await page.locator("main input[type=file]").setInputFiles({ name: "d.jpg", mimeType: "image/jpeg", buffer: await photo(40) });
   await expect(page.getByText("We’re reading this receipt.")).toBeVisible();
   expect((await files(id)).map((f) => f.kind)).toEqual(["replaced", "replaced", "replaced", "page"]);
 
