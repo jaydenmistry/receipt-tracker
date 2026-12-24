@@ -39,6 +39,9 @@ test("one photo, several receipts: outline, fix, save", async () => {
   await sql("update photo_splits set status = 'ready', found = $2 where id = $1", [id, two]);
   await expect(page.getByRole("heading", { name: "2 receipts" })).toBeVisible();
   await shot(page, "split-found");
+  // Saving them is in reach without scrolling.
+  const saveAll = (await page.getByRole("button", { name: "Save 2 receipts" }).boundingBox())!;
+  expect(saveAll.y + saveAll.height).toBeLessThanOrEqual((await page.getByRole("navigation", { name: "Main" }).boundingBox())!.y);
 
   await page.getByRole("button", { name: "Missed one" }).tap();
   await expect(sheet(page).getByRole("heading", { name: "Outline a receipt" })).toBeVisible();

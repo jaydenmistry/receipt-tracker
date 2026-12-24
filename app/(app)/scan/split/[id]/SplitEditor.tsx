@@ -221,7 +221,8 @@ export function SplitEditor({ id, photo, outlines, problem }: { id: string; phot
           <TriangleAlert size={18} className="shrink-0" aria-hidden /> {error}
         </p>
       )}
-      <div className="space-y-2">
+      {/* Always in reach, however many there are above it. */}
+      <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] z-10 rounded-xl bg-bg shadow-[var(--shadow-float)] lg:bottom-4">
         <button type="button" className="btn-primary h-auto min-h-12 w-full py-2 text-body" disabled={pending || items.length === 0} onClick={save}>
           {pending ? (
             <>
@@ -231,10 +232,10 @@ export function SplitEditor({ id, photo, outlines, problem }: { id: string; phot
             `Save ${plural(items.length, "receipt")}`
           )}
         </button>
-        <button type="button" className="btn-ghost h-auto min-h-11 w-full py-2 text-bad" disabled={pending} onClick={() => setDiscarding(true)}>
-          Throw this photo away
-        </button>
       </div>
+      <button type="button" className="btn-ghost h-auto min-h-11 w-full py-2 text-bad" disabled={pending} onClick={() => setDiscarding(true)}>
+        Throw this photo away
+      </button>
 
       <Sheet
         open={open && current >= 0}
