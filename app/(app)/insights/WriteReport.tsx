@@ -38,7 +38,7 @@ export function WriteReport({ month, label, since }: { month: string; label: str
           })
         }
       >
-        {pending || waiting ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} {waiting ? "Claude is writing it…" : label}
+        {pending || waiting ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} {waiting ? "Writing it…" : label}
       </button>
       {error && <p className="text-callout text-bad">{error}</p>}
     </div>

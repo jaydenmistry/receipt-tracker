@@ -70,7 +70,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
         <PageBody>
           <div className="card max-w-2xl space-y-3 p-6">
             <p className="text-callout text-ink-2">
-              The first report arrives on the 1st. Claude looks at the month&apos;s shared receipts and notes how spending compared with the month before and your budgets, anything bigger than
+              The first report arrives on the 1st. It goes through the month&apos;s shared receipts: how spending compared with the month before and your budgets, anything bigger than
               usual, and bills or subscriptions that changed.
             </p>
             {isAdmin && <WriteReport month={lastMonth} label={`Write ${formatMonth(lastMonth)}'s report now`} since={null} />}
@@ -135,7 +135,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
             </article>
             <footer className="space-y-1 px-1 text-footnote text-ink-3">
               <p>
-                {row.model ? "Written by Claude" : "Written without Claude (it wasn't available)"} from {stats.receiptCount === 1 ? "1 shared receipt" : `${stats.receiptCount} shared receipts`}. Private
+                {row.model ? "Written" : "A plain version, put together"} from {stats.receiptCount === 1 ? "1 shared receipt" : `${stats.receiptCount} shared receipts`}. Private
                 receipts aren&apos;t included.
               </p>
               {isAdmin && (

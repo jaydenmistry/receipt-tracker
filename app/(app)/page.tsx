@@ -61,7 +61,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <Camera size={30} />
           </div>
           <h1 className="text-title">Welcome, {firstName}</h1>
-          <p className="text-ink-2">Snap your first receipt. Claude reads it, files it, and this page fills up with where the money goes.</p>
+          <p className="text-ink-2">Take a picture of your first receipt. We read it and file it, and this page fills up with where the money goes.</p>
           {user.role !== "viewer" && (
             <Link href="/scan" className="btn-primary">
               <Camera size={18} /> Add a receipt
@@ -104,7 +104,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         {toReview > 0 && (
           <Link href="/review" data-nav="forward" className="flex min-h-12 items-center gap-3 rounded-2xl bg-warn-soft px-4 py-3 text-callout text-warn hover:brightness-[0.98]">
             <ClipboardCheck size={18} aria-hidden />
-            <span className="flex-1">{plural(toReview, "receipt")} waiting for a quick check</span>
+            <span className="flex-1">{plural(toReview, "receipt")} to check</span>
             <ChevronRight size={18} aria-hidden />
           </Link>
         )}
