@@ -6,6 +6,7 @@ import { forPerson } from "@/lib/spending";
 import { validDate } from "@/lib/receipts/derive";
 import { wentBack } from "@/lib/returns";
 import { blamesPhoto } from "@/lib/review";
+import { wordStarts } from "@/lib/search";
 
 const r = schema.receipts;
 const c = schema.categories;
@@ -54,6 +55,8 @@ function filterSql(userId: string, f: ReceiptFilters): SQL {
       or(
         sql`to_tsvector('english', ${r.searchText}) @@ websearch_to_tsquery('english', ${q})`,
         sql`${r.merchantName} ilike ${`%${q.replace(/[%_\\]/g, "\\$&")}%`}`,
+        // Half-typed words too.
+        and(...wordStarts(q).map((word) => sql`${r.searchText} || ' ' || coalesce(${r.merchantName}, '') ~* ${word}`)),
       )!,
     );
   }
