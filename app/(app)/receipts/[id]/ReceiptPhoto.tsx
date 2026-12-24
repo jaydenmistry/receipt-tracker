@@ -1,15 +1,22 @@
 "use client";
 
-import { Expand } from "lucide-react";
+import { Camera, Expand } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useRef, useState, ViewTransition } from "react";
 import { PhotoViewer, type ViewerPage } from "@/components/PhotoViewer";
+import { RetakeButton } from "@/components/RetakeButton";
+import { Sheet } from "@/components/Sheet";
+
+const RETAKE = "pressable absolute top-3 right-3 z-[1] flex min-h-10 items-center gap-1.5 rounded-full bg-black/55 px-3.5 text-callout font-medium text-white backdrop-blur-md";
 
 /**
  * The receipt's photo on its page: tap for the full-screen viewer. The first
  * page shares a view-transition name with the thumbnail in the receipts
  * list, so opening a receipt grows the thumbnail into this photo.
  */
-export function ReceiptPhoto({ receiptId, pages, pdfId }: { receiptId: string; pages: ViewerPage[]; pdfId: string | null }) {
+export function ReceiptPhoto({ receiptId, pages, pdfId, canRetake, checked }: { receiptId: string; pages: ViewerPage[]; pdfId: string | null; canRetake: boolean; checked: boolean }) {
+  const router = useRouter();
+  const [asking, setAsking] = useState(false);
   const [current, setCurrent] = useState(0);
   const [open, setOpen] = useState(false);
   const img = useRef<HTMLImageElement>(null);
@@ -32,7 +39,7 @@ export function ReceiptPhoto({ receiptId, pages, pdfId }: { receiptId: string; p
   );
 
   return (
-    <div className="space-y-2">
+    <div className="relative space-y-2">
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -51,6 +58,40 @@ export function ReceiptPhoto({ receiptId, pages, pdfId }: { receiptId: string; p
           <Expand size={17} aria-hidden />
         </span>
       </button>
+
+      {canRetake && !checked && <RetakeButton receiptId={receiptId} page={page.id} className={RETAKE} onSent={() => router.refresh()} />}
+      {canRetake && checked && (
+        <button type="button" className={RETAKE} aria-haspopup="dialog" onClick={() => setAsking(true)}>
+          <Camera size={17} aria-hidden /> Retake
+        </button>
+      )}
+      {canRetake && checked && (
+        <Sheet
+          open={asking}
+          onClose={() => setAsking(false)}
+          title="Take a new photo?"
+          description="Claude reads the new photo and replaces what’s here, including what people changed."
+          footer={
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="btn-secondary h-auto min-h-12 py-2" onClick={() => setAsking(false)}>
+                Cancel
+              </button>
+              <RetakeButton
+                receiptId={receiptId}
+                page={page.id}
+                label="Take photo"
+                className="btn-primary h-auto min-h-12 py-2"
+                onSent={() => {
+                  setAsking(false);
+                  router.refresh();
+                }}
+              />
+            </div>
+          }
+        >
+          {null}
+        </Sheet>
+      )}
 
       {pages.length > 1 && (
         <div className="flex gap-1.5 overflow-x-auto" role="group" aria-label="Pages">
