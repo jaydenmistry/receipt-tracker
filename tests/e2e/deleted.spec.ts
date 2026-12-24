@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "playwright/test";
-import { expect, joinAs, sheet, sql, swipe, test, toast } from "./helpers";
+import { expect, hold, joinAs, sheet, sql, swipe, test, toast } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -44,6 +44,35 @@ test("a flick only opens the row; dragging it across deletes, and it can be brou
   await expect(toast(page)).toContainText("Lantern Books is back");
   await expect(page.getByRole("button", { name: "Bring back Lantern Books" })).toHaveCount(0);
   expect(await gone("Lantern Books")).toBe(false);
+});
+
+test("holding a row opens its actions, and letting go presses none of them", async () => {
+  await page.goto("/receipts");
+  const middle = async (l: ReturnType<typeof row>) => {
+    const b = (await l.boundingBox())!;
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+  let at = await middle(row("Lantern Books"));
+  await (await hold(page, at.x, at.y))();
+  const share = sheet(page).getByRole("button", { name: "Share with the household" });
+  await expect(share).toBeVisible();
+  await page.waitForTimeout(500);
+  const button = await middle(share);
+  await sheet(page).getByRole("button", { name: "Close" }).tap();
+  await expect(sheet(page)).toHaveCount(0);
+
+  // A row low on the screen: its sheet comes up under the finger.
+  await page.evaluate((by) => (document.querySelector("main")!.style.paddingTop = `${by}px`), button.y - at.y);
+  at = await middle(row("Lantern Books"));
+  const lift = await hold(page, at.x, at.y, 1100);
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest("button")?.textContent, [at.x, at.y])).toContain("Share with the household");
+  await lift();
+  await page.waitForTimeout(400);
+  await expect(share).toBeVisible();
+  expect(await sql("select 1 from receipts where merchant_name = 'Lantern Books' and visibility = 'private'")).toHaveLength(1);
+  // The next tap is one again.
+  await sheet(page).getByRole("button", { name: "Close" }).tap();
+  await expect(sheet(page)).toHaveCount(0);
 });
 
 test("not after a month", async () => {

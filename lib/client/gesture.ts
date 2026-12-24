@@ -26,6 +26,23 @@ export function releaseVelocity(samples: readonly Sample[], now: number): number
   return ((last.v - first.v) / (last.t - first.t)) * 1000;
 }
 
+/**
+ * A long press just opened something, and it may be under the finger by now:
+ * letting go mustn't press it, nor bring up the browser's own menu. Lasts
+ * until the next touch.
+ */
+export function ignoreRelease(): void {
+  const types = ["click", "contextmenu", "selectstart"];
+  const stop = (e: Event) => {
+    // From a key or a screen reader, not from this finger.
+    if (e.type === "click" && (e as MouseEvent).detail === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  for (const t of types) addEventListener(t, stop, true);
+  addEventListener("pointerdown", () => types.forEach((t) => removeEventListener(t, stop, true)), { capture: true, once: true });
+}
+
 /** Dragged past this share of its width, a row's action happens on letting go. */
 export const ACT_AT = 0.6;
 

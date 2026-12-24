@@ -3,7 +3,7 @@
 import type { LucideIcon } from "lucide-react";
 import { animate, m, useMotionValue, useTransform, type MotionValue } from "motion/react";
 import { useEffect, useRef } from "react";
-import { ACT_AT, releaseVelocity, rowSwipe, rubberband, SLOP, type Sample } from "@/lib/client/gesture";
+import { ACT_AT, ignoreRelease, releaseVelocity, rowSwipe, rubberband, SLOP, type Sample } from "@/lib/client/gesture";
 import { buzz } from "@/lib/client/haptics";
 
 export interface SwipeAction {
@@ -118,6 +118,7 @@ export function SwipeRow({
         if (g.current?.mode !== "pending") return;
         g.current = null;
         suppressClick.current = true;
+        ignoreRelease();
         buzz("tick");
         onMenu();
       }, LONG_PRESS);

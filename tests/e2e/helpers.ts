@@ -50,7 +50,23 @@ export async function joinAs(browser: Browser, name: string, email: string, ip: 
 export const tab = (page: Page, name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name });
 /** The open sheet (the photo viewer is a dialog too). */
 export const sheet = (page: Page) => page.locator("dialog[open]");
+/** The receipt just saved has arrived. The list alone doesn't say so: it has what was added earlier today too. */
+export async function added(page: Page) {
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Added today" })).toBeVisible();
+}
 export const toast = (page: Page) => page.locator("div.fixed[role=status]");
+
+/** A finger held down in one place. Gives back what lifts it again. */
+export async function hold(page: Page, x: number, y: number, ms = 600): Promise<() => Promise<void>> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  await page.waitForTimeout(ms);
+  return async () => {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+  };
+}
 
 /** A finger drag, sent as real touch events. */
 export async function swipe(page: Page, from: [number, number], to: [number, number], steps = 6) {
