@@ -24,10 +24,10 @@ interface Item extends Outline {
 }
 
 const PROBLEM: Record<string, string> = {
-  off: "Claude isn’t available, so outline each receipt yourself.",
-  limit: "Claude has hit its usage limit. Outline each receipt yourself, or come back later and try again.",
-  login: "Claude isn’t signed in on the server, so it couldn’t look at this photo. Outline each receipt yourself, or try again once that’s fixed.",
-  failed: "Claude couldn’t look at this photo. Try again, or outline each receipt yourself.",
+  off: "We can’t find them for you right now, so outline each receipt yourself.",
+  limit: "We can’t look at more photos for now. Outline each receipt yourself, or come back later and try again.",
+  login: "We couldn’t look at this photo because of a problem on the server. Outline each receipt yourself, or try again once an admin has fixed it.",
+  failed: "We couldn’t look at this photo. Try again, or outline each receipt yourself.",
 };
 /** What may stop one being read: a word for its picture, and what to do about it. */
 const HINT = {

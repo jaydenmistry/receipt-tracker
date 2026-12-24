@@ -25,7 +25,7 @@ test("one photo, several receipts: outline, fix, save", async () => {
   await page.goto("/scan");
   await page.locator("input[capture]").first().setInputFiles(PHOTO);
   await sheet(page).getByRole("switch", { name: /Several receipts in this photo/ }).tap();
-  await sheet(page).getByLabel("Note for Claude").fill("Road trip");
+  await sheet(page).getByLabel("Note").fill("Road trip");
   await sheet(page).getByRole("switch", { name: "Private" }).check();
   await sheet(page).getByRole("button", { name: "Find the receipts" }).tap();
   await expect(page).toHaveURL(/\/scan\/split\//);
@@ -65,7 +65,7 @@ test("one that came out badly is photographed by itself", async () => {
   await page.goto("/scan");
   await page.locator("input[capture]").first().setInputFiles({ name: "pile.jpg", mimeType: "image/jpeg", buffer: await pile(3) });
   await sheet(page).getByRole("switch", { name: /Several receipts/ }).tap();
-  await sheet(page).getByLabel("Note for Claude").fill("Retake trip");
+  await sheet(page).getByLabel("Note").fill("Retake trip");
   await sheet(page).getByRole("switch", { name: "Private" }).check();
   await sheet(page).getByRole("button", { name: "Find the receipts" }).tap();
   await expect(page.getByText("Looking for receipts…")).toBeVisible();
@@ -95,14 +95,14 @@ test("one that came out badly is photographed by itself", async () => {
   await sql("delete from receipts where notes = 'Retake trip'");
 });
 
-test("when Claude couldn't look, it can try again", async () => {
+test("when the photo couldn't be looked at, it can try again", async () => {
   const upload = async (note: string) => {
     await page.goto("/scan");
     await page.locator("input[capture]").first().setInputFiles(PHOTO);
     // Already on the second time: what this device usually takes is remembered.
     await expect(sheet(page).getByRole("switch", { name: /Several receipts/ })).toBeChecked({ checked: note === "Second go" });
     await sheet(page).getByRole("switch", { name: /Several receipts/ }).check();
-    await sheet(page).getByLabel("Note for Claude").fill(note);
+    await sheet(page).getByLabel("Note").fill(note);
     await sheet(page).getByRole("switch", { name: "Private" }).check();
   await sheet(page).getByRole("button", { name: "Find the receipts" }).tap();
     await expect(page.getByText("Looking for receipts…")).toBeVisible();
@@ -114,7 +114,7 @@ test("when Claude couldn't look, it can try again", async () => {
   expect(await looks()).toBe(1);
 
   await fail("login");
-  await expect(page.getByText(/Claude isn’t signed in on the server/)).toBeVisible();
+  await expect(page.getByText(/because of a problem on the server/)).toBeVisible();
   await shot(page, "split-login");
   await page.getByRole("button", { name: "Try again" }).tap();
   await expect(page.getByText("Looking for receipts…")).toBeVisible();

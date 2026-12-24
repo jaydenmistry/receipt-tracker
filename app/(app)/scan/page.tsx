@@ -30,10 +30,10 @@ export default async function ScanPage({ searchParams }: { searchParams: Promise
 
   let aiNote: string | null = null;
   // The worker holds the credentials and reports what it can use; no report yet means it hasn't started.
-  if (ai && !ai.configured) aiNote = "Claude isn't set up, so receipts are read with basic on-device OCR. Check the numbers before filing.";
+  if (ai && !ai.configured) aiNote = "Receipts are only read quickly right now, so check the numbers on anything you add.";
   else if (limitedUntil && new Date(limitedUntil) > new Date()) {
     const at = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", weekday: "short", timeZone: env.timezone }).format(new Date(limitedUntil));
-    aiNote = `Claude has hit its usage limit until ${at}. New receipts get a quick OCR read now and a full read after that.`;
+    aiNote = `New receipts get a quick read now, and a full one after ${at}.`;
   }
 
   return (

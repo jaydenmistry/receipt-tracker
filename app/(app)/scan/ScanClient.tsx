@@ -662,7 +662,7 @@ export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb
             <SwitchField label="Private" detail="Only you and who it’s for see it" checked={visibility === "private"} disabled={uploading} onChange={(on) => setVisibility(on ? "private" : "household")} />
             <div className="px-4 py-3">
               <label className="mb-1.5 block text-footnote font-semibold text-ink-2" htmlFor="note">
-                Note for Claude <span className="font-normal">(optional)</span>
+                Note <span className="font-normal">(optional)</span>
               </label>
               <input id="note" className="input bg-surface" maxLength={500} placeholder="e.g. Birthday gift for Mom" value={note} disabled={uploading} onChange={(e) => setNote(e.target.value)} />
             </div>
@@ -706,10 +706,10 @@ function RecentRow({ r, onRetaken }: { r: Recent; onRetaken: (id: string) => voi
     r.kind === "duplicate"
       ? [<Copy key="i" size={20} className="shrink-0 text-warn" aria-hidden />, "Already saved earlier", "Opens the one you have"]
       : reading
-        ? [<Loader2 key="i" size={20} className="shrink-0 animate-spin text-accent" aria-hidden />, "Reading receipt…", "Claude usually takes under a minute"]
+        ? [<Loader2 key="i" size={20} className="shrink-0 animate-spin text-accent" aria-hidden />, "Reading receipt…", "Usually takes under a minute"]
         : s?.status === "filed"
           ? [<CheckCircle2 key="i" size={20} className="shrink-0 text-good" aria-hidden />, s.merchantName ?? "Receipt", `Filed · ${money(s.totalCents)}`]
-          : [<TriangleAlert key="i" size={20} className="shrink-0 text-warn" aria-hidden />, s?.merchantName ?? "Receipt", s?.status === "failed" ? "Couldn't be read" : s?.retake ? "Hard to read. Check it, or retake it" : "Needs a quick check"];
+          : [<TriangleAlert key="i" size={20} className="shrink-0 text-warn" aria-hidden />, s?.merchantName ?? "Receipt", s?.status === "failed" ? "Couldn't be read" : s?.retake ? "Hard to read. Check it, or retake it" : "Something to check"];
   const link = (
     <Link href={s?.status === "needs_review" ? `/review?id=${r.id}` : `/receipts/${r.id}`} data-nav="forward" className={`${row} min-w-0 flex-1 hover:bg-surface-2`}>
       {icon}
