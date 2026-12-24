@@ -68,15 +68,8 @@ export function QuestionPanel({ r, q, onView, today, yesterday, categories, busy
   else if (q.kind === "duplicate" && r.other)
     body = (
       <>
-        {ask("Is this the same receipt?", "We have one that looks like it:")}
-        <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
-          {r.other.pages[0] && <PhotoButton id={r.other.pages[0].id} of="the receipt we have" className="h-28 w-20 rounded-lg" onOpen={() => onView(r.other!.pages[0]!.id)} />}
-          <span className="min-w-0">
-            <span className="block truncate text-body font-medium">{r.other.merchantName ?? "Unknown store"}</span>
-            <span className="block text-callout text-ink-2">{formatDate(r.other.purchaseDate)}</span>
-            <span className="tnum block text-callout text-ink-2">{money(r.other.totalCents)}</span>
-          </span>
-        </div>
+        {/* The card shows the two side by side. */}
+        {ask("Is this the same receipt?")}
         <button type="button" className={`btn-secondary ${big}`} disabled={busy} onClick={() => onDelete("copy")}>
           Yes, remove the new one
         </button>

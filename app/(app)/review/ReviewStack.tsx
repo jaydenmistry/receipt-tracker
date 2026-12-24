@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { Row } from "@/components/Grouped";
+import { PhotoButton } from "@/components/PhotoButton";
 import { PhotoViewer, type ViewerPage } from "@/components/PhotoViewer";
 import { toast } from "@/components/Toaster";
 import { SLOP, project, releaseVelocity, rubberband, type Sample } from "@/lib/client/gesture";
@@ -52,7 +53,7 @@ function photosOf(r: ReviewItem): ViewerPage[] {
     q?.kind === "purchase"
       ? r.purchases.flatMap((p) => p.pages.map((x) => ({ ...x, label: `${formatDate(p.date)} · ${money(p.totalCents)}` })))
       : q?.kind === "duplicate" && r.other
-        ? r.other.pages.map((x) => ({ ...x, label: "The one we have" }))
+        ? r.other.pages.map((x) => ({ ...x, label: "Already here" }))
         : [];
   return others.length ? [...r.pages.map((x) => ({ ...x, label: q?.kind === "purchase" ? "The return" : "The new one" })), ...others] : r.pages;
 }
@@ -323,6 +324,8 @@ function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: Re
   const doubted = doubtedFields(r.reasons);
   const flag = (f: string) => doubted.has(f);
   const shown = r.pages[page] ?? r.pages[0];
+  /** Asking whether it's a copy: the two next to each other, small enough that both answers fit under them. */
+  const pair = questionsFor(unclear(r))[0]?.kind === "duplicate" && r.other ? [{ label: "The new one", of: "the new receipt", x: r }, { label: "Already here", of: "the receipt we have", x: r.other }] : null;
   const itemsOff = r.itemCount > 0 && r.subtotalCents !== null && r.itemsCents !== r.subtotalCents;
 
   /** Throw the card off one side, then act. Reduced motion skips the throw. */
@@ -414,7 +417,28 @@ function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: Re
       </m.span>
 
       <div className="bg-surface-2 p-2 lg:flex lg:items-center lg:justify-center">
-        {shown ? (
+        {pair ? (
+          <div className="grid w-full grid-cols-2 gap-2 p-1">
+            {pair.map(({ label, of, x: one }) => (
+              <figure key={label} className="min-w-0 text-center">
+                {one.pages[0] ? (
+                  <PhotoButton id={one.pages[0].id} of={of} className="h-[24dvh] w-full rounded-xl border border-line lg:h-80" onOpen={() => view(one.pages[0]!.id)} />
+                ) : (
+                  <span className="flex h-[24dvh] items-center justify-center gap-1.5 rounded-xl border border-line text-callout text-ink-3 lg:h-80">
+                    <ImageOff size={16} aria-hidden /> No photo
+                  </span>
+                )}
+                <figcaption className="mt-1.5">
+                  <span className="block text-callout font-medium">{label}</span>
+                  <span className="block truncate text-footnote text-ink-2">{one.merchantName ?? "Unknown store"}</span>
+                  <span className="tnum block text-footnote text-ink-2">
+                    {formatDate(one.purchaseDate)} · {money(one.totalCents)}
+                  </span>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        ) : shown ? (
           <button type="button" onClick={() => view(shown.id)} aria-haspopup="dialog" aria-label="View the photo full screen" className="group relative block w-full cursor-zoom-in">
             <img
               data-photo={shown.id}
@@ -434,7 +458,7 @@ function Card({ r, enter, yes: yesLabel, onApprove, onLater, children }: { r: Re
             <ImageOff size={16} aria-hidden /> No photo
           </p>
         )}
-        {r.pages.length > 1 && (
+        {!pair && r.pages.length > 1 && (
           <div className="mt-2 flex justify-center gap-1.5" role="group" aria-label="Pages">
             {r.pages.map((p, i) => (
               <button
