@@ -56,7 +56,7 @@ export function CollapsingTitle({
           <div className="min-w-0">
             {leading ??
               (back && (
-              <Link href={back.href} data-nav="back" className="pressable inline-flex min-h-11 max-w-full items-center gap-0.5 rounded-lg pr-2 text-body text-accent">
+              <Link href={back.href} data-nav="back" className={`pressable inline-flex min-h-11 max-w-full items-center gap-0.5 rounded-lg pr-2 text-body text-accent ${back.href === "/more" ? "lg:hidden" : ""}`}>
                 <ChevronLeft size={24} className="shrink-0" aria-hidden />
                 <span className="truncate">{back.label}</span>
               </Link>

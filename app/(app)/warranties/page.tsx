@@ -10,7 +10,7 @@ import { wentBack } from "@/lib/returns";
 import { requireUser } from "@/lib/session";
 import { WarrantyToggle } from "./WarrantyControls";
 
-export const metadata = { title: "Warranties" };
+export const metadata = { title: "Warranties & returns" };
 
 type Row = {
   id: string;
@@ -82,7 +82,7 @@ export default async function WarrantiesPage() {
 
   return (
     <>
-      <PageHeader title="Warranties" subtitle="Return windows and warranties from your receipts, with reminders before they run out." />
+      <PageHeader title="Warranties & returns" subtitle="With a reminder before each one runs out." back={{ href: "/more", label: "More" }} />
       <PageBody className="space-y-4">
         <section className="card px-4 pt-3 pb-1">
           <h2 className="font-semibold">Return windows {returns.length > 0 && <span className="font-normal text-ink-3">· {returns.length}</span>}</h2>

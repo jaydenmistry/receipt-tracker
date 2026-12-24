@@ -2,6 +2,9 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { CollapsingTitle } from "@/components/CollapsingTitle";
 
+/** On a computer the sidebar already leads everywhere More does. */
+export const inSidebar = (href: string) => (href === "/more" ? "lg:hidden" : "");
+
 export function PageHeader({
   title,
   subtitle,
@@ -19,7 +22,7 @@ export function PageHeader({
         {/* With large text the buttons drop under the title instead of covering it. */}
         <div className="min-w-0 flex-[1_1_9rem]">
           {back && (
-            <Link href={back.href} data-nav="back" className="pressable -ml-1.5 mb-1 inline-flex min-h-11 items-center gap-0.5 rounded-lg pr-2 text-body text-accent">
+            <Link href={back.href} data-nav="back" className={`pressable -ml-1.5 mb-1 inline-flex min-h-11 items-center gap-0.5 rounded-lg pr-2 text-body text-accent ${inSidebar(back.href)}`}>
               <ChevronLeft size={22} aria-hidden /> {back.label}
             </Link>
           )}

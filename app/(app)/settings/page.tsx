@@ -38,7 +38,7 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader title="Settings" back={{ href: "/more", label: "More" }} />
       <PageBody narrow className="space-y-6">
         <Group title="You" id="g-you">
           <NavRow href="/settings/account" icon={UserRound} tile="blue" label="Your account" detail="Name, appearance, password, Face ID" />

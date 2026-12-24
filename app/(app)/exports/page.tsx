@@ -63,7 +63,7 @@ export default async function ExportsPage({ searchParams }: { searchParams: Prom
   if (!year) {
     return (
       <>
-        <PageHeader title="Exports" subtitle="Your receipts as a spreadsheet, PDFs or one big zip." />
+        <PageHeader title="Exports" subtitle="Your receipts as a spreadsheet, PDFs or one big zip." back={{ href: "/more", label: "More" }} />
         <PageBody>
           <div className="card max-w-2xl p-6 text-callout text-ink-2">Nothing to export yet. Once a few receipts are filed, they can be downloaded here.</div>
         </PageBody>
@@ -76,7 +76,7 @@ export default async function ExportsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader title="Exports" subtitle="Your receipts as a spreadsheet, PDFs or one big zip." />
+      <PageHeader title="Exports" subtitle="Your receipts as a spreadsheet, PDFs or one big zip." back={{ href: "/more", label: "More" }} />
       <PageBody>
         <div className="max-w-2xl space-y-3">
           {years.length > 1 && (

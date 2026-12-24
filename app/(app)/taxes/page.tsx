@@ -31,6 +31,7 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
     <>
       <PageHeader
         title="Taxes"
+        back={{ href: "/more", label: "More" }}
         subtitle="Purchases marked as potentially deductible, ready for your tax preparer."
         actions={
           entries.length > 0 && (

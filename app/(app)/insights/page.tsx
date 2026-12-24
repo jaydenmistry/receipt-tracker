@@ -66,7 +66,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
   if (!row) {
     return (
       <>
-        <PageHeader title="Insights" subtitle="A short report on the 1st of each month." />
+        <PageHeader title="Insights" subtitle="A short report on the 1st of each month." back={{ href: "/more", label: "More" }} />
         <PageBody>
           <div className="card max-w-2xl space-y-3 p-6">
             <p className="text-callout text-ink-2">
@@ -99,7 +99,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title="Insights" subtitle="A short report on the 1st of each month." />
+      <PageHeader title="Insights" subtitle="A short report on the 1st of each month." back={{ href: "/more", label: "More" }} />
       <PageBody>
         <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-6 lg:space-y-0">
           <div className="min-w-0 space-y-4">

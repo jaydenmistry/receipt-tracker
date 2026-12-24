@@ -56,7 +56,7 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader title="Budgets" subtitle="Monthly limits for the household, and what keeps coming back." />
+      <PageHeader title="Budgets" back={{ href: "/more", label: "More" }} />
       <PageBody className="space-y-4">
         <nav className="flex items-center gap-1" aria-label="Month">
           <Link href={`/budgets?month=${shiftMonth(month, -1)}`} className="btn-ghost min-h-10 px-2" aria-label="Previous month">

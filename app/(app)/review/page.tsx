@@ -14,7 +14,7 @@ import { requireUser } from "@/lib/session";
 import { AutoRefresh } from "../receipts/[id]/AutoRefresh";
 import { ReviewStack, type ReviewItem } from "./ReviewStack";
 
-export const metadata = { title: "Review" };
+export const metadata = { title: "To check" };
 
 /** Categories offered first when the question is "What was this for?" */
 const LIKELY = 4;
@@ -132,7 +132,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   return (
     <>
       {/* The stack keeps its own count, which updates as cards are filed. */}
-      <PageHeader title="Review" />
+      <PageHeader title="To check" back={{ href: "/receipts", label: "Receipts" }} />
       <PageBody className="space-y-4">
         {stillReading > 0 && (
           <div className="mx-auto flex max-w-lg items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3 text-callout lg:max-w-4xl">
