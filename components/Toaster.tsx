@@ -2,6 +2,7 @@
 
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useBusy } from "@/lib/client/busy";
 import { buzz } from "@/lib/client/haptics";
 
 interface Toast {
@@ -52,6 +53,7 @@ export function Toaster() {
   const held = t !== null && heldId === t.id;
   const setHeld = (on: boolean) => setHeldId(on && t ? t.id : null);
   const box = useRef<HTMLDivElement>(null);
+  useBusy(Boolean(t?.action)); // an Undo that's still there to take
 
   useEffect(() => {
     if (!t || held) return;

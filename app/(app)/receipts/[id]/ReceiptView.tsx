@@ -11,6 +11,7 @@ import { PageBody } from "@/components/PageHeader";
 import { Sheet } from "@/components/Sheet";
 import { SwitchField } from "@/components/Switch";
 import type { ViewerPage } from "@/components/PhotoViewer";
+import { useBusy } from "@/lib/client/busy";
 import { formatDate, money, parseMoney } from "@/lib/format";
 import { doubtedFields } from "@/lib/review";
 import { isContact, userWho, type Who } from "@/lib/split/shares";
@@ -99,6 +100,7 @@ export function ReceiptView({
   const [splitSheet, setSplitSheet] = useState({ key: 0, open: false });
 
   const dirty = JSON.stringify(v) !== baseline;
+  useBusy(dirty || pending);
   const doubted = doubtedFields(reviewReasons);
   const flag = (f: Field) => needsReview && doubted.has(f);
   const set = <K extends keyof SaveReceiptInput>(k: K, val: SaveReceiptInput[K]) => setV((s) => ({ ...s, [k]: val }));

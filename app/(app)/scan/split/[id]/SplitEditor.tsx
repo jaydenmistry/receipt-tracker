@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { sendPhoto, useCamera } from "@/components/RetakeButton";
 import { Sheet } from "@/components/Sheet";
 import { toast } from "@/components/Toaster";
+import { useBusy } from "@/lib/client/busy";
 import { buzz } from "@/lib/client/haptics";
 import { plural } from "@/lib/format";
 import { cut, cutSize, isUsable, MAX_RECEIPTS, NARROW, type Outline, type Point, type Quad, turn } from "@/lib/photo/quad";
@@ -69,6 +70,7 @@ export function Waiting({ id }: { id: string }) {
  */
 export function SplitEditor({ id, photo, outlines, problem }: { id: string; photo: Photo; outlines: Outline[]; problem: string | null }) {
   const router = useRouter();
+  useBusy(true); // moved corners are only here until they're saved
   const [items, setItems] = useState<Item[]>(() => outlines.map((x, key) => ({ ...x, key })));
   const nextKey = useRef(outlines.length);
   const pixels = usePixels(photo.url);

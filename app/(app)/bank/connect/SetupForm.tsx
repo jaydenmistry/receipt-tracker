@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import { FieldRow, Group, sheetInput } from "@/components/Grouped";
 import { SwitchField } from "@/components/Switch";
+import { useBusy } from "@/lib/client/busy";
 import type { SetupAccount } from "@/lib/plaid/connections";
 import { endConnection, saveSetup } from "./actions";
 
@@ -15,6 +16,7 @@ const START = [
 ] as const;
 
 export function SetupForm({ id, accounts }: { id: string; accounts: SetupAccount[] }) {
+  useBusy(true);
   const uid = useId();
   const [rows, setRows] = useState(() => accounts.map((a) => ({ ...a, use: !a.already, label: a.existing ?? a.name, shared: false })));
   const [days, setDays] = useState<(typeof START)[number][0]>(30);
