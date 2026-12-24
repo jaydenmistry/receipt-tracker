@@ -6,6 +6,7 @@ import { db, schema } from "@/lib/db";
 import { formatDate, plural, relativeDays } from "@/lib/format";
 import { visibleTo } from "@/lib/receipts/access";
 import { todayIso } from "@/lib/receipts/extract";
+import { wentBack } from "@/lib/returns";
 import { requireUser } from "@/lib/session";
 import { WarrantyToggle } from "./WarrantyControls";
 
@@ -20,6 +21,8 @@ type Row = {
   warrantyUntil: string | null;
   status: string;
   returnClosedAt: Date | null;
+  /** It's back at the store. */
+  wentBack: boolean;
   merchant: string | null;
 };
 
@@ -42,18 +45,19 @@ export default async function WarrantiesPage() {
       warrantyUntil: w.warrantyUntil,
       status: w.status,
       returnClosedAt: w.returnClosedAt,
+      wentBack,
       merchant: schema.receipts.merchantName,
     })
     .from(w)
     .innerJoin(schema.receipts, eq(schema.receipts.id, w.receiptId))
     .where(visibleTo(user.id));
 
-  const active = rows.filter((r) => r.status === "active");
+  const active = rows.filter((r) => r.status === "active" && !r.wentBack);
   const returnOpen = (r: Row) => !!r.returnBy && r.returnBy >= today && !r.returnClosedAt;
   const warrantyOpen = (r: Row) => !!r.warrantyUntil && r.warrantyUntil >= today;
   const returns = active.filter(returnOpen).sort((a, b) => a.returnBy!.localeCompare(b.returnBy!));
   const covered = active.filter(warrantyOpen).sort((a, b) => a.warrantyUntil!.localeCompare(b.warrantyUntil!));
-  const past = rows.filter((r) => r.status !== "active" || r.returnClosedAt || (!returnOpen(r) && !warrantyOpen(r)));
+  const past = rows.filter((r) => r.status !== "active" || r.wentBack || r.returnClosedAt || (!returnOpen(r) && !warrantyOpen(r)));
   const editable = user.role !== "viewer";
 
   const item = (r: Row, date: string, kind: "return" | "warranty") => (
@@ -106,9 +110,9 @@ export default async function WarrantiesPage() {
                 <li key={r.id} className="flex items-center gap-3 py-2 text-callout text-ink-2">
                   <Link href={`/receipts/${r.receiptId}`} className="min-w-0 flex-1 truncate">
                     {r.itemName} · {r.merchant ?? "Unknown store"}
-                    {r.status === "active" && r.returnClosedAt ? " · return settled" : ""}
+                    {r.wentBack ? " · returned" : r.status === "active" && r.returnClosedAt ? " · return settled" : ""}
                   </Link>
-                  {(r.status !== "active" || r.returnClosedAt) && editable && <WarrantyToggle id={r.id} closed />}
+                  {!r.wentBack && (r.status !== "active" || r.returnClosedAt) && editable && <WarrantyToggle id={r.id} closed />}
                 </li>
               ))}
             </ul>

@@ -1,9 +1,10 @@
 import "server-only";
-import { and, eq, gte, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, not, notInArray, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { enqueue } from "@/lib/jobs";
 import { addDays } from "@/lib/receipts/derive";
 import { todayIso } from "@/lib/receipts/extract";
+import { wentBack } from "@/lib/returns";
 import { detectSeries } from "@/lib/spending/recurring";
 
 const r = schema.receipts;
@@ -62,7 +63,7 @@ export async function runReminders(): Promise<{ sent: number }> {
     .select({ w: schema.warranties, ownerId: r.ownerId, uploadedById: r.uploadedById, merchantName: r.merchantName })
     .from(schema.warranties)
     .innerJoin(r, eq(r.id, schema.warranties.receiptId))
-    .where(and(eq(schema.warranties.status, "active"), isNull(r.deletedAt)));
+    .where(and(eq(schema.warranties.status, "active"), isNull(r.deletedAt), not(wentBack)));
 
   let sent = 0;
   for (const { w, ownerId, uploadedById, merchantName } of rows) {

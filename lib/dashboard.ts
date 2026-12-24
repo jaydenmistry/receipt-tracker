@@ -1,8 +1,9 @@
 import "server-only";
-import { and, asc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, eq, gte, lte, not } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { addDays } from "@/lib/receipts/derive";
 import { todayIso } from "@/lib/receipts/extract";
+import { wentBack } from "@/lib/returns";
 import { visibleTo } from "@/lib/receipts/access";
 import { loadAllocations, loadCategoryTree, monthEnd, monthsBetween, shiftMonth, spentInCategory, sumBy } from "@/lib/spending";
 import { monthlyCost, type Cadence } from "@/lib/spending/recurring";
@@ -76,7 +77,7 @@ export async function upcoming(userId: string) {
     })
     .from(w)
     .innerJoin(r, eq(r.id, w.receiptId))
-    .where(and(eq(w.status, "active"), visibleTo(userId)));
+    .where(and(eq(w.status, "active"), visibleTo(userId), not(wentBack)));
 
   const items: { key: string; receiptId: string; title: string; detail: string; date: string; kind: "return" | "warranty" | "charge" }[] = [];
   for (const x of rows) {
