@@ -59,14 +59,19 @@ export default async function BudgetsPage({ searchParams }: { searchParams: Prom
       <PageHeader title="Budgets" back={{ href: "/more", label: "More" }} />
       <PageBody className="space-y-4">
         <nav className="flex items-center gap-1" aria-label="Month">
-          <Link href={`/budgets?month=${shiftMonth(month, -1)}`} className="btn-ghost min-h-10 px-2" aria-label="Previous month">
+          <Link href={`/budgets?month=${shiftMonth(month, -1)}`} className="btn-ghost min-h-11 min-w-11 px-2" aria-label="Previous month">
             <ChevronLeft size={20} />
           </Link>
           <span className="min-w-36 text-center font-semibold">{formatMonth(month)}</span>
-          {month < thisMonth && (
-            <Link href={month === shiftMonth(thisMonth, -1) ? "/budgets" : `/budgets?month=${shiftMonth(month, 1)}`} className="btn-ghost min-h-10 px-2" aria-label="Next month">
+          {month < thisMonth ? (
+            <Link href={month === shiftMonth(thisMonth, -1) ? "/budgets" : `/budgets?month=${shiftMonth(month, 1)}`} className="btn-ghost min-h-11 min-w-11 px-2" aria-label="Next month">
               <ChevronRight size={20} />
             </Link>
+          ) : (
+            // Its place is kept, so nothing moves from month to month.
+            <span className="inline-flex min-w-11 justify-center text-ink-3/50" aria-hidden>
+              <ChevronRight size={20} />
+            </span>
           )}
         </nav>
 
