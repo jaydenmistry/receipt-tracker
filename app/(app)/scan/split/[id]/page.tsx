@@ -39,7 +39,7 @@ export default async function SplitPage({ params }: { params: Promise<{ id: stri
             </form>
           </div>
         ) : (
-          <SplitEditor id={split.id} photo={photo} found={split.found} problem={split.problem} />
+          <SplitEditor key={split.problem} id={split.id} photo={photo} found={split.found} problem={split.problem} />
         )}
       </PageBody>
     </>

@@ -50,6 +50,42 @@ test("one photo, several receipts: outline, fix, save", async ({ page }) => {
   await sql("delete from receipts where notes = 'Road trip'");
 });
 
+test("when Claude couldn't look, it can try again", async ({ page }) => {
+  const upload = async (note: string) => {
+    await page.goto("/scan");
+    await page.locator("input[capture]").first().setInputFiles(PHOTO);
+    await sheet(page).getByRole("switch", { name: /Several receipts/ }).tap();
+    await sheet(page).getByLabel("Note for Claude").fill(note);
+    await sheet(page).getByRole("button", { name: "Find the receipts" }).tap();
+    await expect(page.getByText("Looking for receipts…")).toBeVisible();
+    return page.url().split("/").at(-1)!;
+  };
+  const id = await upload("First go");
+  const looks = async () => (await sql<{ n: number }>("select count(*)::int n from jobs where type = 'find' and payload->>'splitId' = $1", [id]))[0]!.n;
+  const fail = (problem: string) => sql("update photo_splits set status = 'ready', problem = $2 where id = $1", [id, problem]);
+  expect(await looks()).toBe(1);
+
+  await fail("login");
+  await expect(page.getByText(/Claude isn’t signed in on the server/)).toBeVisible();
+  await shot(page, "split-login");
+  await page.getByRole("button", { name: "Try again" }).tap();
+  await expect(page.getByText("Looking for receipts…")).toBeVisible();
+  expect(await looks()).toBe(2);
+
+  // Not once they've started on it themselves: that would throw their outlines away.
+  await fail("failed");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await page.getByRole("button", { name: "Outline one" }).tap();
+  await sheet(page).getByRole("button", { name: "Done" }).tap();
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+
+  // The same photo sent again is another go, with what was chosen this time.
+  expect(await upload("Second go")).toBe(id);
+  expect(await looks()).toBe(3);
+  expect((await sql<{ note: string }>("select options->>'note' note from photo_splits where id = $1", [id]))[0]!.note).toBe("Second go");
+  await sql("delete from photo_splits where id = $1", [id]);
+});
+
 test("throwing the photo away saves nothing", async ({ page }) => {
   await page.goto("/scan");
   await page.locator("input[capture]").first().setInputFiles(PHOTO);

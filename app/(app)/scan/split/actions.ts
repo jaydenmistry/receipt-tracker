@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { isUsable, MAX_RECEIPTS, type Quad } from "@/lib/photo/quad";
-import { discardSplit, fileSplit } from "@/lib/photo/splits";
+import { discardSplit, fileSplit, lookAgain } from "@/lib/photo/splits";
 import { assertUser, AuthError } from "@/lib/session";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -27,6 +27,18 @@ export async function saveSplitPhoto(id: string, raw: Quad[]): Promise<Result<{ 
     if (!Uuid.safeParse(id).success || !quads.success || !(quads.data as unknown as Quad[]).every(isUsable)) return { ok: false, error: "One of the outlines can’t be cut out. Fix it or remove it." };
     const r = await fileSplit(user.id, id, quads.data as unknown as Quad[]);
     return r ? { ok: true, ...r } : { ok: false, error: "This photo is already being filed." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** After Claude couldn't look. The page shows whatever state the photo is in by then. */
+export async function findAgain(id: string): Promise<Result> {
+  try {
+    const user = await assertUser("member");
+    if (Uuid.safeParse(id).success) await lookAgain(user.id, id);
+    refresh();
+    return { ok: true };
   } catch (err) {
     return fail(err);
   }

@@ -1,13 +1,13 @@
 "use client";
 
-import { Loader2, Plus, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { Loader2, Plus, RefreshCw, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Sheet } from "@/components/Sheet";
 import { toast } from "@/components/Toaster";
 import { plural } from "@/lib/format";
 import { cut, isUsable, MAX_RECEIPTS, type Point, type Quad, turn } from "@/lib/photo/quad";
-import { discardPhoto, saveSplitPhoto } from "../actions";
+import { discardPhoto, findAgain, saveSplitPhoto } from "../actions";
 
 interface Photo {
   url: string;
@@ -21,8 +21,9 @@ interface Item {
 
 const PROBLEM: Record<string, string> = {
   off: "Claude isn’t available, so outline each receipt yourself.",
-  limit: "Claude has hit its usage limit, so outline each receipt yourself, or come back later and file the photo then.",
-  failed: "Claude couldn’t look at this photo, so outline each receipt yourself.",
+  limit: "Claude has hit its usage limit. Outline each receipt yourself, or come back later and try again.",
+  login: "Claude isn’t signed in on the server, so it couldn’t look at this photo. Outline each receipt yourself, or try again once that’s fixed.",
+  failed: "Claude couldn’t look at this photo. Try again, or outline each receipt yourself.",
 };
 const CORNERS = ["Top left", "Top right", "Bottom right", "Bottom left"];
 const START: Quad = [
@@ -69,6 +70,13 @@ export function SplitEditor({ id, photo, found, problem }: { id: string; photo: 
     setItems(items.filter((_, i) => i !== at));
     toast({ message: "Outline removed", action: { label: "Undo", run: () => setItems((l) => l.toSpliced(at, 0, gone)) } });
   }
+  function again() {
+    setError(null);
+    start(async () => {
+      const r = await findAgain(id).catch(() => ({ ok: false as const, error: "No connection. Your photo is still here, so try again." }));
+      if (!r.ok) setError(r.error);
+    });
+  }
   function save() {
     setError(null);
     start(async () => {
@@ -90,6 +98,11 @@ export function SplitEditor({ id, photo, found, problem }: { id: string; photo: 
           {problem ? PROBLEM[problem] : "No receipts were found in this photo. You can outline them yourself."}
         </p>
       ) : null}
+      {problem && problem !== "off" && PROBLEM[problem] && items.length === 0 && (
+        <button type="button" className="btn-secondary h-auto min-h-12 w-full py-2" disabled={pending} onClick={again}>
+          <RefreshCw size={17} aria-hidden /> Try again
+        </button>
+      )}
 
       <div className="relative mx-auto overflow-hidden rounded-2xl bg-surface-2" style={{ aspectRatio: tilt, width: `min(100%, ${52 * tilt}dvh)` }}>
         <img src={photo.url} alt="Your photo" className="size-full" />

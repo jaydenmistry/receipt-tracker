@@ -23,11 +23,12 @@ export async function startSplit(input: { file: IncomingFile; userId: string; op
   const type = sniff(input.file.data);
   if (!type || type === "pdf") throw new IngestError(`${input.file.name ?? "That file"} isn't a photo, so it can't be split up.`, 415);
   const sha = sha256(input.file.data);
-  // Sent twice, or still waiting from before: carry on with that one.
-  const [waiting] = await db.select({ id: s.id }).from(s).where(and(eq(s.userId, input.userId), eq(s.sha256, sha), ne(s.status, "done")));
+  // Sent twice, or still waiting from before: carry on with that one, with what was chosen this time.
+  const [waiting] = await db.update(s).set({ options: input.options, fromReceiptId: input.fromReceiptId }).where(and(eq(s.userId, input.userId), eq(s.sha256, sha), ne(s.status, "done"))).returning({ id: s.id, found: s.found, problem: s.problem });
   if (waiting) {
-    if (input.fromReceiptId) await db.update(s).set({ fromReceiptId: input.fromReceiptId }).where(eq(s.id, waiting.id));
-    return waiting;
+    // Nothing came of it last time, so sending it again means trying again.
+    if (waiting.problem && waiting.found.length === 0) await lookAgain(input.userId, waiting.id);
+    return { id: waiting.id };
   }
 
   const damaged = () => {
@@ -45,9 +46,17 @@ export async function startSplit(input: { file: IncomingFile; userId: string; op
     await removeDir(dirOf(id)).catch(() => {});
     throw err;
   }
-  // Somebody is watching this one: ahead of receipts waiting to be read.
-  await enqueue("find", { splitId: id }, { dedupeKey: `find:${id}`, maxAttempts: 2, runAt: new Date(0) });
+  await queueFind(id);
   return { id };
+}
+
+/** Somebody is watching this one: ahead of receipts waiting to be read. */
+const queueFind = (id: string) => enqueue("find", { splitId: id }, { maxAttempts: 2, runAt: new Date(0) });
+
+/** Has Claude look at a photo once more, when nothing in it has been outlined. */
+export async function lookAgain(userId: string, id: string): Promise<void> {
+  const again = await db.update(s).set({ status: "finding", found: [], problem: null }).where(and(eq(s.id, id), eq(s.userId, userId), eq(s.status, "ready"))).returning({ id: s.id });
+  if (again.length) await queueFind(id);
 }
 
 /** Several receipts that were filed as one: starts over from its photo, for the same people. */
