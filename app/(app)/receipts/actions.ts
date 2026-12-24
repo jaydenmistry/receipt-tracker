@@ -47,6 +47,8 @@ const SaveInput = z.object({
   subtotal: money,
   tax: money,
   tip: money,
+  /** Left out by a page from before there was such a field. */
+  fees: money.default(""),
   discount: money,
   total: money,
   paymentMethod: z.enum(["card", "cash", "gift_card", "mobile", "check", "other", ""]),
@@ -86,7 +88,7 @@ export async function saveReceipt(raw: SaveReceiptInput): Promise<ActionResult> 
     const { user, receipt } = await editable(input.id);
 
     const cents: Record<string, number | null> = {};
-    for (const k of ["subtotal", "tax", "tip", "discount", "total"] as const) {
+    for (const k of ["subtotal", "tax", "tip", "fees", "discount", "total"] as const) {
       const v = input[k].trim();
       cents[k] = v === "" ? null : parseMoney(v);
       if (v !== "" && cents[k] === null) return { ok: false, error: `${k[0]!.toUpperCase()}${k.slice(1)} isn't a valid amount.` };
@@ -167,6 +169,7 @@ export async function saveReceipt(raw: SaveReceiptInput): Promise<ActionResult> 
           subtotalCents: cents.subtotal,
           taxCents: cents.tax,
           tipCents: cents.tip,
+          feesCents: cents.fees || null,
           discountCents: cents.discount,
           totalCents: cents.total,
           paymentMethod: input.paymentMethod || null,

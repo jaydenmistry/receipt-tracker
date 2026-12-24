@@ -44,7 +44,7 @@ export function Row({ label, children, flag }: { label: React.ReactNode; childre
 export function FieldRow({ label, htmlFor, children, flag }: { label: string; htmlFor: string; children: React.ReactNode; flag?: boolean }) {
   return (
     <div className={`flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 ${flag ? "bg-warn-soft/60" : ""}`}>
-      <label htmlFor={htmlFor} className="flex w-28 shrink-0 items-center gap-1.5 text-body sm:w-36">
+      <label htmlFor={htmlFor} className="flex w-32 shrink-0 items-center gap-1.5 text-body sm:w-36">
         {label}
         {flag && <CheckFlag />}
       </label>

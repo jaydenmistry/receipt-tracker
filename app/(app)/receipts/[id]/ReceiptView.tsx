@@ -110,9 +110,9 @@ export function ReceiptView({
   const itemsSum = useMemo(() => v.items.reduce((s, i) => s + (parseMoney(i.total) ?? 0), 0), [v.items]);
   const subtotal = cents(v.subtotal);
   const total = cents(v.total);
-  const target = subtotal ?? (total !== null ? total - (cents(v.tax) ?? 0) - (cents(v.tip) ?? 0) : null);
+  const target = subtotal ?? (total !== null ? total - (cents(v.tax) ?? 0) - (cents(v.tip) ?? 0) - (cents(v.fees) ?? 0) : null);
   const itemsOff = v.items.length > 0 && target !== null && Math.abs(itemsSum - target) > 100;
-  const invalid = (["subtotal", "tax", "tip", "discount", "total"] as const).some((k) => v[k] !== "" && parseMoney(v[k]) === null);
+  const invalid = (["subtotal", "tax", "tip", "fees", "discount", "total"] as const).some((k) => v[k] !== "" && parseMoney(v[k]) === null);
 
   // Who it's for lives outside the form: only what's changed in this edit is sent, so a split made meanwhile is never undone.
   const saved = split.people.length === 1 ? split.people[0]!.who : "split";
@@ -299,6 +299,7 @@ export function ReceiptView({
                   {(
                     [
                       ["subtotal", "Subtotal"],
+                      ["fees", "Shipping & fees"],
                       ["tax", "Tax"],
                       ["tip", "Tip"],
                       ["discount", "Savings"],
@@ -374,6 +375,7 @@ export function ReceiptView({
                   {(
                     [
                       ["subtotal", "Subtotal"],
+                      ["fees", "Shipping & fees"],
                       ["tax", "Tax"],
                       ["tip", "Tip"],
                       ["discount", "Savings"],

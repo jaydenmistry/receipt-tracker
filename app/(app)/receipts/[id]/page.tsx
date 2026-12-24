@@ -168,6 +168,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
         subtotal: centsToInput(receipt.subtotalCents),
         tax: centsToInput(receipt.taxCents),
         tip: centsToInput(receipt.tipCents),
+        fees: centsToInput(receipt.feesCents),
         discount: centsToInput(receipt.discountCents),
         total: centsToInput(receipt.totalCents),
         paymentMethod: (receipt.paymentMethod ?? "") as never,

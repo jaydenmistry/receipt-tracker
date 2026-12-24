@@ -43,7 +43,7 @@ describe("releaseVelocity", () => {
 
 describe("doubtedFields", () => {
   it("maps reasons to the fields they cast doubt on", () => {
-    expect([...doubtedFields(["totals_mismatch"])].sort()).toEqual(["subtotal", "tax", "total"]);
+    expect([...doubtedFields(["totals_mismatch"])].sort()).toEqual(["fees", "subtotal", "tax", "total"]);
     expect(doubtedFields(["low_confidence", "possible_duplicate"]).size).toBe(0);
     expect(doubtedFields(["missing_date", "unknown_category"]).has("purchaseDate")).toBe(true);
   });

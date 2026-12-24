@@ -101,3 +101,21 @@ test("the same receipt twice, and not a receipt", async ({ page }) => {
   await expect.poll(async () => row(cat)).toMatchObject({ status: "filed", total: 1300 });
   await sql("delete from receipts where merchant_name in ('Twin Diner', 'Cat Photo')");
 });
+
+test("shipping has a place among the amounts", async ({ page }) => {
+  const [r] = await sql<{ id: string }>(`insert into receipts (status, owner_id, uploaded_by_id, merchant_name, purchase_date, subtotal_cents, tax_cents, total_cents) select 'filed', id, id, 'Needle Records', '2026-06-04', 5900, 516, 7166 from "user" where email = 'alex@example.com' returning id`);
+  await sql("insert into line_items (receipt_id, position, description, total_cents) values ($1, 0, 'Vinyl LP', 5900)", [r!.id]);
+  await page.goto(`/receipts/${r!.id}`);
+  await page.getByRole("button", { name: "Edit" }).first().tap();
+  await page.getByLabel("Shipping & fees").fill("7.50");
+  await page.getByLabel("Shipping & fees").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "data/e2e/shots/fees-edit.png" });
+  await page.getByRole("button", { name: "Done" }).first().tap();
+  const amounts = page.locator("section", { has: page.getByRole("heading", { name: "Amounts" }) });
+  await expect(amounts.getByText("Shipping & fees")).toBeVisible();
+  await expect(amounts).toContainText("$7.50");
+  await amounts.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "data/e2e/shots/fees-read.png" });
+  expect((await sql<{ fees: number }>("select fees_cents fees from receipts where id = $1", [r!.id]))[0]!.fees).toBe(750);
+  await sql("delete from receipts where id = $1", [r!.id]);
+});

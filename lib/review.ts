@@ -19,7 +19,7 @@ export const REVIEW_REASON_LABELS: Record<string, string> = {
 };
 
 /** Fields a reason casts doubt on, so the editor and the review stack can point at them. */
-export type ReviewField = "merchantName" | "purchaseDate" | "subtotal" | "tax" | "total" | "items" | "categoryId";
+export type ReviewField = "merchantName" | "purchaseDate" | "subtotal" | "tax" | "fees" | "total" | "items" | "categoryId";
 
 const REASON_FIELDS: Record<string, ReviewField[]> = {
   missing_total: ["total"],
@@ -27,7 +27,7 @@ const REASON_FIELDS: Record<string, ReviewField[]> = {
   future_date: ["purchaseDate"],
   old_date: ["purchaseDate"],
   check_date: ["purchaseDate"],
-  totals_mismatch: ["subtotal", "tax", "total"],
+  totals_mismatch: ["subtotal", "tax", "fees", "total"],
   items_mismatch: ["items"],
   unknown_category: ["categoryId"],
   ocr_only: ["merchantName", "purchaseDate", "subtotal", "tax", "total"],
