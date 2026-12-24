@@ -2,6 +2,7 @@
 
 import { Camera, CheckCircle2, ChevronLeft, ChevronRight, CloudOff, Copy, CreditCard, FileText, ImagePlus, Info, Loader2, Mail, Plus, RotateCcw, Trash2, TriangleAlert, Upload } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Badges";
 import { FieldRow, Group, sheetInput, Switch } from "@/components/Grouped";
@@ -38,15 +39,18 @@ let keySeq = 0;
  * receipt) and the few choices that matter, then uploads with progress. Saved
  * receipts collect under "Just added", where Claude's reading shows up live.
  */
-export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwardTo }: { currentUserId: string; charge: { id: string; label: string } | null; people: PersonOption[]; aiNote: string | null; maxMb: number; forwardTo: string | null }) {
+export function ScanClient({ added, currentUserId, charge, people, aiNote, maxMb, forwardTo }: { added: string[]; currentUserId: string; charge: { id: string; label: string } | null; people: PersonOption[]; aiNote: string | null; maxMb: number; forwardTo: string | null }) {
+  const router = useRouter();
   const [picked, setPicked] = useState<Picked[]>([]);
   const [selected, setSelected] = useState(0);
   const [sheet, setSheet] = useState(false);
   const [mode, setMode] = useState<"pages" | "separate">("pages");
+  /** Each photo shows several receipts, to be cut apart. */
+  const [several, setSeveral] = useState(false);
   const [source, setSource] = useState<"camera" | "upload">("camera");
   const me = userWho(currentUserId);
   const [forWho, setForWho] = useState<Who[]>([me]);
-  const [several, setSeveral] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   const [paidById, setPaidById] = useState(currentUserId);
   const forMe = forWho.length === 1 && forWho[0] === me;
   const [visibility, setVisibility] = useState<"household" | "private">("household");
@@ -54,7 +58,7 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [recent, setRecent] = useState<Recent[]>([]);
+  const [recent, setRecent] = useState<Recent[]>(() => added.map((id) => ({ key: id, kind: "saved", id, status: null })));
   // The bank charge the next receipt is for, until it's saved.
   const [forCharge, setForCharge] = useState(charge);
   // The page's pickers start a receipt; the sheet's own add pages and retake
@@ -110,7 +114,7 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
     const ids = waitingKey.split(",");
     const started = Date.now();
     const timer = setInterval(async () => {
-      if (Date.now() - started > 5 * 60_000) return clearInterval(timer);
+      if (Date.now() - started > 15 * 60_000) return clearInterval(timer);
       try {
         const found = await receiptStatuses(ids);
         const by = new Map(found.map((f) => [f.id, f]));
@@ -179,26 +183,31 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
     picked.forEach(drop);
     setPicked([]);
     setSelected(0);
+    setSeveral(false);
     setProgress(null);
     setNote("");
     setError(null);
   }
 
   const count = picked.length;
-  const asPages = count <= 1 || mode === "pages";
+  // Not with a bank charge: that's one receipt. A PDF can't be cut up either.
+  const canCut = count > 0 && !forCharge && !picked.some((p) => isPdf(p.file));
+  const cutting = several && canCut;
+  const asPages = !cutting && (count <= 1 || mode === "pages");
   const receiptsCount = asPages ? 1 : count;
+  const sendMode = cutting ? "split" : asPages ? "pages" : "separate";
 
   /** Sent only when it isn't simply mine, bought by me. */
   const bought = (): Record<string, string> => (forMe && paidById === currentUserId ? {} : { forWho: forWho.join(","), paidById });
   function pick(who: Who) {
-    if (!several) return setForWho([who]);
+    if (!splitting) return setForWho([who]);
     // At least one stays.
     setForWho((l) => (!l.includes(who) ? [...l, who] : l.length > 1 ? l.filter((x) => x !== who) : l));
   }
 
   /** No connection: keep it on the phone; components/UploadQueue sends it later. */
   async function saveForLater() {
-    const fields: Record<string, string> = { mode: asPages ? "pages" : "separate", source, visibility, ...bought() };
+    const fields: Record<string, string> = { mode: sendMode, source, visibility, ...bought() };
     if (note.trim()) fields.note = note.trim();
     if (forCharge && asPages) fields.chargeId = forCharge.id;
     try {
@@ -219,7 +228,7 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
     if (!navigator.onLine) return void saveForLater();
     const form = new FormData();
     for (const p of picked) form.append("files", p.file, p.file.name);
-    form.set("mode", asPages ? "pages" : "separate");
+    form.set("mode", sendMode);
     form.set("source", source);
     for (const [k, x] of Object.entries(bought())) form.set(k, x);
     form.set("visibility", visibility);
@@ -232,7 +241,7 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
     xhr.responseType = "json";
     xhr.upload.onprogress = (e) => e.lengthComputable && setProgress(Math.round((e.loaded / e.total) * 100));
     xhr.onload = () => {
-      const body = xhr.response as { receipts?: Result[]; error?: string } | null;
+      const body = xhr.response as { receipts?: Result[]; splits?: { id: string }[]; error?: string } | null;
       if (xhr.status >= 200 && xhr.status < 300 && body?.receipts) {
         const rows: Recent[] = body.receipts.map((r) =>
           r.error
@@ -245,6 +254,9 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
         if (asPages && rows.some((x) => x.kind !== "failed")) setForCharge(null);
         clear();
         setSheet(false);
+        // Straight on to checking what was found; several photos wait in a list.
+        if (body.splits?.length === 1) router.push(`/scan/split/${body.splits[0]!.id}`);
+        else if (body.splits) router.refresh();
         return;
       }
       setProgress(null);
@@ -338,7 +350,7 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
           </div>
           <div>
             <h2 className="text-title">Photograph a receipt</h2>
-            <p className="mt-1 text-callout text-ink-2">Lay it flat in good light. A long receipt can go in as several pages.</p>
+            <p className="mt-1 text-callout text-ink-2">Lay it flat in good light. Got a pile? Lay them side by side and take one photo.</p>
           </div>
           <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
             <button type="button" className="btn-primary h-12 sm:min-w-44" onClick={() => pageCamera.current?.click()}>
@@ -374,8 +386,8 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
       <Sheet
         open={sheet}
         onClose={() => !uploading && setSheet(false)}
-        title={count <= 1 ? "New receipt" : asPages ? `One receipt, ${count} pages` : `${count} receipts`}
-        description={camera ? "A long receipt? Add a page for each part." : undefined}
+        title={cutting ? "Several receipts" : count <= 1 ? "New receipt" : asPages ? `One receipt, ${count} pages` : `${count} receipts`}
+        description={camera && !cutting ? "A long receipt? Add a page for each part." : undefined}
         footer={
           <div className="space-y-2">
             {uploading && (
@@ -389,7 +401,7 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
                   <Loader2 size={18} className="animate-spin" aria-hidden /> Uploading… {progress}%
                 </>
               ) : (
-                <>Save {receiptsCount === 1 ? "receipt" : plural(receiptsCount, "receipt")}</>
+                cutting ? "Find the receipts" : <>Save {receiptsCount === 1 ? "receipt" : plural(receiptsCount, "receipt")}</>
               )}
             </button>
           </div>
@@ -468,14 +480,24 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
                   className="pressable flex h-[4.5rem] w-14 flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-dashed border-line text-ink-2 hover:border-accent hover:text-accent"
                 >
                   <Plus size={20} aria-hidden />
-                  <span className="text-[11px] font-medium">{camera ? "Page" : "File"}</span>
-                  <span className="sr-only">Add {camera ? "a page" : "a file"}</span>
+                  <span className="text-[11px] font-medium">{!camera ? "File" : cutting ? "Photo" : "Page"}</span>
+                  <span className="sr-only">Add {!camera ? "a file" : cutting ? "a photo" : "a page"}</span>
                 </button>
               </li>
             )}
           </ul>
 
-          {count > 1 && (
+          {canCut && (
+            <div className="flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-2">
+              <label htmlFor="scan-several" className="min-w-0">
+                <span className="block text-body">{count === 1 ? "Several receipts in this photo" : "Several receipts in each photo"}</span>
+                <span className="block text-footnote text-ink-2">{several ? "You’ll see each one before it’s saved. Long receipts read best 3 or 4 to a photo." : "Each one is cut out and saved on its own"}</span>
+              </label>
+              <Switch id="scan-several" checked={several} disabled={uploading} onChange={setSeveral} />
+            </div>
+          )}
+
+          {count > 1 && !cutting && (
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1 text-callout font-medium" role="radiogroup" aria-label="How to file these">
               {(
                 [
@@ -508,14 +530,14 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
                   <button
                     type="button"
                     className="hit text-callout font-medium text-accent"
-                    aria-pressed={several}
+                    aria-pressed={splitting}
                     disabled={uploading}
                     onClick={() => {
-                      setSeveral(!several);
-                      if (several) setForWho((l) => l.slice(0, 1));
+                      setSplitting(!splitting);
+                      if (splitting) setForWho((l) => l.slice(0, 1));
                     }}
                   >
-                    {several ? "Just one person" : "Split it"}
+                    {splitting ? "Just one person" : "Split it"}
                   </button>
                 </div>
                 <div role="group" aria-labelledby="scan-for" className="flex flex-wrap gap-2">
@@ -533,7 +555,7 @@ export function ScanClient({ currentUserId, charge, people, aiNote, maxMb, forwa
                     </button>
                   ))}
                 </div>
-                {several && <p className="mt-2 text-footnote text-ink-2">Split evenly. You can change that on the receipt.</p>}
+                {splitting && <p className="mt-2 text-footnote text-ink-2">Split evenly. You can change that on the receipt.</p>}
               </div>
             )}
             {!(forMe && paidById === currentUserId) && (

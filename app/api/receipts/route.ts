@@ -1,7 +1,8 @@
 import { handle, jsonError, sameOrigin } from "@/lib/api";
 import { getCharge, linkCharge } from "@/lib/bank";
 import { env } from "@/lib/env";
-import { ingestReceipt, IngestError, type ReceiptSource } from "@/lib/receipts/ingest";
+import { startSplit } from "@/lib/photo/splits";
+import { ingestReceipt, IngestError } from "@/lib/receipts/ingest";
 import { assertUser } from "@/lib/session";
 import { canPick, loadPeople } from "@/lib/split";
 import { userWho } from "@/lib/split/shares";
@@ -12,7 +13,7 @@ const MAX_FILES = 20;
 
 /**
  * Upload receipt photos/PDFs.
- * form fields: files (1..20), mode = pages | separate, source = camera | upload,
+ * form fields: files (1..20), mode = pages | separate | split (each photo shows several receipts), source = camera | upload,
  * visibility = household | private, note,
  * forWho (who it's for, comma-separated) and paidById, when it isn't just the uploader,
  * chargeId (the bank charge this one receipt is for)
@@ -30,8 +31,8 @@ export const POST = handle(async (request: Request) => {
   const tooBig = files.find((f) => f.size > env.maxUploadBytes);
   if (tooBig) return jsonError(413, `${tooBig.name} is larger than ${Math.round(env.maxUploadBytes / 1_048_576)} MB.`);
 
-  const mode = form.get("mode") === "separate" ? "separate" : "pages";
-  const source: ReceiptSource = form.get("source") === "camera" ? "camera" : form.get("source") === "share" ? "share" : "upload";
+  const mode = form.get("mode") === "separate" ? "separate" : form.get("mode") === "split" ? "split" : "pages";
+  const source = form.get("source") === "camera" ? "camera" : form.get("source") === "share" ? "share" : "upload";
   const visibility = form.get("visibility") === "private" ? "private" : "household";
   const note = String(form.get("note") ?? "").slice(0, 500) || null;
 
@@ -46,6 +47,19 @@ export const POST = handle(async (request: Request) => {
     const ok = (w: string) => Boolean(people.get(w) && canPick(people.get(w)!, user.id));
     if (bought.forWho.length > 20 || !ok(userWho(bought.paidById)) || !bought.forWho.every(ok)) return jsonError(400, "Unknown person.");
     if (bought.paidById === user.id && bought.forWho.length === 1 && bought.forWho[0] === userWho(user.id)) bought = undefined;
+  }
+
+  if (mode === "split") {
+    const splits: { id?: string; error?: string }[] = [];
+    for (const f of files) {
+      try {
+        splits.push(await startSplit({ file: { data: Buffer.from(await f.arrayBuffer()), name: f.name }, userId: user.id, options: { source, visibility, note, bought } }));
+      } catch (err) {
+        if (!(err instanceof IngestError)) throw err;
+        splits.push({ error: err.message });
+      }
+    }
+    return Response.json({ receipts: splits.filter((x) => x.error), splits: splits.filter((x) => x.id) }, { status: splits.some((x) => x.id) ? 201 : 422, headers: { "cache-control": "no-store" } });
   }
 
   const groups = mode === "separate" ? files.map((f) => [f]) : [files];
