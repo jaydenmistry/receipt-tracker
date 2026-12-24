@@ -114,8 +114,11 @@ function changed(s: List, recent: Recent[], told = false): List {
 /** Pages that count what was just filed. */
 const LISTS = ["/", "/receipts"];
 
-/** Longest a receipt is asked after without stopping: something is wrong by then, and the Add page asks again when it's opened. */
+/** Longest a receipt is asked after while someone watches: something is wrong by then. Coming back to the app asks again. */
 const GIVE_UP = 15 * 60_000;
+
+/** Saved within this long of each other, it's one pile. */
+const SAME_PILE = 5 * 60_000;
 
 /**
  * Adding receipts, from anywhere in the app: it lives in the frame around the
@@ -161,6 +164,7 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
   const menuCamera = useRef<HTMLInputElement>(null);
   const menuFiles = useRef<HTMLInputElement>(null);
   const replacing = useRef<number | null>(null);
+  const savedAt = useRef(0);
   const urls = useRef(new Set<string>());
   useEffect(() => {
     const set = urls.current;
@@ -175,6 +179,13 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
     else scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
 
+  const justMine = () => {
+    setForWho([me]);
+    setSplitting(false);
+    setPaidById(userId);
+    setVisibility("household");
+  };
+
   // --- Following what was added ----------------------------------------------
   const page = useRef(pathname);
   useEffect(() => {
@@ -186,13 +197,7 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
     if (was === "/scan") {
       // What was about to be printed is on the list next time.
       setList((s) => ({ ...s, fresh: [] }));
-      // Who it was for holds while they add one after another, not for whatever is bought next week.
-      if (picked.length === 0) {
-        setForWho([me]);
-        setSplitting(false);
-        setPaidById(userId);
-        setVisibility("household");
-      }
+      if (picked.length === 0) justMine();
     }
   }
   const list = useRef(recent);
@@ -207,11 +212,10 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
   useEffect(() => {
     if (!waitingKey) return;
     const ids = waitingKey.split(",");
-    const started = Date.now();
+    let until = Date.now() + GIVE_UP;
     let live = true;
     const ask = async () => {
-      if (document.visibilityState !== "visible") return;
-      if (Date.now() - started > GIVE_UP) return clearInterval(timer);
+      if (document.visibilityState !== "visible" || Date.now() > until) return;
       const found = await checkOn(ids).catch(noticeStale);
       if (!found || !live) return; // Offline or signed out: again at the next tick.
       const elsewhere = page.current !== "/scan";
@@ -227,12 +231,16 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
       if (LISTS.includes(page.current)) router.refresh();
     };
     const timer = setInterval(ask, 3000);
-    // Back from the camera or another app: right away, not at the next tick.
-    document.addEventListener("visibilitychange", ask);
+    // Back from the camera or another app, maybe hours later: right away, not at the next tick.
+    const onBack = () => {
+      until = Date.now() + GIVE_UP;
+      void ask();
+    };
+    document.addEventListener("visibilitychange", onBack);
     return () => {
       live = false;
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", ask);
+      document.removeEventListener("visibilitychange", onBack);
     };
   }, [waitingKey, change, router]);
 
@@ -278,6 +286,8 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
     const all = [...picked, ...list.map(pickedFrom)];
     // Several files picked at once are usually several receipts; camera shots of one long receipt are pages.
     if (picked.length === 0) {
+      // Who the last one was for holds through a pile, not for whatever is bought next week.
+      if (Date.now() - savedAt.current > SAME_PILE) justMine();
       setSource(from);
       setSeveral(usually.get());
       setMode(from === "upload" && list.length > 1 ? "separate" : "pages");
@@ -329,6 +339,7 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
       const id = await queueUpload({ userId, files: picked.map((p) => p.file), fields });
       change((l) => [{ key: id, at: Date.now(), kind: "queued", id, receipts: receiptsCount }, ...l]);
       if (asPages) setCharge(null);
+      savedAt.current = Date.now();
       clear();
       setSheet(false);
       buzz("done");
@@ -368,6 +379,7 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
           return r.duplicate ? { ...row, kind: "duplicate", id: r.id! } : { ...row, kind: "saved", id: r.id!, status: null, preview: previews[i] };
         });
         change((l) => [...rows, ...l]);
+        savedAt.current = Date.now();
         if (asPages && rows.some((x) => x.kind !== "failed")) setCharge(null);
         clear(previews.slice(0, rows.length));
         setSheet(false);
@@ -413,9 +425,20 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
   // Files dragged in from a computer's folder, onto any page. The browser would open them and leave the app.
   const [dragged, setDragged] = useState(false);
   const stillOver = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // A picture dragged off the page itself says it's a file as well.
+  const ours = useRef(false);
+  useEffect(() => {
+    const mark = (e: DragEvent) => void (ours.current = e.type === "dragstart");
+    addEventListener("dragstart", mark);
+    addEventListener("dragend", mark);
+    return () => {
+      removeEventListener("dragstart", mark);
+      removeEventListener("dragend", mark);
+    };
+  }, []);
   useEffect(() => {
     const onOver = (e: DragEvent) => {
-      if (!e.dataTransfer?.types.includes("Files")) return;
+      if (ours.current || !e.dataTransfer?.types.includes("Files")) return;
       e.preventDefault();
       setDragged(!uploading);
       // Comes again and again for as long as they hold it over the page. Not every browser says when they've left.
@@ -423,7 +446,7 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
       stillOver.current = setTimeout(() => setDragged(false), 600);
     };
     const onDrop = (e: DragEvent) => {
-      if (!e.dataTransfer?.types.includes("Files")) return;
+      if (ours.current || !e.dataTransfer?.types.includes("Files")) return;
       e.preventDefault();
       clearTimeout(stillOver.current);
       setDragged(false);
