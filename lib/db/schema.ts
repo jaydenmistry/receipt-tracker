@@ -517,7 +517,7 @@ export const warranties = pgTable(
     returnBy: date("return_by"),
     warrantyUntil: date("warranty_until"),
     notes: text("notes"),
-    /** active | dismissed */
+    /** active | dismissed | returned */
     status: text("status").notNull().default("active"),
     /** Set when the return window is settled (kept or returned) while the warranty stays tracked. */
     returnClosedAt: timestamp("return_closed_at", { withTimezone: true }),

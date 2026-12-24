@@ -1,24 +1,45 @@
 "use client";
 
-import { Check, Loader2, Plus, Undo2 } from "lucide-react";
+import { Loader2, Plus, Undo2 } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import { Sheet } from "@/components/Sheet";
-import { closeTracking, reopenTracking, trackPurchase } from "./actions";
+import { toast } from "@/components/Toaster";
+import { closeTracking, type Outcome, reopenTracking, trackPurchase } from "./actions";
 
-/** Done (close a return window or a whole warranty) or Track again (reopen). */
-export function WarrantyToggle({ id, closed, part = "all" }: { id: string; closed: boolean; part?: "return" | "all" }) {
+/** "I kept it" or "I returned it" while something can still go back, or an end to a warranty's reminders. The toast can undo any of them. */
+export function TrackingButtons({ id, part }: { id: string; part: "return" | "warranty" }) {
   const [pending, start] = useTransition();
-  const title = closed ? "Track again" : part === "return" ? "Done with the return window (kept or returned it)" : "Done with this (no longer own it, or the warranty is used up)";
+  const close = (how: Outcome, message: string) =>
+    start(async () => {
+      const r = await closeTracking(id, how);
+      if (!r.ok) return void toast({ message: r.error, tone: "error" });
+      toast({ message, action: { label: "Undo", run: () => void reopenTracking(id, how).then((u) => !u.ok && toast({ message: u.error, tone: "error" })) } });
+    });
+  const button = "btn-secondary h-auto min-h-11 flex-1 px-3 py-1.5 text-callout whitespace-nowrap sm:flex-none";
+  if (part === "warranty") {
+    return (
+      <button type="button" className="btn-ghost hit -mr-2 min-h-9 px-2 text-callout text-ink-2" disabled={pending} onClick={() => close("stop", "No more reminders about it")}>
+        Stop tracking
+      </button>
+    );
+  }
   return (
-    <button
-      type="button"
-      className="btn-ghost min-h-8 px-2 text-footnote"
-      disabled={pending}
-      onClick={() => start(async () => void (await (closed ? reopenTracking(id) : closeTracking(id, part))))}
-      title={title}
-    >
-      {pending ? <Loader2 size={14} className="animate-spin" /> : closed ? <Undo2 size={14} /> : <Check size={14} />}
-      {closed ? "Track again" : "Done"}
+    <span className="flex w-full gap-2 sm:w-auto">
+      <button type="button" className={button} disabled={pending} onClick={() => close("kept", "Kept. No more reminders to return it.")}>
+        I kept it
+      </button>
+      <button type="button" className={button} disabled={pending} onClick={() => close("returned", "Returned. Add the refund receipt too, so it comes off your spending.")}>
+        I returned it
+      </button>
+    </span>
+  );
+}
+
+export function TrackAgain({ id }: { id: string }) {
+  const [pending, start] = useTransition();
+  return (
+    <button type="button" className="btn-ghost hit -mr-2 min-h-9 shrink-0 px-2 text-callout" disabled={pending} onClick={() => start(async () => void (await reopenTracking(id)))}>
+      {pending ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Undo2 size={15} aria-hidden />} Track again
     </button>
   );
 }

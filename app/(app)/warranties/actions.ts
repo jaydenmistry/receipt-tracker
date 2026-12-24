@@ -53,24 +53,24 @@ export async function trackPurchase(raw: z.infer<typeof TrackInput>): Promise<Ac
 }
 
 /**
- * "Done" on a return window closes just the return (the warranty stays
- * tracked); "Done" on a warranty, or on a row that has nothing but a return,
- * closes the whole thing. "Track again" reopens both.
+ * What became of it. "kept": the return window is over, and a warranty goes
+ * on. "returned": it's gone, so there's nothing left to track. "stop": no
+ * more reminders about it.
  */
-export async function closeTracking(id: string, part: "return" | "all"): Promise<ActionResult> {
-  return updateTracking(id, async (w) => {
-    const closeAll = part === "all" || !w.warrantyUntil;
-    return closeAll ? { status: "dismissed" } : { returnClosedAt: new Date() };
-  });
+export type Outcome = "kept" | "returned" | "stop";
+
+export async function closeTracking(id: string, how: Outcome): Promise<ActionResult> {
+  return updateTracking(id, (w) => (how === "returned" ? { status: "returned" } : how === "kept" && w.warrantyUntil ? { returnClosedAt: new Date() } : { status: "dismissed" }));
 }
 
-export async function reopenTracking(id: string): Promise<ActionResult> {
-  return updateTracking(id, async () => ({ status: "active", returnClosedAt: null }));
+/** Tracks it again. `after` "stop", a return settled before that stays settled. */
+export async function reopenTracking(id: string, after: Outcome = "kept"): Promise<ActionResult> {
+  return updateTracking(id, () => ({ status: "active", ...(after === "stop" ? {} : { returnClosedAt: null }) }));
 }
 
 async function updateTracking(
   id: string,
-  change: (w: typeof schema.warranties.$inferSelect) => Promise<Partial<typeof schema.warranties.$inferInsert>>,
+  change: (w: typeof schema.warranties.$inferSelect) => Partial<typeof schema.warranties.$inferInsert>,
 ): Promise<ActionResult> {
   try {
     if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "Unknown item." };
@@ -79,7 +79,7 @@ async function updateTracking(
     await editableReceipt(w.receiptId);
     await db
       .update(schema.warranties)
-      .set({ ...(await change(w)), updatedAt: new Date() })
+      .set({ ...change(w), updatedAt: new Date() })
       .where(eq(schema.warranties.id, id));
     refresh();
     return { ok: true };

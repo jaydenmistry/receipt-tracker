@@ -5,6 +5,7 @@ import { cardHolder, cardNames, receiptCharges } from "@/lib/bank";
 import { env } from "@/lib/env";
 import { centsToInput, formatDate, money } from "@/lib/format";
 import { questionsFor } from "@/lib/questions";
+import { todayIso } from "@/lib/receipts/extract";
 import { categoryOptions, getReceiptDetail } from "@/lib/receipts/queries";
 import { reasonLabel } from "@/lib/review";
 import { ASKS, purchaseOffers, returnsAround } from "@/lib/returns";
@@ -17,7 +18,7 @@ import { ChargeRow } from "./ChargeRow";
 import { DuplicateBanner } from "./DuplicateBanner";
 import { ReceiptView } from "./ReceiptView";
 import { GivenBack, ReturnOf } from "./ReturnRows";
-import { TrackPurchaseForm, WarrantyToggle } from "../../warranties/WarrantyControls";
+import { TrackAgain, TrackingButtons, TrackPurchaseForm } from "../../warranties/WarrantyControls";
 
 export const metadata = { title: "Receipt" };
 
@@ -68,6 +69,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   const isReturn = (receipt.totalCents ?? 0) < 0 || items.some((i) => i.returned);
   const cameBack = new Set(around.back.flatMap((x) => x.lines));
   const editable = user.role !== "viewer"; // it was found, so they can see it
+  const today = todayIso();
   const split = splits.get(receipt.id);
   const forWho = split?.people ?? (receipt.ownerId ? [{ who: userWho(receipt.ownerId), cents: null }] : []);
   const shares = split && receipt.totalCents !== null ? shareOut(splitInput({ ...receipt, totalCents: receipt.totalCents }, split, items)) : null;
@@ -202,26 +204,27 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
       )}
       {warranties.length > 0 && (
         <Group title="Warranty and returns" id="g-warranty">
-          {warranties.map((w) => (
-            <div key={w.id} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 ${w.status !== "active" || w.wentBack ? "text-ink-3" : ""}`}>
-              <span className="flex items-center gap-2 text-body">
-                <ShieldCheck size={17} className="shrink-0 text-accent" aria-hidden />
-                {w.itemName}
-              </span>
-              <span className="flex items-center gap-1 text-callout text-ink-2">
-                {w.wentBack ? (
-                  "Returned"
-                ) : (
-                  <>
-                    {w.returnBy && <>Return by {formatDate(w.returnBy)}</>}
-                    {w.returnBy && w.warrantyUntil && " · "}
-                    {w.warrantyUntil && <>Warranty to {formatDate(w.warrantyUntil)}</>}
-                    {editable && <WarrantyToggle id={w.id} closed={w.status !== "active"} />}
-                  </>
-                )}
-              </span>
-            </div>
-          ))}
+          {warranties.map((w) => {
+            const back = w.wentBack || w.status === "returned";
+            const over = back || w.status !== "active";
+            const canGoBack = !over && w.returnBy !== null && w.returnBy >= today && !w.returnClosedAt;
+            return (
+              <div key={w.id} className={`space-y-2.5 px-4 py-2.5 ${over ? "text-ink-3" : ""}`}>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                  <span className="flex min-w-0 items-center gap-2 text-body">
+                    <ShieldCheck size={17} className="shrink-0 text-accent" aria-hidden />
+                    <span className="min-w-0">{w.itemName}</span>
+                  </span>
+                  <span className="flex flex-wrap items-center gap-x-2 text-callout text-ink-2">
+                    {back ? "Returned" : [w.returnBy && !w.returnClosedAt && `Return by ${formatDate(w.returnBy, "day")}`, w.warrantyUntil && `Warranty until ${formatDate(w.warrantyUntil, "month")}`].filter(Boolean).join(" · ")}
+                    {editable && !w.wentBack && over && <TrackAgain id={w.id} />}
+                    {editable && !over && !canGoBack && <TrackingButtons id={w.id} part="warranty" />}
+                  </span>
+                </div>
+                {editable && canGoBack && <TrackingButtons id={w.id} part="return" />}
+              </div>
+            );
+          })}
         </Group>
       )}
       {editable && receipt.status !== "processing" && !((receipt.totalCents ?? 0) < 0) && (

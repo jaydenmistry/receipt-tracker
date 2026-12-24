@@ -38,7 +38,7 @@ export function centsToInput(cents: number | null | undefined): string {
 }
 
 /** Dates are stored as "YYYY-MM-DD" strings (no timezone games). */
-export function formatDate(iso: string | null | undefined, style: "short" | "long" | "month" = "short"): string {
+export function formatDate(iso: string | null | undefined, style: "short" | "long" | "month" | "day" = "short"): string {
   if (!iso) return "—";
   const [y, m, d] = iso.split("-").map(Number);
   if (!y || !m) return iso;
@@ -48,7 +48,9 @@ export function formatDate(iso: string | null | undefined, style: "short" | "lon
       ? { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }
       : style === "month"
         ? { month: "long", year: "numeric", timeZone: "UTC" }
-        : { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" };
+        : style === "day"
+          ? { month: "short", day: "numeric", timeZone: "UTC" }
+          : { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" };
   return new Intl.DateTimeFormat("en-US", opts).format(date);
 }
 
