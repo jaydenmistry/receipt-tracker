@@ -261,9 +261,9 @@ async function statusesWhere(where: SQL): Promise<ReceiptStatus[]> {
 }
 
 /** What this person added today, the last one first. Just after midnight, the last few hours too. Not ones typed in or made from a bank charge: there's no paper to put away. */
-export async function addedToday(userId: string, tz: string): Promise<ReceiptStatus[]> {
+export async function addedToday(userId: string, tz: string): Promise<{ /** When this was: "today" doesn't stay true. */ at: number; list: ReceiptStatus[] }> {
   const since = sql`least(date_trunc('day', now() at time zone ${tz}) at time zone ${tz}, now() - interval '3 hours')`;
-  return statusesWhere(and(eq(r.uploadedById, userId), visibleTo(userId), ne(r.source, "manual"), gte(r.createdAt, since))!);
+  return { at: Date.now(), list: await statusesWhere(and(eq(r.uploadedById, userId), visibleTo(userId), ne(r.source, "manual"), gte(r.createdAt, since))!) };
 }
 
 export async function reviewCount(userId: string): Promise<number> {

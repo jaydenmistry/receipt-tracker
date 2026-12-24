@@ -13,6 +13,8 @@ import type { ReceiptStatus } from "@/lib/receipts/queries";
 import { ShareFromIphone } from "./ShareFromIphone";
 
 const noChange = () => () => {};
+const NONE: ReceiptStatus[] = [];
+const STALE = 12 * 3_600_000;
 /** Apps on Android can share into this one (app/manifest.ts); on an iPhone they can't. */
 const phone = () => (/Android/.test(navigator.userAgent) ? "android" : /iPhone|iPad/.test(navigator.userAgent) ? "iphone" : null);
 
@@ -20,23 +22,26 @@ const phone = () => (/Android/.test(navigator.userAgent) ? "android" : /iPhone|i
  * The Add page: what was added today, each one printed as it's done. Taking
  * the photo and saving it happen in components/capture, which every page has.
  */
-export function ScanClient({ today, charge: asked, aiNote, maxMb, forwardTo, email }: { today: ReceiptStatus[]; /** Opened from a bank charge with no receipt: the photo is for that one. */ charge: { id: string; label: string } | null; aiNote: string | null; maxMb: number; forwardTo: string | null; /** Their own. */ email: string }) {
+export function ScanClient({ today: sent, at, charge: asked, aiNote, maxMb, forwardTo, email }: { today: ReceiptStatus[]; /** When that list was made. */ at: number; /** Opened from a bank charge with no receipt: the photo is for that one. */ charge: { id: string; label: string } | null; aiNote: string | null; maxMb: number; forwardTo: string | null; /** Their own. */ email: string }) {
   const { recent, brought, bring, lookAgain, fresh, printed, follow, takePhoto, chooseFiles, add, charge, setCharge, error, setError } = useCapture();
   const [landed, setLanded] = useState<string | null>(null);
   const on = useSyncExternalStore(noChange, phone, () => null);
 
-  // The server's list is the truth when the page opens; the rest is followed from there.
+  // The server's list is the truth when the page opens; the rest is followed from there. Offline, the page is a copy that can be days old.
+  const [now] = useState(() => Date.now());
+  const today = now - at > STALE ? NONE : sent;
   useEffect(() => bring(today), [bring, today]);
   // Gone back to, the page can be the browser's copy from before.
   useEffect(() => lookAgain(), [lookAgain]);
-  const [now] = useState(() => Date.now());
   const rows = brought === today ? recent : bringIn(recent, today, now);
 
+  // Once: a refresh doesn't bring back what they said it isn't for.
+  const [chargeId, label] = [asked?.id, asked?.label];
   useEffect(() => {
-    if (!asked) return;
-    setCharge(asked);
+    if (!chargeId || !label) return;
+    setCharge({ id: chargeId, label });
     return () => setCharge(null);
-  }, [asked, setCharge]);
+  }, [chargeId, label, setCharge]);
 
   // Files shared from another app arrive via the service worker's cache.
   useEffect(() => {

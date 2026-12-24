@@ -38,7 +38,8 @@ export default async function ScanPage({ searchParams }: { searchParams: Promise
       <PageBody className="space-y-6">
         <ScanClient
           key={charge?.id}
-          today={today}
+          today={today.list}
+          at={today.at}
           charge={charge && charge.state !== "auto" && charge.state !== "confirmed" ? { id: charge.id, label: `${charge.store} · ${money(charge.cents)} · ${formatDate(charge.date)}` } : null}
           aiNote={aiNote}
           maxMb={Math.round(env.maxUploadBytes / 1_048_576)}
