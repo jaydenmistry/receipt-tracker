@@ -1,5 +1,5 @@
 import { Lock } from "lucide-react";
-import { initials } from "@/lib/format";
+import { initial } from "@/lib/format";
 import { STATUS_LABELS } from "@/lib/review";
 
 export function StatusBadge({ status }: { status: string }) {
@@ -30,11 +30,12 @@ export function Avatar({ name, color, size = 28 }: { name: string; color: string
   return (
     <span
       className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white"
-      style={{ backgroundColor: color, width: size, height: size, fontSize: Math.round(size * 0.4) }}
+      style={{ backgroundColor: color, width: size, height: size, fontSize: Math.round(size * 0.55) }}
       title={name}
+      role="img"
       aria-label={name}
     >
-      {initials(name)}
+      {initial(name)}
     </span>
   );
 }
