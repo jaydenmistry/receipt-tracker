@@ -4,6 +4,7 @@ import { Check, Fingerprint, KeyRound, Loader2, LogOut, Monitor, Moon, Plus, Sun
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { GoogleIcon } from "@/components/GoogleIcon";
+import { Sheet } from "@/components/Sheet";
 import { authClient } from "@/lib/client/auth-client";
 import type { Appearance } from "@/lib/appearance";
 import { deviceLabel } from "@/lib/device";
@@ -188,6 +189,18 @@ export function Passkeys({ passkeys }: { passkeys: { id: string; name: string; a
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const [removing, setRemoving] = useState<string | null>(null);
+  // Kept while the sheet closes, so its words don't change on the way out.
+  const [asked, setAsked] = useState<{ id: string; name: string } | null>(null);
+  const [asking, setAsking] = useState(false);
+  async function remove(id: string) {
+    setNote(null);
+    setRemoving(id);
+    const res = await authClient.passkey.deletePasskey({ id });
+    setRemoving(null);
+    setAsking(false);
+    if (res.error) setNote({ ok: false, text: res.error.message ?? "Couldn't remove it." });
+    else router.refresh();
+  }
   return (
     <div className="space-y-3">
       {passkeys.length > 0 && (
@@ -204,16 +217,13 @@ export function Passkeys({ passkeys }: { passkeys: { id: string; name: string; a
               </div>
               <button
                 type="button"
-                className="btn-ghost size-9 min-h-9 p-0 text-ink-3 hover:text-bad"
+                className="btn-ghost hit size-9 min-h-9 p-0 text-ink-3 hover:text-bad"
                 aria-label={`Remove passkey ${p.name}`}
+                aria-haspopup="dialog"
                 disabled={removing === p.id}
-                onClick={async () => {
-                  if (!confirm(`Remove the passkey "${p.name}"? You won't be able to sign in with it any more.`)) return;
-                  setRemoving(p.id);
-                  const res = await authClient.passkey.deletePasskey({ id: p.id });
-                  setRemoving(null);
-                  if (res.error) setNote({ ok: false, text: res.error.message ?? "Couldn't remove it." });
-                  else router.refresh();
+                onClick={() => {
+                  setAsked(p);
+                  setAsking(true);
                 }}
               >
                 {removing === p.id ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
@@ -222,6 +232,24 @@ export function Passkeys({ passkeys }: { passkeys: { id: string; name: string; a
           ))}
         </ul>
       )}
+      <Sheet
+        open={asking}
+        onClose={() => removing === null && setAsking(false)}
+        title={`Remove ${asked?.name ?? "it"}?`}
+        description="You won’t be able to sign in with it any more."
+        footer={
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="btn-secondary h-auto min-h-12 py-2" disabled={removing !== null} onClick={() => setAsking(false)}>
+              Keep it
+            </button>
+            <button type="button" className="btn-danger h-auto min-h-12 py-2" disabled={removing !== null} onClick={() => asked && remove(asked.id)}>
+              {removing !== null && <Loader2 size={17} className="animate-spin" aria-hidden />} Remove
+            </button>
+          </div>
+        }
+      >
+        {null}
+      </Sheet>
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
