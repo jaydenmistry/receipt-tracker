@@ -120,6 +120,17 @@ export const env = {
     const port = int("SMTP_PORT", 465);
     return { host, port, secure: port === 465, user, pass, from: read("SMTP_FROM") ?? user };
   },
+  /** Connecting to banks. All three, in the app and the worker, or it's off. */
+  get plaid() {
+    const clientId = read("PLAID_CLIENT_ID");
+    const secret = read("PLAID_SECRET");
+    const tokenKey = read("PLAID_TOKEN_KEY");
+    if (!clientId || !secret || !tokenKey || tokenKey.length < 32) return null;
+    const which = read("PLAID_ENV") ?? "production";
+    // A stand-in on this computer, for tests. Never anywhere else: it gets the keys.
+    const url = which === "sandbox" ? "https://sandbox.plaid.com" : /^http:\/\/127\.0\.0\.1:\d+$/.test(which) ? which : "https://production.plaid.com";
+    return { clientId, secret, tokenKey, url };
+  },
   get discordWebhookUrl() {
     return read("DISCORD_WEBHOOK_URL");
   },
