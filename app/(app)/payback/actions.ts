@@ -182,7 +182,7 @@ export async function addContact(raw: z.infer<typeof Contact>): Promise<Result<{
     const color = [...PERSON_COLORS].sort((x, y) => people.filter((p) => p.color === x).length - people.filter((p) => p.color === y).length)[0]!;
     const [made] = await db.insert(schema.contacts).values({ ...v, color, addedById: user.id }).returning({ id: schema.contacts.id });
     refresh();
-    return { ok: true, person: { who: contactWho(made!.id), name: v.name, short: shortNames([v.name, ...people.map((p) => p.name)])[0]!, color, household: v.household, groupId: null } };
+    return { ok: true, person: { who: contactWho(made!.id), name: v.name, short: shortNames([v.name, ...people.map((p) => p.name)])[0]!, color, household: v.household, groupId: null, group: null } };
   } catch (err) {
     return fail(err);
   }

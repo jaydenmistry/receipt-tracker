@@ -1,14 +1,16 @@
 "use client";
 
-import { Check, Loader2, Plus } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 import { useId, useState, useTransition } from "react";
-import { Avatar } from "@/components/Badges";
 import { FieldRow, sheetInput } from "@/components/Grouped";
+import { PeoplePicker, personChip } from "@/components/PeoplePicker";
 import { Sheet } from "@/components/Sheet";
 import { SwitchField } from "@/components/Switch";
 import { toast } from "@/components/Toaster";
+import { UnsavedFooter, useUnsaved } from "@/components/Unsaved";
 import { centsToInput, money, parseMoney } from "@/lib/format";
 import type { PersonOption } from "@/lib/split";
+import { choices, justOne, sameWho } from "@/lib/split/choices";
 import { isContact, lineWeight, shareOut, type SplitMode, userWho, type Who } from "@/lib/split/shares";
 import { addContact, setSplit } from "../../payback/actions";
 
@@ -40,6 +42,17 @@ const MODES: { mode: SplitMode; label: string }[] = [
   { mode: "item", label: "Items" },
 ];
 
+/** Everyone it's for pays together, in equal parts: to anyone else that's one choice, "Parents". */
+export const wholeGroup = (split: Pick<SplitView, "people" | "mode" | "everyone">, me: string) =>
+  split.people.length > 1 && split.mode === "even"
+    ? choices(split.everyone, userWho(me)).find((c) =>
+        sameWho(
+          c.who,
+          split.people.map((p) => p.who),
+        ),
+      )
+    : undefined;
+
 /** Who paid, who it's for, and how it's divided. Mount with a fresh key each time it opens. */
 export function SplitSheet({ open, onClose, receiptId, total, split, items, isPrivate, me }: { open: boolean; onClose: () => void; receiptId: string; total: number; split: SplitView; items: SplitItem[]; isPrivate: boolean; me: string }) {
   const id = useId();
@@ -57,7 +70,12 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
-  const several = picked.length > 1;
+  const all = choices(everyone, userWho(me));
+  const [splitting, setSplitting] = useState(split.people.length > 1 && !wholeGroup(split, me));
+  const several = splitting && picked.length > 1;
+  // For one item, people who pay together are one choice, if all of them are in on it.
+  const together = all.filter((c) => c.plural && c.who.every((w) => picked.includes(w)));
+  const sides = [...all.filter((c) => !c.plural && picked.includes(c.who[0]!) && !together.some((g) => g.who.includes(c.who[0]!))), ...together].sort((a, b) => all.indexOf(a) - all.indexOf(b));
   // Discounts aren't anyone's: they come off everyone's items in proportion.
   const countable = items.filter((i) => lineWeight(i.cents, total) > 0);
   const whoFor = (i: SplitItem) => (lineWho[i.id] ?? []).filter((w) => picked.includes(w));
@@ -75,11 +93,19 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
   const people = picked.map((who) => ({ who, cents: several && mode === "amount" ? centsFor(who) : null }));
   const { parts } = shareOut({ total, payer, mode: several ? mode : "even", people, lines: items.map((i) => ({ cents: i.cents, who: whoFor(i) })) });
 
+  // People who pay together owe as one.
   const group = (who: Who) => person(who)?.groupId ?? who;
-  const owing = [...parts].filter(([who, cents]) => cents !== 0 && group(who) !== group(payer));
+  const owing = [
+    ...Map.groupBy(
+      [...parts].filter(([who, cents]) => cents !== 0 && group(who) !== group(payer)),
+      ([who]) => group(who),
+    ).values(),
+  ].map((l) => ({
+    who: l.some(([w]) => w === userWho(me)) ? "You owe" : l.length > 1 ? `${person(l[0]![0])!.group} owe` : `${label(l[0]![0])} owes`,
+    cents: l.reduce((s, [, c]) => s + c, 0),
+  }));
   const newEyes = isPrivate ? picked.filter((w) => !isContact(w) && w !== userWho(me) && !split.people.some((p) => p.who === w)) : [];
 
-  const toggle = (who: Who) => setPicked((l) => (l.includes(who) ? l.filter((x) => x !== who) : [...l, who]));
   const save = () =>
     start(async () => {
       setError(null);
@@ -94,25 +120,20 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
       const r = await addContact(adding!);
       if (!r.ok) return setError(r.error);
       setAdded((l) => [...l, r.person]);
-      setPicked((l) => [...l, r.person.who]);
+      setPicked((l) => (splitting ? [...l, r.person.who] : [r.person.who]));
       setAdding(null);
     });
 
-  const chip = (on: boolean) => `pressable flex min-h-11 items-center gap-2 rounded-full border py-1 pr-3.5 pl-1.5 text-callout ${on ? "border-accent bg-accent-soft text-ink" : "border-line bg-surface text-ink-2"}`;
   const block = "divide-y divide-line overflow-hidden rounded-2xl bg-surface-2";
+  const { asking, onHold } = useUnsaved(JSON.stringify([payer, picked, several && mode, several && mode === "amount" && typed, several && mode === "item" && lineWho]));
+  const saveButton = (
+    <button type="button" className="btn-primary h-12 w-full text-body" disabled={!ready || pending} onClick={save}>
+      {pending && <Loader2 size={18} className="animate-spin" aria-hidden />} Save
+    </button>
+  );
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title="Who’s it for?"
-      description={`${money(total)} in total`}
-      footer={
-        <button type="button" className="btn-primary h-12 w-full text-body" disabled={!ready || pending} onClick={save}>
-          {pending && <Loader2 size={18} className="animate-spin" aria-hidden />} Save
-        </button>
-      }
-    >
+    <Sheet open={open} onClose={onClose} onHold={pending ? undefined : onHold} title="Who’s it for?" description={`${money(total)} in total`} footer={asking ? <UnsavedFooter onDiscard={onClose}>{saveButton}</UnsavedFooter> : saveButton}>
       <div className="space-y-4">
         <div className={block}>
           <FieldRow label="Paid by" htmlFor={`${id}-payer`}>
@@ -121,26 +142,36 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
                 .filter((p) => !isContact(p.who))
                 .map((p) => (
                   <option key={p.who} value={p.who}>
-                    {p.who === userWho(me) ? `${p.name} (me)` : p.name}
+                    {p.who === userWho(me) ? "Me" : p.name}
                   </option>
                 ))}
             </select>
           </FieldRow>
         </div>
 
-        <div role="group" aria-label="For" className="flex flex-wrap gap-2">
-          {everyone.map((p) => (
-            <button key={p.who} type="button" aria-pressed={picked.includes(p.who)} className={chip(picked.includes(p.who))} onClick={() => toggle(p.who)}>
-              <Avatar name={p.name} color={p.color} size={28} />
-              {label(p.who)}
-              {picked.includes(p.who) && <Check size={15} className="text-accent" aria-hidden />}
+        <div>
+          <div className="mb-1 flex items-center justify-between gap-3 px-1">
+            <span className="text-footnote font-semibold text-ink-2">For</span>
+            <button
+              type="button"
+              className="hit min-h-9 text-callout font-medium text-accent"
+              aria-pressed={splitting}
+              onClick={() => {
+                setSplitting(!splitting);
+                if (splitting) setPicked((l) => justOne(l, all));
+              }}
+            >
+              {splitting ? "Don’t split" : "Split it"}
             </button>
-          ))}
-          {!adding && (
-            <button type="button" className={`${chip(false)} pl-3 text-accent`} onClick={() => setAdding({ name: "", household: false })}>
-              <Plus size={17} aria-hidden /> Someone else
-            </button>
-          )}
+          </div>
+          <PeoplePicker aria-label="For" choices={all} picked={picked} splitting={splitting} onPick={setPicked}>
+            {!adding && (
+              <button type="button" className={`${personChip(false)} pl-3 text-accent`} onClick={() => setAdding({ name: "", household: false })}>
+                <Plus size={17} aria-hidden /> Someone else
+              </button>
+            )}
+          </PeoplePicker>
+          {splitting && picked.length < 2 && !adding && <p className="px-1 pt-2 text-footnote text-ink-2">Tap everyone who’s in on it.</p>}
         </div>
 
         {adding && (
@@ -186,11 +217,11 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
                         <span className="tnum shrink-0 text-ink-2">{money(i.cents)}</span>
                       </span>
                       <span role="group" aria-label={`${i.name} is for`} className="flex flex-wrap gap-2">
-                        {picked.map((who) => {
-                          const on = whoFor(i).includes(who);
+                        {sides.map((c) => {
+                          const on = c.who.every((w) => whoFor(i).includes(w));
                           return (
-                            <button key={who} type="button" aria-pressed={on} className={`pressable min-h-11 rounded-full border px-3.5 text-callout ${on ? "border-accent bg-accent-soft text-ink" : "border-line bg-surface text-ink-2"}`} onClick={() => setLineWho((s) => ({ ...s, [i.id]: on ? whoFor(i).filter((w) => w !== who) : [...whoFor(i), who] }))}>
-                              {label(who)}
+                            <button key={c.key} type="button" aria-pressed={on} className={`pressable min-h-11 rounded-full border px-3.5 text-callout ${on ? "border-accent bg-accent-soft text-ink" : "border-line bg-surface text-ink-2"}`} onClick={() => setLineWho((s) => ({ ...s, [i.id]: on ? whoFor(i).filter((w) => !c.who.includes(w)) : [...new Set([...whoFor(i), ...c.who])] }))}>
+                              {c.label}
                             </button>
                           );
                         })}
@@ -202,9 +233,9 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
                 {undecided.length > 0 && (
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <span className="text-callout text-ink-2">Give the {undecided.length === countable.length ? "items" : `other ${undecided.length}`} to</span>
-                    {picked.map((who) => (
-                      <button key={who} type="button" className="pressable min-h-11 rounded-full border border-line bg-surface px-3.5 text-callout text-accent" onClick={() => setLineWho((s) => ({ ...s, ...Object.fromEntries(undecided.map((i) => [i.id, [who]])) }))}>
-                        {label(who)}
+                    {sides.map((c) => (
+                      <button key={c.key} type="button" className="pressable min-h-11 rounded-full border border-line bg-surface px-3.5 text-callout text-accent" onClick={() => setLineWho((s) => ({ ...s, ...Object.fromEntries(undecided.map((i) => [i.id, c.who])) }))}>
+                        {c.label}
                       </button>
                     ))}
                   </div>
@@ -245,7 +276,7 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
 
         {ready && owing.length > 0 && (
           <p className="px-4 text-callout text-ink-2" role="status">
-            {owing.map(([who, cents]) => `${label(who) === "Me" ? "You owe" : `${label(who)} owes`} ${payer === userWho(me) ? "you" : label(payer)} ${money(cents)}`).join(". ")}.
+            {owing.map((o) => `${o.who} ${payer === userWho(me) ? "you" : label(payer)} ${money(o.cents)}`).join(". ")}.
           </p>
         )}
         {newEyes.length > 0 && <p className="px-4 text-callout text-ink-2">This receipt is private. {newEyes.map(label).join(" and ")} will be able to see it.</p>}

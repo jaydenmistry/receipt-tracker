@@ -26,21 +26,25 @@ export interface Person {
   /** For contacts: who added them. */
   addedById: string | null;
   groupId: string | null;
+  /** What the people they pay with are called together: "Parents". */
+  group: string | null;
 }
 
 /** Everyone a receipt or payment can name, removed ones too. Accounts first. */
 export async function loadPeople(): Promise<Map<Who, Person>> {
   const c = schema.contacts;
-  const [users, contacts] = await Promise.all([
+  const [users, contacts, groups] = await Promise.all([
     db.select({ id: schema.user.id, name: schema.user.name, color: schema.user.color, disabled: schema.user.disabled, groupId: schema.user.settleGroupId }).from(schema.user).orderBy(asc(schema.user.createdAt)),
     db.select().from(c).orderBy(asc(c.createdAt)),
+    db.select().from(schema.settleGroups),
   ]);
-  const people: Omit<Person, "short">[] = [
+  const groupName = new Map(groups.map((g) => [g.id, g.name]));
+  const people: Omit<Person, "short" | "group">[] = [
     ...users.map((u) => ({ who: userWho(u.id), name: u.name, color: u.color, household: true, active: !u.disabled, addedById: null, groupId: u.groupId })),
     ...contacts.map((x) => ({ who: contactWho(x.id), name: x.name, color: x.color, household: x.household, active: !x.archived, addedById: x.addedById, groupId: x.settleGroupId })),
   ];
   const short = shortNames(people.map((p) => p.name));
-  return new Map(people.map((p, i) => [p.who, { ...p, short: short[i]! }]));
+  return new Map(people.map((p, i) => [p.who, { ...p, short: short[i]!, group: (p.groupId && groupName.get(p.groupId)) ?? null }]));
 }
 
 /** Friends are only offered to whoever added them. */
@@ -54,13 +58,14 @@ export interface PersonOption {
   household: boolean;
   /** People who pay together don't owe each other. */
   groupId: string | null;
+  group: string | null;
 }
 
 export async function peopleToPick(userId: string): Promise<PersonOption[]> {
   return [...(await loadPeople()).values()].filter((p) => canPick(p, userId)).map(toOption);
 }
 
-export const toOption = ({ who, name, short, color, household, groupId }: Person): PersonOption => ({ who, name, short, color, household, groupId });
+export const toOption = ({ who, name, short, color, household, groupId, group }: Person): PersonOption => ({ who, name, short, color, household, groupId, group });
 
 /** Everyone whose spending is the household's, for "whose spending": accounts, then relatives without one. */
 export async function spenders(): Promise<{ id: string; name: string; short: string; color: string }[]> {

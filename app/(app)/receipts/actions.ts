@@ -55,9 +55,9 @@ const SaveInput = z.object({
   cardLast4: z.string().regex(/^(\d{4})?$/),
   categoryId: uuid.nullable(),
   taxType,
-  /** Who paid and who it's for, when changed here: a person, or "split" to keep it split. */
+  /** Who paid and who it's for, when changed here: a person, everyone who pays together (with commas), or "split" to keep it split. */
   paidById: z.string().max(100).optional(),
-  forWho: z.string().max(110).optional(),
+  forWho: z.string().max(1000).optional(),
   visibility: z.enum(["household", "private"]),
   notes: z.string().max(2000),
   returnBy: z.string().regex(ISO).or(z.literal("")),
@@ -108,11 +108,11 @@ export async function saveReceipt(raw: SaveReceiptInput): Promise<ActionResult> 
     }
 
     const payer = input.paidById && input.paidById !== (receipt.paidById ?? receipt.ownerId) ? input.paidById : null;
-    const forWho = input.forWho && input.forWho !== "split" ? input.forWho : null;
+    const forWho = input.forWho && input.forWho !== "split" ? [...new Set(input.forWho.split(","))] : null;
     if (payer || forWho) {
       const everyone = await loadPeople();
       const ok = (w: string) => Boolean(everyone.get(w) && canPick(everyone.get(w)!, user.id));
-      if ((payer && !ok(`u:${payer}`)) || (forWho && !ok(forWho))) return { ok: false, error: "Unknown person." };
+      if ((payer && !ok(`u:${payer}`)) || (forWho && !forWho.every(ok))) return { ok: false, error: "Unknown person." };
     }
 
     const typed = input.merchantName ? tidyMerchantName(input.merchantName) : null;
@@ -196,7 +196,7 @@ export async function saveReceipt(raw: SaveReceiptInput): Promise<ActionResult> 
         .where(eq(schema.receipts.id, receipt.id));
 
       const paidById = payer ?? receipt.paidById ?? receipt.ownerId ?? user.id;
-      if (forWho) await saveSplit(tx, receipt.id, { paidById, mode: "even", people: [{ who: forWho, cents: null }], lines: [] });
+      if (forWho) await saveSplit(tx, receipt.id, { paidById, mode: "even", people: forWho.map((who) => ({ who, cents: null })), lines: [] });
       else if (payer) await tx.update(schema.receipts).set({ paidById, splitAt: now }).where(eq(schema.receipts.id, receipt.id));
 
       if (input.learnRule && merchant && input.categoryId) {

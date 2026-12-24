@@ -5,8 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { checkOn } from "@/app/(app)/receipts/actions";
-import { Avatar } from "@/components/Badges";
 import { FieldRow, sheetInput } from "@/components/Grouped";
+import { PeoplePicker } from "@/components/PeoplePicker";
 import { Sheet } from "@/components/Sheet";
 import { SwitchField } from "@/components/Switch";
 import { toast } from "@/components/Toaster";
@@ -19,6 +19,7 @@ import { noticeStale } from "@/lib/client/version";
 import { money, plural } from "@/lib/format";
 import type { ReceiptStatus } from "@/lib/receipts/queries";
 import type { PersonOption } from "@/lib/split";
+import { choices, justOne } from "@/lib/split/choices";
 import { isContact, userWho, type Who } from "@/lib/split/shares";
 import { bringIn, isReading, justDone, type Recent, startReading, withStatuses } from "./recent";
 
@@ -317,11 +318,7 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
 
   /** Sent only when it isn't simply mine, bought by me. */
   const bought = (): Record<string, string> => (forMe && paidById === userId ? {} : { forWho: forWho.join(","), paidById });
-  function pick(who: Who) {
-    if (!splitting) return setForWho([who]);
-    // At least one stays.
-    setForWho((l) => (!l.includes(who) ? [...l, who] : l.length > 1 ? l.filter((x) => x !== who) : l));
-  }
+  const everyone = useMemo(() => choices(people, me), [people, me]);
 
   /** No connection: keep it on the phone; components/UploadQueue sends it later. */
   async function saveForLater() {
@@ -710,28 +707,14 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
                     disabled={uploading}
                     onClick={() => {
                       setSplitting(!splitting);
-                      if (splitting) setForWho((l) => l.slice(0, 1));
+                      if (splitting) setForWho((l) => justOne(l, everyone));
                     }}
                   >
-                    {splitting ? "Just one person" : "Split it"}
+                    {splitting ? "Don’t split" : "Split it"}
                   </button>
                 </div>
-                <div role="group" aria-labelledby="scan-for" className="flex flex-wrap gap-2">
-                  {people.map((p) => (
-                    <button
-                      key={p.who}
-                      type="button"
-                      onClick={() => pick(p.who)}
-                      aria-pressed={forWho.includes(p.who)}
-                      disabled={uploading}
-                      className={`pressable flex min-h-11 items-center gap-2 rounded-full border py-1 pr-3.5 pl-1.5 text-callout ${forWho.includes(p.who) ? "border-accent bg-accent-soft text-ink" : "border-line bg-surface text-ink-2"}`}
-                    >
-                      <Avatar name={p.name} color={p.color} size={28} />
-                      {p.who === me ? "Me" : p.short}
-                    </button>
-                  ))}
-                </div>
-                {splitting && <p className="mt-2 text-footnote text-ink-2">Split evenly. You can change that on the receipt.</p>}
+                <PeoplePicker aria-labelledby="scan-for" choices={everyone} picked={forWho} splitting={splitting} disabled={uploading} onPick={setForWho} />
+                {splitting && <p className="mt-2 text-footnote text-ink-2">{forWho.length > 1 ? `Split evenly between ${forWho.length} people. You can change that on the receipt.` : "Tap everyone who’s in on it."}</p>}
               </div>
             )}
             {!(forMe && paidById === userId) && (
@@ -741,7 +724,7 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
                     .filter((p) => !isContact(p.who))
                     .map((p) => (
                       <option key={p.who} value={p.who.slice(2)}>
-                        {p.who === me ? `${p.name} (me)` : p.name}
+                        {p.who === me ? "Me" : p.name}
                       </option>
                     ))}
                 </select>
