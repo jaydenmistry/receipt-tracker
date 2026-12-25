@@ -1,5 +1,5 @@
 # Receipt tracker: mirror of ~/docker/stacks/receipt-tracker/compose.yml on the
-# server (keep the two in step).
+# server (keep the two in step). The mailbox address here is only an example.
 #
 # Host folders (the app and the backup job run as uid 1000):
 #   ${APPDATA}/receipt-tracker/db        Postgres data (owned by the postgres image)
@@ -31,9 +31,9 @@ x-receipts-db: &receipts-db
   # Invite emails are sent from the intake Gmail (same app password).
   SMTP_HOST: smtp.gmail.com
   SMTP_PORT: "465"
-  SMTP_USER: receipt.tracker22@gmail.com
+  SMTP_USER: receipts@example.com
   SMTP_PASSWORD: ${RECEIPT_IMAP_PASSWORD:-}
-  SMTP_FROM: "Receipts <receipt.tracker22@gmail.com>"
+  SMTP_FROM: "Receipts <receipts@example.com>"
   DISCORD_WEBHOOK_URL: ${RECEIPT_DISCORD_WEBHOOK_URL:-}
   BACKUP_DIR: /backups
   # Connecting to banks. Off until all three are set.
@@ -79,7 +79,7 @@ services:
       GOOGLE_CLIENT_ID: ${RECEIPT_OAUTH_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${RECEIPT_OAUTH_CLIENT_SECRET:-}
       # Shown on the scan page as the forwarding address.
-      IMAP_ADDRESS: receipt.tracker22@gmail.com
+      IMAP_ADDRESS: receipts@example.com
     volumes:
       - ${APPDATA}/receipt-tracker/uploads:/data/uploads
       - ${APPDATA}/receipt-tracker/backups:/backups:ro
@@ -116,7 +116,7 @@ services:
       CLAUDE_CODE_OAUTH_TOKEN: ${RECEIPT_CLAUDE_OAUTH_TOKEN:-}
       RECEIPT_ANTHROPIC_API_KEY: ${RECEIPT_ANTHROPIC_API_KEY:-}
       IMAP_HOST: imap.gmail.com
-      IMAP_USER: receipt.tracker22@gmail.com
+      IMAP_USER: receipts@example.com
       IMAP_PASSWORD: ${RECEIPT_IMAP_PASSWORD:-}
       IMAP_PROCESSED_MAILBOX: Filed
     volumes:
