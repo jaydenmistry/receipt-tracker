@@ -16,7 +16,7 @@ export function PeoplePicker({ choices, picked, splitting, disabled, onPick, chi
         return (
           <button key={c.key} type="button" aria-pressed={on} disabled={disabled} className={personChip(on)} onClick={() => onPick(tapChoice(picked, c, splitting))}>
             <span className="flex -space-x-2.5" aria-hidden>
-              {c.faces.slice(0, 2).map((f, i) =>
+              {c.faces.slice(0, c.kind === "everyone" ? 3 : 2).map((f, i) =>
                 // In place of the first face, so the chip stays the same width and nothing around it moves.
                 on && i === 0 ? (
                   <span key={i} className="flex size-7 items-center justify-center rounded-full bg-accent text-accent-ink">
