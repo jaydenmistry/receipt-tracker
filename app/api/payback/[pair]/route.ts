@@ -5,7 +5,7 @@ import { formatDate, money } from "@/lib/format";
 import { todayIso } from "@/lib/receipts/extract";
 import { assertUser } from "@/lib/session";
 import { findBalance } from "@/lib/split";
-import { lineTitle, METHODS, owesText } from "@/lib/split/statement";
+import { forText, lineTitle, METHODS, owesText } from "@/lib/split/statement";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,7 @@ export const GET = handle(async (_: Request, ctx: { params: Promise<{ pair: stri
       [
         ...[...b.open].reverse().map((x) => [
           formatDate(x.date),
-          x.kind === "payment" ? `${lineTitle(x, b, false)} (${METHODS[x.method as keyof typeof METHODS] ?? "Other"})` : lineTitle(x, b, false),
+          x.kind === "payment" ? `${lineTitle(x, b, false)} (${METHODS[x.method as keyof typeof METHODS] ?? "Other"})` : [lineTitle(x, b, false), forText(x, false)].filter(Boolean).join(" "),
           x.kind === "receipt" && !x.hidden ? money(x.total) : "",
           money(x.cents * sign),
         ]),

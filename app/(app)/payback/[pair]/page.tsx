@@ -9,7 +9,7 @@ import { formatDate, money } from "@/lib/format";
 import { todayIso } from "@/lib/receipts/extract";
 import { requireUser } from "@/lib/session";
 import { type BalanceLine, findBalance } from "@/lib/split";
-import { lineTitle, METHODS, owesText, statementText } from "@/lib/split/statement";
+import { forText, lineTitle, METHODS, owesText, statementText } from "@/lib/split/statement";
 import { RemovePayment, SettleUp, ShareBalance } from "./BalanceControls";
 
 export const metadata = { title: "Paying back" };
@@ -32,6 +32,7 @@ export default async function BalancePage({ params }: { params: Promise<{ pair: 
           <span className="block truncate text-body">{lineTitle(l, b, mine)}</span>
           <span className="block text-footnote text-ink-2">
             {formatDate(l.date)}
+            {l.coveredFor.length > 0 && ` · ${forText(l, mine)}`}
             {l.kind === "payment" && l.method && l.method !== "other" && ` · ${METHODS[l.method as keyof typeof METHODS]}`}
             {l.kind === "receipt" && !l.hidden && l.total !== Math.abs(l.cents) && ` · of ${money(l.total)}`}
           </span>

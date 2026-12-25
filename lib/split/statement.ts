@@ -22,11 +22,18 @@ export function lineTitle(l: BalanceLine, b: Pick<Balance, "me" | "other">, mine
   return l.cents < 0 ? `${other} paid ${mine ? "you" : me}` : `${mine ? "You" : me} paid ${other}`;
 }
 
+/** "for Liv", for someone's things that whoever owes covers: they'd wonder what it was. */
+export function forText(l: BalanceLine, mine: boolean): string | null {
+  const names = l.coveredFor.map((p) => (mine && p.me ? "you" : p.short));
+  return names.length ? `for ${new Intl.ListFormat("en-US").format(names)}` : null;
+}
+
 /** The balance as a message to send: names rather than "you", since someone else reads it. */
 export function statementText(b: Balance, date: string): string {
   const head = b.net === 0 ? `${owesText(b, false)}.` : `${owesText(b, false)} ${money(Math.abs(b.net))} as of ${formatDate(date)}.`;
   // Amounts are what each line adds to that debt.
   const sign = b.net < 0 ? -1 : 1;
-  const lines = [...b.open].reverse().map((l) => `${formatDate(l.date)}  ${lineTitle(l, b, false)}  ${money(l.cents * sign)}`);
+  const what = (l: BalanceLine) => [lineTitle(l, b, false), forText(l, false)].filter(Boolean).join(" ");
+  const lines = [...b.open].reverse().map((l) => `${formatDate(l.date)}  ${what(l)}  ${money(l.cents * sign)}`);
   return [head, ...(lines.length ? ["", ...lines] : [])].join("\n");
 }
