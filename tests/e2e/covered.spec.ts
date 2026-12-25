@@ -25,8 +25,6 @@ test.afterAll(async () => {
   await sql(`delete from receipts where uploaded_by_id in (select id from "user" where email in ${EMAILS})`);
   await sql("delete from contacts where name in ('Nils Dahl', 'Kaia Ness')");
   await sql("delete from settle_groups where name = 'The Falks'");
-  // Out of everyone else's lists.
-  await sql(`update "user" set disabled = true where email in ${EMAILS}`);
   for (const x of [liv, runa, odin]) await x.context.close();
 });
 

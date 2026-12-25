@@ -52,7 +52,7 @@ test.afterAll(async () => {
   await sql("delete from bank_accounts where name in ('Maren Visa', 'Maren Checking')");
   await sql(`delete from receipts where uploaded_by_id in (select id from "user" where email in ${PEOPLE})`);
   await sql("delete from contacts where name in ('Tor Aune', 'Signy Lie')");
-  await sql(`update "user" set disabled = true, covered_by = null where email in ${PEOPLE}`);
+  await sql(`update "user" set covered_by = null where email in ${PEOPLE}`);
   for (const x of [maren, egil]) await x.context.close();
 });
 
