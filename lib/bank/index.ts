@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 import { type AccountKind, type ChargeKind, guessStore } from "@/lib/bank/describe";
 import { LATEST, matchCharges, type MatchCharge, type MatchReceipt, pairKey, type Proposal } from "@/lib/bank/match";
+import { type CameIn, fromOthers } from "@/lib/bank/own";
 import { db, schema } from "@/lib/db";
 import type { BankAccount } from "@/lib/db/schema";
 import { canSee, sharedWith, visibleTo } from "@/lib/receipts/access";
@@ -105,6 +106,29 @@ export async function cardHolder(last4: string | null, q: Pick<typeof db, "selec
 }
 
 // ─── Charges ─────────────────────────────────────────────────────────────────
+
+/** Leaves out what came from another checking or savings account of theirs: nobody paid them that. */
+export async function notTheirOwn<T extends CameIn>(userId: string, rows: T[]): Promise<T[]> {
+  if (rows.length === 0) return rows;
+  const theirs = and(eq(a.addedById, userId), eq(a.kind, "checking"));
+  const [accounts, outs] = await Promise.all([
+    db.select({ last4s: a.last4s }).from(a).where(theirs),
+    db
+      .select({ date: c.date, cents: c.amountCents })
+      .from(c)
+      .innerJoin(a, eq(a.id, c.accountId))
+      .where(
+        and(
+          theirs,
+          inArray(
+            c.amountCents,
+            rows.map((x) => x.cents),
+          ),
+        ),
+      ),
+  ]);
+  return fromOthers(rows, outs, new Set(accounts.flatMap((x) => x.last4s)));
+}
 
 export const VIEWS = ["missing", "check", "matched", "aside"] as const;
 export type View = (typeof VIEWS)[number];

@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, not, type SQL, sql } from "drizzle-orm";
+import { notTheirOwn } from "@/lib/bank";
 import { guessStore } from "@/lib/bank/describe";
 import { closesOn, keptOf, opensOn } from "@/lib/bank/statements";
 import { db, schema } from "@/lib/db";
@@ -174,8 +175,8 @@ export async function moneyFor(userId: string, statements: readonly Statement[])
   const waiting = statements.filter((s) => !s.open && !s.paid && toPayBack(s) > 0);
   const out = new Map<string, MoneyIn>();
   if (waiting.length === 0) return out;
-  const rows = await db
-    .select({ chargeId: c.id, date: c.date, cents: sql<number>`-${c.amountCents}`, description: c.description })
+  const came = await db
+    .select({ chargeId: c.id, date: c.date, cents: sql<number>`-${c.amountCents}`, description: c.description, kind: c.kind })
     .from(c)
     .innerJoin(a, eq(a.id, c.accountId))
     .where(
@@ -194,13 +195,14 @@ export async function moneyFor(userId: string, statements: readonly Statement[])
       ),
     )
     .orderBy(asc(c.date));
+  const rows = await notTheirOwn(userId, came);
   const taken = new Set<string>();
   // Oldest first: that's the one most likely paid by now.
   for (const s of [...waiting].reverse()) {
     const x = rows.find((y) => !taken.has(y.chargeId) && y.cents === toPayBack(s) && y.date >= s.closes && y.date <= addDays(s.closes, 90));
     if (!x) continue;
     taken.add(x.chargeId);
-    out.set(s.closes, x);
+    out.set(s.closes, { chargeId: x.chargeId, date: x.date, cents: x.cents, description: x.description });
   }
   return out;
 }

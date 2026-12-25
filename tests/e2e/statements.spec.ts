@@ -49,7 +49,7 @@ test.beforeAll(async ({ browser }) => {
     select id from r`)) as [{ id: string }];
 });
 test.afterAll(async () => {
-  await sql("delete from bank_accounts where name in ('Maren Visa', 'Maren Checking')");
+  await sql("delete from bank_accounts where name in ('Maren Visa', 'Maren Checking', 'Maren Savings')");
   await sql(`delete from receipts where uploaded_by_id in (select id from "user" where email in ${PEOPLE})`);
   await sql("delete from contacts where name in ('Tor Aune', 'Signy Lie')");
   await sql(`update "user" set covered_by = null where email in ${PEOPLE}`);
@@ -196,9 +196,16 @@ test("money that came in for it is asked about, and what's paid can be taken bac
       i as (insert into bank_imports (account_id, from_date, to_date, added) select id, current_date - 30, current_date, 1 from a returning id, account_id)
      insert into bank_charges (account_id, import_id, date, description, key, amount_cents, kind, fingerprint) select account_id, id, current_date - 6, 'Online Transfer from CHK ...0000', 'transfer', -1450, 'transfer', 'maren|paid' from i`,
   );
+  // She moved as much from her own savings, to pay the card. That's nobody paying her back.
+  await sql(`with u as (select id from "user" where email = 'maren@example.com'),
+      s as (insert into bank_accounts (kind, name, added_by_id, holder_id, visibility) select 'checking', 'Maren Savings', id, id, 'private' from u returning id),
+      i as (insert into bank_imports (account_id, from_date, to_date, added) select id, current_date - 30, current_date, 1 from (select id from s union all select id from bank_accounts where name = 'Maren Checking') x returning id, account_id)
+     insert into bank_charges (account_id, import_id, date, description, key, amount_cents, kind, fingerprint)
+      select account_id, id, current_date - 8, 'Online Transfer', 'transfer', case when account_id = (select id from s) then 1450 else -1450 end, 'transfer', 'maren|own|' || account_id from i`);
   await p.goto("/payback/statements");
   await expect(p.getByRole("link", { name: /Paid back\? \$14\.50 came in/ })).toBeVisible();
   await p.goto(at());
+  await expect(p.getByRole("region", { name: "Was this paid back?" })).toContainText("CHK ...0000");
   await shot(p, "statement-paid-question");
   await p.getByRole("region", { name: "Was this paid back?" }).getByRole("button", { name: "Yes" }).tap();
   await expect(toast(p)).toContainText("Paid back $14.50");

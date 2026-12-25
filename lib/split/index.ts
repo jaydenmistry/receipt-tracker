@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
-import { cardHolder } from "@/lib/bank";
+import { cardHolder, notTheirOwn } from "@/lib/bank";
 import { db, schema } from "@/lib/db";
 import { groupBy } from "@/lib/group-by";
 import { canSee, sharedWith } from "@/lib/receipts/access";
@@ -372,8 +372,8 @@ export interface Repayment {
 /** Money that came into this person's own checking accounts lately, that nobody has said anything about yet. */
 async function moneyIn(userId: string) {
   const [c, a] = [schema.bankCharges, schema.bankAccounts];
-  return db
-    .select({ id: c.id, date: c.date, cents: sql<number>`-${c.amountCents}`, description: c.description })
+  const rows = await db
+    .select({ id: c.id, date: c.date, cents: sql<number>`-${c.amountCents}`, description: c.description, kind: c.kind })
     .from(c)
     .innerJoin(a, eq(a.id, c.accountId))
     .where(
@@ -390,6 +390,7 @@ async function moneyIn(userId: string) {
         sql`not exists (select 1 from statement_payments x where x.charge_id = ${c.id})`,
       ),
     );
+  return notTheirOwn(userId, rows);
 }
 
 /** How many of those look like someone paying back. Skips the balances when no money came in, which is most of the time. */
