@@ -1,11 +1,12 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, type SQL, sql } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { cardHolder } from "@/lib/bank";
 import { db, schema } from "@/lib/db";
 import { groupBy } from "@/lib/group-by";
 import { canSee, sharedWith, visibleTo } from "@/lib/receipts/access";
 import { addDays, validDate } from "@/lib/receipts/derive";
-import { type LoadedSplit, loadSplits, type NewSplit, payerOf, saveSplit, splitInput } from "@/lib/split";
+import { type LoadedSplit, loadSplits, type NewSplit, payerOf, saveSplit, splitInput, startOver } from "@/lib/split";
 import { shareOut, splitProportionally, type SplitMode, userWho } from "@/lib/split/shares";
 import { findPurchase, linesOf, type Purchase, type Return, WINDOW_DAYS } from "./match";
 
@@ -115,6 +116,9 @@ const candidates = (x: Loaded, all: Loaded[]) =>
 
 const search = (x: Loaded, all: Loaded[]) => findPurchase(asReturn(x), candidates(x, all).map((p) => asPurchase(p)));
 
+/** What's still unclear about a receipt, less these. Worked out by the database from what it says at that moment: somebody may be answering one of its questions right now. */
+const without = (reasons: string[]): SQL => reasons.reduce<SQL>((left, y) => sql`array_remove(${left}, ${y})`, sql`${r.reviewReasons}`);
+
 /** Goes over every return again. Quick, changes nothing that's already right, and safe to run at any time. */
 export async function runReturns(): Promise<void> {
   await db.transaction(async (tx) => {
@@ -148,8 +152,8 @@ export async function runReturns(): Promise<void> {
         // The next return of the same thing can't have come from the same one.
         for (const l of p.lines) l.gone += x.lines.reduce((s, y) => s + (sure.lines.get(y.id) === l.id ? y.quantity : 0), 0);
       } else if (maybe.length > 0 !== x.reviewReasons.includes(ASKS)) {
-        const reasons = maybe.length > 0 ? [...x.reviewReasons, ASKS] : x.reviewReasons.filter((y) => y !== ASKS);
-        await tx.update(r).set({ reviewReasons: reasons, status: reasons.length ? "needs_review" : "filed" }).where(eq(r.id, x.id));
+        const reasons = maybe.length > 0 ? sql`array_append(${without([ASKS])}, ${ASKS})` : without([ASKS]);
+        await tx.update(r).set({ reviewReasons: reasons, status: sql`case when cardinality(${reasons}) > 0 then 'needs_review' else 'filed' end` }).where(and(eq(r.id, x.id), inArray(r.status, READ)));
       }
     }
   });
@@ -158,8 +162,8 @@ export async function runReturns(): Promise<void> {
 /** Ties a return to its purchase. `takeOver`: it's filed the way the purchase was. */
 async function tie(tx: Tx, x: Loaded, p: Loaded, lines: Map<string, string>, opts: { byId: string | null; takeOver: boolean }): Promise<void> {
   const from = new Map(p.lines.map((l) => [l.id, l]));
-  let reasons = x.reviewReasons.filter((y) => y !== ASKS);
-  const set: Partial<typeof r.$inferInsert> = { returnOfId: p.id, updatedAt: new Date() };
+  const settled = [ASKS];
+  const set: PgUpdateSetSource<typeof r> = { returnOfId: p.id, updatedAt: new Date() };
   if (opts.byId) set.returnSettledAt = new Date();
   // Something bought in private isn't announced by giving it back.
   if (p.visibility === "private") set.visibility = "private";
@@ -173,14 +177,15 @@ async function tie(tx: Tx, x: Loaded, p: Loaded, lines: Map<string, string>, opt
     }
     // An exchange is mostly about what was taken home.
     if ((x.totalCents ?? 0) < 0) {
-      set.categoryId = [...weight].sort((a, b) => b[1] - a[1])[0]?.[0] ?? p.categoryId ?? x.categoryId;
+      const categoryId = [...weight].sort((a, b) => b[1] - a[1])[0]?.[0] ?? p.categoryId ?? x.categoryId;
+      set.categoryId = categoryId;
       set.taxType = p.taxType;
-      if (set.categoryId) reasons = reasons.filter((y) => y !== "unknown_category");
+      if (categoryId) settled.push("unknown_category");
     }
   }
-  if (reasons.length !== x.reviewReasons.length) {
-    set.reviewReasons = reasons;
-    if (reasons.length === 0 && x.status === "needs_review" && x.totalCents !== null) set.status = "filed";
+  if (x.reviewReasons.some((y) => settled.includes(y))) {
+    set.reviewReasons = without(settled);
+    set.status = sql`case when cardinality(${without(settled)}) = 0 and ${r.status} = 'needs_review' and ${r.totalCents} is not null then 'filed' else ${r.status} end`;
   }
   await tx.update(r).set(set).where(eq(r.id, x.id));
   await tx.insert(schema.receiptEvents).values({ receiptId: x.id, userId: opts.byId, type: "return_linked", data: { purchaseId: p.id } });
@@ -197,22 +202,24 @@ async function follow(tx: Tx, x: Loaded, p: Loaded, lines: Map<string, string>):
 
   const splits = await loadSplits([x.id, p.id], tx);
   const now = splits.get(x.id);
-  const next = sharedLike(x, p, splits.get(p.id), lines, (await cardHolder(x.last4, tx)) ?? payerOf(p).slice(2));
+  const holder = await cardHolder(x.last4, tx);
+  // Nobody owed anything for the purchase, and the money went back to one of them: nobody does for this either.
+  const open = p.splitMode !== null && !p.paidById && (!holder || splits.get(p.id)?.people.some((y) => y.who === userWho(holder)));
+  const next = sharedLike(x, p, splits.get(p.id), lines, open ? null : (holder ?? payerOf(p).slice(2)));
   const simple = next.people.length === 1 && next.people[0]!.who.startsWith("u:");
   const set = (who: string[] | undefined) => [...(who ?? [])].sort().join();
   const same = simple
     ? !now && userWho(x.ownerId ?? "") === next.people[0]!.who && (x.paidById ?? x.ownerId) === next.paidById
-    : now && payerOf(x).slice(2) === next.paidById && x.splitMode === next.mode && JSON.stringify(now.people) === JSON.stringify(next.people) && next.lines.every((l) => set(now.lines.get(l.id)) === set(l.who));
+    : now && (next.paidById === null ? x.paidById === null : payerOf(x).slice(2) === next.paidById) && x.splitMode === next.mode && JSON.stringify(now.people) === JSON.stringify(next.people) && next.lines.every((l) => set(now.lines.get(l.id)) === set(l.who));
   if (same) return;
-  await saveSplit(tx, x.id, next);
   // Nobody said so on the return itself: it goes on following the purchase.
-  await tx.update(r).set({ splitAt: null }).where(eq(r.id, x.id));
+  await saveSplit(tx, x.id, next, { addedById: x.uploadedById, assumed: true });
 }
 
 /** Who gets the money: the same people as for the purchase, in the same proportions. */
-function sharedLike(x: Loaded, p: Loaded, split: LoadedSplit | undefined, lines: Map<string, string>, paidById: string): NewSplit {
+function sharedLike(x: Loaded, p: Loaded, split: LoadedSplit | undefined, lines: Map<string, string>, paidById: string | null): NewSplit {
   const even = (people: { who: string }[]): NewSplit => ({ paidById, mode: "even", people: people.map(({ who }) => ({ who, cents: null })), lines: [] });
-  if (!split) return even([{ who: userWho(p.ownerId ?? paidById) }]);
+  if (!split) return even([{ who: userWho(p.ownerId ?? paidById ?? "") }]);
   if (split.people.length === 1 || p.splitMode === "even" || p.totalCents === null) return even(split.people);
   if (p.splitMode === "item") {
     const who = givenBack(x).map((l) => ({ id: l.id, who: split.lines.get(lines.get(l.id) ?? "") ?? [] }));
@@ -225,14 +232,11 @@ function sharedLike(x: Loaded, p: Loaded, split: LoadedSplit | undefined, lines:
   return { paidById, mode: "amount" satisfies SplitMode, people: split.people.map(({ who }, i) => ({ who, cents: cents[i]! })), lines: [] };
 }
 
-/** Takes a return off its purchase. Who it's for goes back to whoever added it, unless someone said. */
+/** Takes a return off its purchase. Who it's for goes back to how it started, unless someone said. */
 async function untie(tx: Tx, x: Loaded): Promise<void> {
   await tx.update(li).set({ returnOfLineId: null }).where(eq(li.receiptId, x.id));
-  await tx.update(r).set({ returnOfId: null, updatedAt: new Date(), ...(x.splitAt === null ? { ownerId: x.uploadedById ?? x.ownerId, paidById: null, splitMode: null } : {}) }).where(eq(r.id, x.id));
-  if (x.splitAt === null) {
-    await tx.delete(schema.receiptShares).where(eq(schema.receiptShares.receiptId, x.id));
-    await tx.delete(schema.lineItemShares).where(inArray(schema.lineItemShares.lineItemId, tx.select({ id: li.id }).from(li).where(eq(li.receiptId, x.id))));
-  }
+  await tx.update(r).set({ returnOfId: null, updatedAt: new Date() }).where(eq(r.id, x.id));
+  if (x.splitAt === null) await startOver(tx, x, x.visibility === "private");
 }
 
 /** Someone said which purchase it's from, or, with null, that it isn't here. False: that can't be. */
