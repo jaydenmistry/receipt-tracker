@@ -112,11 +112,25 @@ Rules:
 - Whoever covers a part can see the receipt, and on their list of what they owe it says whose things it was.
 - `user.covered_by` is the usual choice; each receipt keeps its own in `receipt_shares.covered_by`. The rules are in `lib/split/choices.ts`.
 
-**Privacy:** household balances are visible to the household. What a friend owes is visible to the person they owe, and only whoever added a friend can pick them. A private receipt behind a balance shows its amount to the other side of it, not its store. Splitting a private receipt with someone lets them see it, and the sheet says so.
+**Privacy:** household balances are visible to the household. What a friend owes is visible to the person they owe, and only whoever added a friend can pick them. Nobody else sees that a friend was in on a receipt either, and only whoever split it can change it. A private receipt behind a balance shows its amount to the other side of it, not its store. Splitting a private receipt with someone lets them see it, and the sheet says so.
 
 **Data:** `receipts.paid_by_id`; `contacts` (name, in the household or not); `settle_groups`; `receipt_shares` and `line_item_shares` (a user or a contact, never both); `settlements`. Balances are always calculated, never stored, so they can't drift.
 
 **Where totals change:** `lib/spending/allocate.ts` divides by person as well as category, which carries through Home, budgets, reports, the workbook and the PDF. Taxes keep using whole amounts, minus friends' shares. The receipt list and store pages keep showing whole totals. With no splits, every number is identical to before.
+
+## Card statements
+
+For someone whose card is paid back by somebody else, statement by statement, like a student's parents. Turned on by picking the day the card closes (Paying back → Card statements).
+
+- Everything on a statement is theirs to pay back until its holder leaves it out: a charge, part of one, or everything bought on a trip. Refunds count too. Paying the card's bill doesn't.
+- What friends or anyone else owe for a charge on Paying back is left out by itself, so nothing is asked for twice.
+- Charges go by the day they posted (`bank_charges.posted`), like on the bank's own statement. A card from CSV files only has the date in the file.
+- It counts charges, not the balance printed on the statement. Paying the card early lowers that balance, but not what was bought.
+- **The PDF** has only what's asked for: date, store and amount, and the total. It never says that something was left out or split, and it has to match what's on the screen when it's made.
+- **Paid back** is written down by hand, or offered when exactly that much came into the holder's own checking account.
+- **Only the card's holder** can open any of it, whatever anyone else's role is. Nobody is told anything.
+- It takes the place of *Covered by*: receipts don't make anyone owe for the same things again.
+- Data: `bank_accounts.closing_day`, `bank_charges.kept_cents` (what was said about a charge, else it follows its receipt) and `statement_payments`. Totals are always worked out, never stored. Code: `lib/bank/statements.ts` (rules), `lib/statements`.
 
 ## Later additions
 
