@@ -7,7 +7,7 @@ import { groupBy } from "@/lib/group-by";
 import { canSee, sharedWith, visibleTo } from "@/lib/receipts/access";
 import { addDays, validDate } from "@/lib/receipts/derive";
 import { type LoadedSplit, loadSplits, type NewSplit, payerOf, saveSplit, splitInput, startOver } from "@/lib/split";
-import { shareOut, splitProportionally, type SplitMode, userWho } from "@/lib/split/shares";
+import { type Share, shareOut, splitProportionally, type SplitMode, userWho } from "@/lib/split/shares";
 import { findPurchase, linesOf, type Purchase, type Return, WINDOW_DAYS } from "./match";
 
 /**
@@ -206,7 +206,7 @@ async function follow(tx: Tx, x: Loaded, p: Loaded, lines: Map<string, string>):
   // Nobody owed anything for the purchase, and the money went back to one of them: nobody does for this either.
   const open = p.splitMode !== null && !p.paidById && (!holder || splits.get(p.id)?.people.some((y) => y.who === userWho(holder)));
   const next = sharedLike(x, p, splits.get(p.id), lines, open ? null : (holder ?? payerOf(p).slice(2)));
-  const simple = next.people.length === 1 && next.people[0]!.who.startsWith("u:");
+  const simple = next.people.length === 1 && next.people[0]!.who.startsWith("u:") && !next.people[0]!.coveredBy;
   const set = (who: string[] | undefined) => [...(who ?? [])].sort().join();
   const same = simple
     ? !now && userWho(x.ownerId ?? "") === next.people[0]!.who && (x.paidById ?? x.ownerId) === next.paidById
@@ -218,25 +218,26 @@ async function follow(tx: Tx, x: Loaded, p: Loaded, lines: Map<string, string>):
 
 /** Who gets the money: the same people as for the purchase, in the same proportions. */
 function sharedLike(x: Loaded, p: Loaded, split: LoadedSplit | undefined, lines: Map<string, string>, paidById: string | null): NewSplit {
-  const even = (people: { who: string }[]): NewSplit => ({ paidById, mode: "even", people: people.map(({ who }) => ({ who, cents: null })), lines: [] });
+  const part = ({ who, coveredBy }: Pick<Share, "who" | "coveredBy">, cents: number | null = null): Share => ({ who, cents, ...(coveredBy ? { coveredBy } : {}) });
+  const even = (people: Pick<Share, "who" | "coveredBy">[]): NewSplit => ({ paidById, mode: "even", people: people.map((y) => part(y)), lines: [] });
   if (!split) return even([{ who: userWho(p.ownerId ?? paidById ?? "") }]);
   if (split.people.length === 1 || p.splitMode === "even" || p.totalCents === null) return even(split.people);
   if (p.splitMode === "item") {
     const who = givenBack(x).map((l) => ({ id: l.id, who: split.lines.get(lines.get(l.id) ?? "") ?? [] }));
     const people = split.people.filter((y) => who.some((l) => l.who.includes(y.who)));
     if (people.length === 0) return even(split.people);
-    return people.length === 1 ? even(people) : { paidById, mode: "item", people: people.map(({ who: w }) => ({ who: w, cents: null })), lines: who };
+    return people.length === 1 ? even(people) : { paidById, mode: "item", people: people.map((y) => part(y)), lines: who };
   }
   const parts = shareOut(splitInput({ ...p, totalCents: p.totalCents }, split, p.lines.map((l) => ({ id: l.id, totalCents: l.cents })))).parts;
   const cents = splitProportionally(x.totalCents!, split.people.map(({ who }) => Math.abs(parts.get(who) ?? 0)));
-  return { paidById, mode: "amount" satisfies SplitMode, people: split.people.map(({ who }, i) => ({ who, cents: cents[i]! })), lines: [] };
+  return { paidById, mode: "amount" satisfies SplitMode, people: split.people.map((y, i) => part(y, cents[i])), lines: [] };
 }
 
 /** Takes a return off its purchase. Who it's for goes back to how it started, unless someone said. */
 async function untie(tx: Tx, x: Loaded): Promise<void> {
   await tx.update(li).set({ returnOfLineId: null }).where(eq(li.receiptId, x.id));
   await tx.update(r).set({ returnOfId: null, updatedAt: new Date() }).where(eq(r.id, x.id));
-  if (x.splitAt === null) await startOver(tx, x, x.visibility === "private");
+  if (x.splitAt === null) await startOver(tx, { ...x, cardLast4: x.last4 }, x.visibility === "private");
 }
 
 /** Someone said which purchase it's from, or, with null, that it isn't here. False: that can't be. */
