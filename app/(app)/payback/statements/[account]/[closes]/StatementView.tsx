@@ -3,17 +3,19 @@
 import { Check, ChevronRight, FileText, Loader2, Minus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useOptimistic, useReducer, useRef, useState, useTransition } from "react";
 import { FieldRow, sheetInput } from "@/components/Grouped";
 import { Sheet } from "@/components/Sheet";
 import { toast } from "@/components/Toaster";
+import { UnsavedFooter, useUnsaved } from "@/components/Unsaved";
 import { evenlyWith, keptOf } from "@/lib/bank/statements";
 import { useBusy } from "@/lib/client/busy";
 import { buzz } from "@/lib/client/haptics";
+import { noticeStale } from "@/lib/client/version";
 import { centsToInput, formatDate, money, parseMoney, plural } from "@/lib/format";
-import type { Kept, MoneyIn, Statement, StatementLine } from "@/lib/statements";
+import type { Kept, MoneyIn, Statement, StatementLine, TripLine } from "@/lib/statements";
 import { setNotRepayment } from "../../../actions";
-import { keep, keepTrip, payStatement, putBack, unpayStatement, type Was } from "../../actions";
+import { keep, otherLines, payStatement, putBack, unpayStatement, type Was } from "../../actions";
 
 const block = "divide-y divide-line overflow-hidden rounded-2xl bg-surface-2";
 
@@ -23,7 +25,8 @@ export function StatementView({ accountId, statement: s, file, offer, late, toda
   useBusy(saving);
   const [lines, show] = useOptimistic(s.lines, (now, x: { ids: string[]; kept: Kept }) => now.map((l) => (x.ids.includes(l.id) ? { ...l, kept: keptOf(l.cents, x.kept === "all" ? l.cents : x.kept, l.usual) } : l)));
   const [open, setOpen] = useState<{ key: number; line: StatementLine | null; shown: boolean }>({ key: 0, line: null, shown: false });
-  const [trip, setTrip] = useState({ key: 0, shown: false });
+  // With the charges as they were when it opened, so the list doesn't empty itself while the sheet slides away.
+  const [trip, setTrip] = useState<{ key: number; lines: StatementLine[]; shown: boolean }>({ key: 0, lines: [], shown: false });
   const [paying, setPaying] = useState({ key: 0, shown: false });
 
   const charged = lines.reduce((n, l) => n + l.cents, 0);
@@ -47,15 +50,16 @@ export function StatementView({ accountId, statement: s, file, offer, late, toda
   }, []);
 
   const undo = (was: Was) => () => start(async () => void (await putBack(was)));
-  const say = (line: StatementLine, to: Kept) =>
+  const say = (ids: string[], to: Kept, done?: (was: Was) => void) =>
     start(async () => {
-      buzz("tick");
-      show({ ids: [line.id], kept: to });
+      if (!done) buzz("tick");
+      show({ ids, kept: to });
       const tap = { to };
-      unsaved.current.set(line.id, tap);
-      const r = await keep([line.id], to);
-      if (unsaved.current.get(line.id) === tap) unsaved.current.delete(line.id);
-      if (!r.ok) toast({ message: r.error, tone: "error" });
+      for (const id of ids) unsaved.current.set(id, tap);
+      const r = await keep(ids, to);
+      for (const id of ids) if (unsaved.current.get(id) === tap) unsaved.current.delete(id);
+      if (!r.ok) return void toast({ message: r.error, tone: "error" });
+      done?.(r.was);
     });
   const pay = (cents: number, date: string, chargeId: string | null) =>
     start(async () => {
@@ -117,7 +121,7 @@ export function StatementView({ accountId, statement: s, file, offer, late, toda
             {lines.length > 0 && <span className="tnum"> · {money(back)}</span>}
           </h2>
           {lines.length > 0 && (
-            <button type="button" className="hit shrink-0 font-medium text-accent" aria-haspopup="dialog" onClick={() => setTrip((x) => ({ key: x.key + 1, shown: true }))}>
+            <button type="button" className="hit shrink-0 font-medium text-accent" aria-haspopup="dialog" onClick={() => setTrip((x) => ({ key: x.key + 1, lines, shown: true }))}>
               Leave out a trip
             </button>
           )}
@@ -125,7 +129,7 @@ export function StatementView({ accountId, statement: s, file, offer, late, toda
         <div className="card divide-y divide-line overflow-hidden">
           {lines.length === 0 && <p className="px-4 py-3 text-body text-ink-2">Nothing yet</p>}
           {lines.map((l) => (
-            <Line key={l.id} l={l} onToggle={() => say(l, l.kept !== l.cents ? "all" : l.usual === l.cents ? 0 : null)} onOpen={() => setOpen((x) => ({ key: x.key + 1, line: l, shown: true }))} />
+            <Line key={l.id} l={l} onToggle={() => say([l.id], l.kept !== l.cents ? "all" : l.usual === l.cents ? 0 : null)} onOpen={() => setOpen((x) => ({ key: x.key + 1, line: l, shown: true }))} />
           ))}
         </div>
         {lines.length > 0 && <p className="px-4 pt-1.5 text-footnote text-ink-2">Tap a circle to leave a charge out, or the charge itself to leave out part of it.</p>}
@@ -139,7 +143,7 @@ export function StatementView({ accountId, statement: s, file, offer, late, toda
           onClose={() => setOpen((x) => ({ ...x, shown: false }))}
           onSave={(to) => {
             setOpen((x) => ({ ...x, shown: false }));
-            say(open.line!, to);
+            say([open.line!.id], to);
           }}
         />
       )}
@@ -147,17 +151,14 @@ export function StatementView({ accountId, statement: s, file, offer, late, toda
         <TripSheet
           key={`trip-${trip.key}`}
           open={trip.shown}
-          lines={lines}
+          accountId={accountId}
+          closes={s.closes}
+          lines={trip.lines}
           today={today}
           onClose={() => setTrip((x) => ({ ...x, shown: false }))}
-          onSave={(from, to) => {
+          onSave={(ids, what) => {
             setTrip((x) => ({ ...x, shown: false }));
-            start(async () => {
-              show({ ids: lines.filter((l) => l.date >= from && l.date <= to).map((l) => l.id), kept: "all" });
-              const r = await keepTrip(accountId, from, to);
-              if (!r.ok) return void toast({ message: r.error, tone: "error" });
-              toast({ message: `Left out ${plural(r.was.length, "charge")}, ${money(r.cents)}`, action: { label: "Undo", run: undo(r.was) } });
-            });
+            say(ids, "all", (was) => toast({ message: `Left out ${what}`, action: { label: "Undo", run: undo(was) } }));
           }}
         />
       )}
@@ -269,36 +270,133 @@ function LineSheet({ open, l, onClose, onSave }: { open: boolean; l: StatementLi
   );
 }
 
-/** Everything bought between two days. */
-function TripSheet({ open, lines, today, onClose, onSave }: { open: boolean; lines: StatementLine[]; today: string; onClose: () => void; onSave: (from: string, to: string) => void }) {
+/** What was bought between two days, on whichever statement it is. All of it is part of the trip until they say otherwise. */
+function TripSheet({ open, accountId, closes, lines, today, onClose, onSave }: { open: boolean; accountId: string; closes: string; lines: StatementLine[]; today: string; onClose: () => void; onSave: (ids: string[], what: string) => void }) {
   const id = useId();
   const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  // The same as the first day until it's picked, so the calendar opens where the trip is.
+  const [until, setUntil] = useState<string | null>(null);
+  const to = until ?? from;
+  const [not, setNot] = useState<readonly string[]>([]);
+  const [others, setOthers] = useState<TripLine[] | "failed" | null>(null);
+  const [round, again] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    let here = true;
+    otherLines(accountId, closes).then(
+      (l) => here && setOthers(l),
+      (err) => {
+        noticeStale(err);
+        if (here) setOthers("failed");
+      },
+    );
+    return () => {
+      here = false;
+    };
+  }, [accountId, closes, round]);
+
+  const failed = others === "failed";
   const ready = from !== "" && to !== "" && from <= to;
-  const here = ready ? lines.filter((l) => l.date >= from && l.date <= to && l.kept !== l.cents) : [];
-  return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title="Leave out a trip"
-      description="Everything you bought on this card in those days."
-      footer={
-        <button type="button" className="btn-primary h-12 w-full text-body" disabled={!ready} onClick={() => onSave(from, to)}>
-          Leave it out
-        </button>
+  const then = ready && others && !failed ? [...lines, ...others].filter((l) => l.date >= from && l.date <= to).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)) : [];
+  const choice: TripLine[] = then.filter((l) => l.kept !== l.cents);
+  const already = then.length - choice.length;
+  const picked = choice.filter((l) => !not.includes(l.id));
+  const what = `${plural(picked.length, "charge")}, ${money(picked.reduce((n, l) => n + l.cents - l.kept, 0))}`;
+  const { asking, onHold } = useUnsaved(choice.length === picked.length ? "" : picked.map((l) => l.id).join());
+  const said = failed
+    ? "We couldn’t load your charges. Check your connection."
+    : from && to && from > to
+      ? "The last day comes before the first."
+      : !ready
+        ? "What you bought then shows up here."
+        : !others
+          ? "Looking…"
+          : choice.length > 0
+            ? `${picked.length} of ${plural(choice.length, "charge")}`
+            : already > 0
+              ? "Everything from then is left out already."
+              : "Nothing was bought on this card then.";
+  const save = failed ? (
+    <button
+      type="button"
+      className="btn-secondary h-12 w-full text-body"
+      onClick={() => {
+        setOthers(null);
+        again();
+      }}
+    >
+      Try again
+    </button>
+  ) : (
+    <button
+      type="button"
+      className="btn-primary min-h-12 w-full py-2 text-body"
+      disabled={picked.length === 0}
+      onClick={() =>
+        onSave(
+          picked.map((l) => l.id),
+          what,
+        )
       }
     >
-      <div className={block}>
-        <FieldRow label="First day" htmlFor={`${id}-from`}>
-          <input id={`${id}-from`} type="date" max={today} className={`${sheetInput} max-w-48`} value={from} onChange={(e) => setFrom(e.target.value)} />
-        </FieldRow>
-        <FieldRow label="Last day" htmlFor={`${id}-to`}>
-          <input id={`${id}-to`} type="date" min={from || undefined} className={`${sheetInput} max-w-48`} value={to} onChange={(e) => setTo(e.target.value)} />
-        </FieldRow>
+      {picked.length === 0 || asking ? "Leave them out" : `Leave out ${what}`}
+    </button>
+  );
+  return (
+    // Tall, so the days stay put under the calendar when the list comes in.
+    <Sheet open={open} onClose={onClose} onHold={onHold} title="Leave out a trip" description="Pick the days, then tap anything that wasn’t part of it." footer={asking ? <UnsavedFooter onDiscard={onClose}>{save}</UnsavedFooter> : save} tall>
+      <div className="flex min-h-full flex-col">
+        <div className={block}>
+          <FieldRow label="First day" htmlFor={`${id}-from`}>
+            <input id={`${id}-from`} type="date" max={today} className={`${sheetInput} max-w-48`} value={from} onChange={(e) => setFrom(e.target.value)} />
+          </FieldRow>
+          <FieldRow label="Last day" htmlFor={`${id}-to`}>
+            <input id={`${id}-to`} type="date" min={from || undefined} className={`${sheetInput} max-w-48`} value={to} onChange={(e) => setUntil(e.target.value)} />
+          </FieldRow>
+        </div>
+        <div className={choice.length > 0 ? "flex items-baseline justify-between gap-3 px-4 pt-4 pb-2 text-footnote font-semibold text-ink-2" : "flex flex-1 items-center justify-center px-6 text-center text-callout text-ink-2"}>
+          <p role="status">{said}</p>
+          {choice.length > 1 && (
+            <button type="button" className="hit shrink-0 font-medium text-accent" onClick={() => setNot(picked.length === choice.length ? choice.map((l) => l.id) : [])}>
+              {picked.length === choice.length ? "Select none" : "Select all"}
+            </button>
+          )}
+        </div>
+        {choice.length > 0 && (
+          <div role="group" aria-label="What you bought" className={block}>
+            {choice.map((l) => {
+              const on = !not.includes(l.id);
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={on}
+                  className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left active:bg-line"
+                  onClick={() => {
+                    buzz("tick");
+                    setNot(on ? [...not, l.id] : not.filter((x) => x !== l.id));
+                  }}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className={`block truncate text-body ${on ? "" : "text-ink-2"}`}>{l.store}</span>
+                    <span className="block text-footnote text-ink-2">
+                      {formatDate(l.date, "day")}
+                      {l.cents < 0 && " · Refund"}
+                      {l.other && ` · On the ${formatDate(l.other.closes, "day")} statement${l.other.paid ? ", paid back already" : ""}`}
+                    </span>
+                  </span>
+                  <span className="tnum shrink-0 text-right text-body">
+                    <span className={`block ${on ? "" : "text-ink-3"}`}>{money(l.cents - l.kept)}</span>
+                    {l.kept !== 0 && <span className="block text-footnote text-ink-2">of {money(l.cents)}</span>}
+                  </span>
+                  <Check size={20} className={`shrink-0 text-accent ${on ? "" : "invisible"}`} aria-hidden />
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {choice.length > 0 && already > 0 && <p className="px-4 pt-1.5 text-footnote text-ink-2">{already === 1 ? "1 other charge from then is" : `${already} other charges from then are`} left out already.</p>}
       </div>
-      <p className="px-4 pt-1.5 text-footnote text-ink-2" role="status">
-        {ready ? `${here.length ? `${plural(here.length, "charge")} on this statement, ${money(here.reduce((n, l) => n + l.cents - l.kept, 0))}.` : "Nothing on this statement."} If some are on another one, they’re left out there too.` : from && to ? "The last day comes before the first." : "You can put single charges back afterwards."}
-      </p>
     </Sheet>
   );
 }

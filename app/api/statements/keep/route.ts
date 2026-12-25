@@ -5,7 +5,7 @@ import { KeptInput, sayKept } from "@/lib/statements";
 
 export const dynamic = "force-dynamic";
 
-const Said = z.array(z.tuple([z.string().uuid(), KeptInput])).min(1).max(500);
+const Said = z.array(z.tuple([z.string().uuid(), KeptInput])).min(1).max(5000);
 
 /** What was tapped on a statement and still waiting to be saved when the page was left. Sent as it closes, so nobody sees the answer. */
 export const POST = handle(async (request: Request) => {

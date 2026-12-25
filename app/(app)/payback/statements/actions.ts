@@ -1,13 +1,13 @@
 "use server";
 
-import { and, eq, gte, inArray, isNull, lte, not, or, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { movedTo } from "@/lib/bank/statements";
 import { db, schema } from "@/lib/db";
 import { validDate } from "@/lib/receipts/derive";
 import { assertUser, AuthError } from "@/lib/session";
-import { type Kept, KeptInput, onTheirCard, sayKept, theirCard } from "@/lib/statements";
+import { type Kept, KeptInput, loadStatements, onTheirCard, sayKept, theirCard, type TripLine } from "@/lib/statements";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 /** What someone had said about a charge, for Undo. */
@@ -57,7 +57,7 @@ export async function keep(ids: string[], kept: Kept): Promise<Result<{ was: Was
   try {
     const user = await assertUser("member");
     const to = KeptInput.parse(kept);
-    const was = await sayKept(user.id, new Map(z.array(uuid).min(1).max(500).parse(ids).map((id) => [id, to])));
+    const was = await sayKept(user.id, new Map(z.array(uuid).min(1).max(5000).parse(ids).map((id) => [id, to])));
     if (was.length === 0) throw new AuthError(403, "Only whoever's card it is can do that.");
     refresh();
     return { ok: true, was };
@@ -66,27 +66,16 @@ export async function keep(ids: string[], kept: Kept): Promise<Result<{ was: Was
   }
 }
 
-/** Everything bought on a trip, on whichever statement it is. */
-export async function keepTrip(accountId: string, from: string, to: string): Promise<Result<{ was: Was; cents: number }>> {
-  try {
-    const { card } = await theirs(accountId);
-    const [first, last] = [day.parse(from), day.parse(to)].sort() as [string, string];
-    const rows = await db
-      .select({ id: c.id, cents: c.amountCents, kept: c.keptCents })
-      .from(c)
-      .where(and(eq(c.accountId, card.id), gte(c.date, first), lte(c.date, last), or(isNull(c.keptCents), sql`${c.keptCents} <> ${c.amountCents}`), not(sql`(${c.kind} = 'transfer' and ${c.amountCents} < 0)`)));
-    if (rows.length === 0) return { ok: false, error: "Nothing was bought on this card then, or it's all yours already." };
-    await db.update(c).set({ keptCents: sql`${c.amountCents}` }).where(
-      inArray(
-        c.id,
-        rows.map((x) => x.id),
-      ),
-    );
-    refresh();
-    return { ok: true, was: rows.map(({ id, kept }) => ({ id, kept })), cents: rows.reduce((s, x) => s + x.cents, 0) };
-  } catch (err) {
-    return fail(err);
-  }
+/** What's on a card's other statements: a trip isn't always on one. */
+export async function otherLines(accountId: string, closes: string): Promise<TripLine[]> {
+  const user = await assertUser("member");
+  const [card] = await loadStatements(user.id, uuid.parse(accountId));
+  return (card?.statements ?? [])
+    .filter((s) => s.closes !== closes)
+    .flatMap((s) => {
+      const other = { closes: s.closes, paid: s.paid !== null };
+      return s.lines.map(({ id, date, store, cents, kept }) => ({ id, date, store, cents, kept, other }));
+    });
 }
 
 /** Undo: exactly what was said before. */

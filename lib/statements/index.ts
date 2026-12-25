@@ -45,6 +45,12 @@ export interface StatementLine {
   receiptId: string | null;
 }
 
+/** A charge that can be left out with a trip. */
+export type TripLine = Pick<StatementLine, "id" | "date" | "store" | "cents" | "kept"> & {
+  /** The statement it's on, if it isn't the one being looked at. */
+  other?: { closes: string; paid: boolean };
+};
+
 export interface Statement {
   opens: string;
   closes: string;
