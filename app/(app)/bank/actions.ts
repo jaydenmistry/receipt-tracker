@@ -3,7 +3,7 @@
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { accountSeenBy, feedDays, getAccount, getCharge, linkCharge, receiptChoices, rematch } from "@/lib/bank";
+import { accountSeenBy, feedDays, getAccount, getCharge, linkCharge, receiptChoices, rematch, whileNotMatching } from "@/lib/bank";
 import { fingerprints, MAX_ROWS } from "@/lib/bank/csv";
 import { bankKey, CHARGE_KINDS, cleanDescription } from "@/lib/bank/describe";
 import { MAX_TIP } from "@/lib/bank/match";
@@ -15,6 +15,9 @@ import { canEdit, findReceipt } from "@/lib/receipts/access";
 import { buildSearchText } from "@/lib/receipts/extract";
 import { syncNow } from "@/lib/plaid/sync";
 import { assertUser, AuthError } from "@/lib/session";
+import { canPick, loadPeople, saveSplit, startsFor } from "@/lib/split";
+import { payTogether } from "@/lib/split/choices";
+import { userWho, type Who } from "@/lib/split/shares";
 import { resolveStore } from "@/lib/stores";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -147,7 +150,7 @@ export async function removeUpload(importId: string): Promise<Result> {
     const i = schema.bankImports;
     const [upload] = await db.select({ id: i.id }).from(i).innerJoin(a, eq(a.id, i.accountId)).where(and(eq(i.id, uuid.parse(importId)), eq(i.source, "file"), accountSeenBy(user.id)));
     if (!upload) throw new AuthError(403, "You can't remove this upload.");
-    await db.delete(i).where(eq(i.id, upload.id));
+    await whileNotMatching((tx) => tx.delete(i).where(eq(i.id, upload.id)));
     await rematch();
     refresh();
     return { ok: true };
@@ -293,9 +296,12 @@ export async function restoreCharges(ids: string[]): Promise<Result> {
 export interface Draft {
   store: string;
   categoryId: string | null;
-  ownerId: string | null;
   /** Whose card or account it is. */
   paidBy: { id: string; name: string } | null;
+  /** Who it's for until someone says: whoever's card it is, or whoever is asking, and the people they pay together with. */
+  start: Who[];
+  /** The same when it's private: just them. */
+  alone: Who;
   private: boolean;
 }
 
@@ -310,11 +316,12 @@ export async function draftFor(id: string): Promise<Draft> {
     ? await db.select({ categoryId: r.categoryId }).from(r).where(and(eq(r.merchantId, store.id), eq(r.visibility, "household"), isNotNull(r.categoryId))).groupBy(r.categoryId).orderBy(desc(sql`count(*)`)).limit(1)
     : [];
   const account = await getAccount(user.id, charge.accountId);
+  const owner = account?.holderId ?? user.id;
   const holder = account?.holderId ? await db.query.user.findFirst({ where: eq(schema.user.id, account.holderId), columns: { id: true, name: true } }) : null;
-  return { store: charge.store, categoryId: rule?.categoryId ?? store?.categoryId ?? usual?.categoryId ?? null, ownerId: account?.holderId ?? user.id, paidBy: holder ?? null, private: account?.visibility === "private" };
+  return { store: charge.store, categoryId: rule?.categoryId ?? store?.categoryId ?? usual?.categoryId ?? null, paidBy: holder ?? null, start: (await startsFor(owner))?.forWho ?? [userWho(owner)], alone: userWho(owner), private: account?.visibility === "private" };
 }
 
-const New = z.object({ store: z.string().trim().min(1).max(200), date: iso, categoryId: uuid, ownerId: z.string().max(100), private: z.boolean() });
+const New = z.object({ store: z.string().trim().min(1).max(200), date: iso, categoryId: uuid, forWho: z.array(z.string().max(110)).min(1).max(20), /** Somebody picked that, rather than it being how it starts. */ said: z.boolean(), private: z.boolean() });
 
 /** A receipt without a photo, filled in from the charge. */
 export async function createFromCharge(id: string, input: z.infer<typeof New>): Promise<Result<{ receiptId: string }>> {
@@ -322,48 +329,51 @@ export async function createFromCharge(id: string, input: z.infer<typeof New>): 
     const { user, charge } = await chargeFor(id);
     const v = New.parse(input);
     if (charge.state === "auto" || charge.state === "confirmed") return { ok: false, error: "This charge already has a receipt." };
-    const [owner, category, account] = await Promise.all([
-      db.query.user.findFirst({ where: and(eq(schema.user.id, v.ownerId), eq(schema.user.disabled, false)) }),
+    const [people, category, account] = await Promise.all([
+      loadPeople(),
       db.query.categories.findFirst({ where: eq(schema.categories.id, v.categoryId) }),
       getAccount(user.id, charge.accountId),
     ]);
-    if (!owner) return { ok: false, error: "Unknown person." };
+    if (!v.forWho.every((w) => people.get(w) && canPick(people.get(w)!, user.id))) return { ok: false, error: "Unknown person." };
     if (!category) return { ok: false, error: "Pick a category." };
     const typed = tidyMerchantName(v.store);
     const store = await resolveStore(typed);
     const now = new Date();
-    const [made] = await db
-      .insert(schema.receipts)
-      .values({
-        status: "filed",
-        source: "manual",
-        uploadedById: user.id,
-        ownerId: owner.id,
-        // Bought for someone else on this card: they owe whoever pays its bill.
-        paidById: account?.holderId ?? null,
-        splitAt: account?.holderId && account.holderId !== owner.id ? now : null,
-        visibility: v.private ? "private" : "household",
-        merchantId: store.id,
-        merchantName: store.name,
-        purchaseDate: v.date,
-        totalCents: charge.cents,
-        paymentMethod: "card",
-        cardLast4: account?.kind === "card" ? (account.last4s[0] ?? null) : null,
-        categoryId: category.id,
-        taxType: category.taxType,
-        extractionSource: "manual",
-        reviewedById: user.id,
-        reviewedAt: now,
-        searchText: buildSearchText([store.name, category.name]),
-      })
-      .returning({ id: schema.receipts.id });
-    await db.insert(schema.receiptEvents).values({ receiptId: made!.id, userId: user.id, type: "created", data: { source: "bank charge" } });
-    await linkCharge(charge.id, made!.id, user.id);
+    // For someone else than whoever's card it is: they owe whoever pays its bill. Nobody's card, and split: whoever writes it down paid.
+    const paidById = account?.holderId ?? (v.forWho.length > 1 && !v.forWho.every((w) => payTogether([...people.values()], w, userWho(user.id))) ? user.id : null);
+    const made = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(schema.receipts)
+        .values({
+          status: "filed",
+          source: "manual",
+          uploadedById: user.id,
+          ownerId: account?.holderId ?? user.id,
+          visibility: v.private ? "private" : "household",
+          merchantId: store.id,
+          merchantName: store.name,
+          purchaseDate: v.date,
+          totalCents: charge.cents,
+          paymentMethod: "card",
+          cardLast4: account?.kind === "card" ? (account.last4s[0] ?? null) : null,
+          categoryId: category.id,
+          taxType: category.taxType,
+          extractionSource: "manual",
+          reviewedById: user.id,
+          reviewedAt: now,
+          searchText: buildSearchText([store.name, category.name]),
+        })
+        .returning({ id: schema.receipts.id });
+      await saveSplit(tx, row!.id, { paidById, mode: "even", people: v.forWho.map((who) => ({ who, cents: null })), lines: [] }, { addedById: account?.holderId ?? user.id, assumed: !v.said });
+      await tx.insert(schema.receiptEvents).values({ receiptId: row!.id, userId: user.id, type: "created", data: { source: "bank charge" } });
+      return row!;
+    });
+    await linkCharge(charge.id, made.id, user.id);
     await rematch();
     const month = v.date.slice(0, 7);
     await enqueue("budget-check", { month }, { dedupeKey: `budget-check:${month}`, runAt: new Date(Date.now() + 60_000) });
     refresh();
-    return { ok: true, receiptId: made!.id };
+    return { ok: true, receiptId: made.id };
   } catch (err) {
     return fail(err);
   }

@@ -7,10 +7,11 @@ import type { Columns } from "@/lib/bank/csv";
 import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { listConnections, waitingLinks } from "@/lib/plaid/connections";
-import { categoryOptions, householdPeople } from "@/lib/receipts/queries";
+import { categoryOptions } from "@/lib/receipts/queries";
 import { todayIso } from "@/lib/receipts/extract";
 import { requireUser } from "@/lib/session";
-import { countRepayments } from "@/lib/split";
+import { countRepayments, peopleToPick } from "@/lib/split";
+import { isContact, whoId } from "@/lib/split/shares";
 import { ConnectButton } from "./connect/ConnectButton";
 import { ChargeList } from "./ChargeList";
 import { UploadCharges } from "./UploadCharges";
@@ -47,7 +48,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
     chargeCounts(user.id, account),
     listCharges(user.id, view, { account, limit: limit + 1 }),
     db.$count(schema.receipts, unchargedWhere(user.id)),
-    householdPeople(),
+    peopleToPick(user.id),
     editable ? categoryOptions() : [],
     editable ? db.select().from(schema.csvFormats) : [],
     editable ? countRepayments(user.id) : 0,
@@ -64,7 +65,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
   const upload = editable && (
     <UploadCharges
       accounts={accounts.map((a) => ({ id: a.id, kind: a.kind, name: a.name, last4s: a.last4s }))}
-      people={people.map((p) => ({ id: p.id, name: p.name }))}
+      people={people.filter((p) => !isContact(p.who)).map((p) => ({ id: whoId(p.who), name: p.name }))}
       userId={user.id}
       formats={formats.map((f) => ({ layout: f.layout, columns: f.columns as Columns, negative: f.negative }))}
     />
@@ -157,7 +158,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
         {list.length === 0 ? (
           <p className="card px-4 py-10 text-center text-ink-2">{EMPTY[view]}</p>
         ) : (
-          <ChargeList key={`${view}-${account}`} view={view} charges={list.slice(0, limit)} editable={editable} showAccount={accounts.length > 1 && !account} year={todayIso(env.timezone).slice(0, 4)} categories={categories.map((c) => ({ id: c.id, name: c.name, depth: c.depth }))} people={people.map((p) => ({ id: p.id, name: p.name }))} />
+          <ChargeList key={`${view}-${account}`} view={view} charges={list.slice(0, limit)} editable={editable} showAccount={accounts.length > 1 && !account} year={todayIso(env.timezone).slice(0, 4)} categories={categories.map((c) => ({ id: c.id, name: c.name, depth: c.depth }))} people={people} me={user.id} />
         )}
         {list.length > limit && (
           <Link href={href({ n: limit + STEP })} scroll={false} className="btn-secondary w-full">

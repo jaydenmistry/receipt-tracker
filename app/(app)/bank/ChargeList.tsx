@@ -10,6 +10,9 @@ import { SwitchField } from "@/components/Switch";
 import { toast } from "@/components/Toaster";
 import type { ChargeView, View } from "@/lib/bank";
 import { formatDate, formatMonth, money, plural } from "@/lib/format";
+import type { PersonOption } from "@/lib/split";
+import { choices, payTogether, sameWho } from "@/lib/split/choices";
+import { userWho, type Who } from "@/lib/split/shares";
 import { choicesFor, confirmMatch, createFromCharge, type Draft, draftFor, ignoreCharge, pickReceipt, refuseMatch, restoreCharges, type Result } from "./actions";
 
 interface Option {
@@ -23,7 +26,7 @@ const amount = (cents: number) => (cents < 0 ? `+${money(-cents)}` : money(cents
 const KIND = { purchase: null, refund: "Refund", transfer: "Payment or transfer", fee: "Fee", income: "Money in" } as const;
 
 /** Charges by month. Tapping one opens what can be done about it. */
-export function ChargeList({ view, charges, editable, showAccount, year, categories, people }: { view: View; charges: ChargeView[]; editable: boolean; showAccount: boolean; year: string; categories: Category[]; people: Option[] }) {
+export function ChargeList({ view, charges, editable, showAccount, year, categories, people, me }: { view: View; charges: ChargeView[]; editable: boolean; showAccount: boolean; year: string; categories: Category[]; people: PersonOption[]; me: string }) {
   // Kept while the sheet closes, so its content doesn't vanish on the way out.
   const [sheet, setSheet] = useState<{ charge: ChargeView; open: boolean; key: number } | null>(null);
   const day = (iso: string | null) => formatDate(iso).replace(`, ${year}`, "");
@@ -53,7 +56,7 @@ export function ChargeList({ view, charges, editable, showAccount, year, categor
           </ul>
         </section>
       ))}
-      {sheet && <ChargeSheet key={sheet.key} charge={sheet.charge} open={sheet.open} onClose={() => setSheet((s) => s && { ...s, open: false })} day={day} categories={categories} people={people} />}
+      {sheet && <ChargeSheet key={sheet.key} charge={sheet.charge} open={sheet.open} onClose={() => setSheet((s) => s && { ...s, open: false })} day={day} categories={categories} people={people} me={me} />}
     </>
   );
 }
@@ -143,9 +146,11 @@ function Suggestion({ c, day, editable, showAccount }: { c: ChargeView; day: (is
   );
 }
 
-type Step = "menu" | { find: Awaited<ReturnType<typeof choicesFor>> } | { create: Draft & { date: string } };
+/** `said`: who they picked it to be for. Nothing yet: how it starts. */
+type New = Draft & { date: string; said: Who[] | null };
+type Step = "menu" | { find: Awaited<ReturnType<typeof choicesFor>> } | { create: New };
 
-function ChargeSheet({ charge: c, open, onClose, day, categories, people }: { charge: ChargeView; open: boolean; onClose: () => void; day: (iso: string | null) => string; categories: Category[]; people: Option[] }) {
+function ChargeSheet({ charge: c, open, onClose, day, categories, people, me }: { charge: ChargeView; open: boolean; onClose: () => void; day: (iso: string | null) => string; categories: Category[]; people: PersonOption[]; me: string }) {
   const id = useId();
   const [step, setStep] = useState<Step>("menu");
   const [error, setError] = useState<string | null>(null);
@@ -179,7 +184,12 @@ function ChargeSheet({ charge: c, open, onClose, day, categories, people }: { ch
 
   const create = typeof step === "object" && "create" in step ? step.create : null;
   const find = typeof step === "object" && "find" in step ? step.find : null;
-  const edit = (patch: Partial<Draft & { date: string }>) => create && setStep({ create: { ...create, ...patch } });
+  const everyone = choices(people, userWho(me));
+  const forWho = create ? (create.said ?? (create.private ? [create.alone] : create.start)) : [];
+  const chosen = everyone.find((x) => sameWho(x.who, forWho));
+  const holder = create?.paidBy ? userWho(create.paidBy.id) : null;
+  const owes = holder !== null && forWho.some((w) => !payTogether(people, w, holder));
+  const edit = (patch: Partial<New>) => create && setStep({ create: { ...create, ...patch } });
   const back = (
     <button type="button" className="btn-secondary h-12 flex-1" onClick={() => (setStep("menu"), setError(null))}>
       Back
@@ -231,7 +241,7 @@ function ChargeSheet({ charge: c, open, onClose, day, categories, people }: { ch
                 <Camera size={18} aria-hidden /> Add photo
               </Link>
               <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
-                <Action icon={FilePlus2} label="Create receipt without a photo" disabled={pending} onClick={() => go(async () => ({ create: { ...(await draftFor(c.id)), date: c.date } }))} />
+                <Action icon={FilePlus2} label="Create receipt without a photo" disabled={pending} onClick={() => go(async () => ({ create: { ...(await draftFor(c.id)), date: c.date, said: null } }))} />
                 <Action icon={Search} label="It’s one I already have" disabled={pending} onClick={() => go(async () => ({ find: await choicesFor(c.id) }))} />
               </div>
               <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
@@ -255,10 +265,10 @@ function ChargeSheet({ charge: c, open, onClose, day, categories, people }: { ch
           id={`${id}-form`}
           onSubmit={(e) => {
             e.preventDefault();
-            const { store, date, categoryId, ownerId } = create;
+            const { store, date, categoryId } = create;
             if (!categoryId) return;
             run(
-              () => createFromCharge(c.id, { store, date, categoryId, ownerId: ownerId ?? people[0]!.id, private: create.private }),
+              () => createFromCharge(c.id, { store, date, categoryId, forWho, said: create.said !== null, private: create.private }),
               () => toast({ message: `Added ${store.trim()}` }),
             );
           }}
@@ -285,21 +295,21 @@ function ChargeSheet({ charge: c, open, onClose, day, categories, people }: { ch
           </FieldRow>
           {people.length > 1 && (
             <FieldRow label="For" htmlFor={`${id}-owner`}>
-              <select id={`${id}-owner`} className={`${sheetInput} field`} value={create.ownerId ?? ""} onChange={(e) => edit({ ownerId: e.target.value })}>
-                {people.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
+              <select id={`${id}-owner`} className={`${sheetInput} field`} value={chosen?.key ?? ""} onChange={(e) => edit({ said: everyone.find((x) => x.key === e.target.value)?.who ?? null })}>
+                {everyone.map((x) => (
+                  <option key={x.key} value={x.key}>
+                    {x.kind !== "one" || x.label === "Me" ? x.label : x.faces[0]!.name}
                   </option>
                 ))}
               </select>
             </FieldRow>
           )}
-          {create.paidBy && create.ownerId !== create.paidBy.id && (
+          {create.paidBy && chosen && owes && (
             <p className="px-4 py-2.5 text-footnote text-ink-2">
-              {people.find((p) => p.id === create.ownerId)?.name} will owe {create.paidBy.name} {amount(c.cents)}. It’s {create.paidBy.name}’s card.
+              {chosen.kind === "everyone" ? "The others will owe" : chosen.label === "Me" ? "You’ll owe" : `${chosen.kind === "together" ? chosen.label : chosen.faces[0]!.name} will owe`} {create.paidBy.id === me ? "you" : create.paidBy.name} {chosen.kind === "everyone" ? "their share" : amount(c.cents)}. It’s {create.paidBy.id === me ? "your" : `${create.paidBy.name}’s`} card.
             </p>
           )}
-          <SwitchField label="Private" detail="Only the owner and you see it" checked={create.private} onChange={(on) => edit({ private: on })} />
+          <SwitchField label="Private" detail="Only you and who it’s for see it" checked={create.private} onChange={(on) => edit({ private: on })} />
         </form>
       )}
       {error && (
