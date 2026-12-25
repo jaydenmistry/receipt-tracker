@@ -175,7 +175,66 @@ test("pulling Bank charges down asks the bank now", async () => {
   await swipe(page, [200, 300], [200, 480], 14);
   await page.waitForTimeout(700);
   expect(await asked()).toBe(0);
-  await sql("delete from bank_charges where fingerprint = 'plaid|tulips'");
+  // The bank takes it back.
+  bank.state.pages.push({ removed: ["tulips"] });
+  expect(await run("bank-sync")).toContain("done");
+  expect(await charges()).toHaveLength(3);
+});
+
+test("an account allowed at the bank later comes in by itself, but a card is asked about", async ({ page: alex }) => {
+  const before = await charges();
+  // Plaid hands these out before the app has heard of the accounts.
+  bank.state.pages.push({
+    added: [
+      { transaction_id: "interest", account_id: "sav", amount: -1.23, date: day(4), original_description: "INTEREST PAYMENT" },
+      { transaction_id: "moved", account_id: "sav", amount: 250, date: day(2), original_description: "Online Transfer to CHK ...7001", primary: "TRANSFER_OUT" },
+      { transaction_id: "trip", account_id: "new", amount: 88, date: day(1), original_description: "TRAVEL CARD SHOP" },
+    ],
+  });
+  expect(await run("bank-sync")).toContain("done");
+  expect(await charges()).toEqual(before);
+
+  bank.state.accounts.push({ account_id: "sav", name: "PREMIER SAVINGS", mask: "7009", type: "depository", subtype: "savings" }, { account_id: "new", name: "Travel Card", mask: "7010", type: "credit", subtype: "credit card" });
+  expect(await run("bank-sync")).toContain("done");
+  const after = await charges();
+  expect(after.map((x) => x.f).sort()).toEqual([...before.map((x) => x.f), "plaid|interest", "plaid|moved"].sort());
+  expect(after.find((x) => x.f === "plaid|moved")!.k).toBe("transfer");
+  expect(await sql("select name, kind, visibility from bank_accounts where feed_id = 'sav'")).toEqual([{ name: "Premier Savings", kind: "checking", visibility: "private" }]);
+  await page.goto("/settings/cards");
+  await expect(page.getByRole("region", { name: "Checking and savings" }).getByRole("button", { name: /Premier Savings/ })).toContainText("7009");
+  await shot(page, "connect-savings");
+  expect(await (await alex.request.get("/settings/cards")).text()).not.toContain("Premier Savings");
+
+  // Only the card that's new: she said no to the other one when she connected.
+  await page.goto("/bank");
+  await page.getByRole("link", { name: /A new card at Pretend Bank/ }).tap();
+  await expect(page.getByRole("switch", { name: /Travel Card/ })).toBeChecked();
+  await expect(page.getByText(/Rewards Visa|Premier Savings/)).toHaveCount(0);
+  await shot(page, "connect-new-card");
+  await page.getByRole("button", { name: "No, leave it out" }).tap();
+  await expect(page).toHaveURL(/\/bank$/);
+  await expect(page.getByRole("link", { name: /A new card/ })).toHaveCount(0);
+
+  // Neither that one nor an account she takes off the list comes back.
+  await page.goto("/settings/cards");
+  await page.getByRole("button", { name: /Premier Savings/ }).tap();
+  await sheet(page).getByRole("button", { name: "Remove account" }).tap();
+  await sheet(page).getByRole("alertdialog").getByRole("button", { name: "Remove" }).tap();
+  await expect(page.getByRole("button", { name: /Premier Savings/ })).toHaveCount(0);
+  expect(await run("bank-sync")).toContain("done");
+  expect(await charges()).toEqual(before);
+  await page.goto("/bank");
+  await expect(page.getByRole("link", { name: /A new card/ })).toHaveCount(0);
+});
+
+test("an account that gets another id at Plaid carries on where it was", async () => {
+  const before = await charges();
+  const [was] = await sql<{ id: string }>("select id from bank_accounts where feed_id = 'chk'");
+  bank.state.accounts[0]!.account_id = "chk-2";
+  for (const p of bank.state.pages) for (const t of [...(p.added ?? []), ...(p.modified ?? [])]) if (t.account_id === "chk") t.account_id = "chk-2";
+  expect(await run("bank-sync")).toContain("done");
+  expect(await sql("select id, feed_id from bank_accounts where connection_id is not null")).toEqual([{ id: was!.id, feed_id: "chk-2" }]);
+  expect(await charges()).toEqual(before);
 });
 
 test("only hers to see, and ending it keeps the charges", async ({ page: alex }) => {

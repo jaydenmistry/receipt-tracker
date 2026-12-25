@@ -7,6 +7,7 @@ import type { BankConnection } from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { enqueue } from "@/lib/jobs";
 import { type ExtractOutcome, todayIso } from "@/lib/receipts/extract";
+import { pickUp } from "./accounts";
 import { PlaidError, type PlaidTransaction, syncPage } from "./client";
 import { type FeedRow, markOf, plan, toCharge } from "./convert";
 import { open } from "./secret";
@@ -24,16 +25,23 @@ export const syncSoon = (connectionId: string, at?: Date) => enqueue("bank-sync"
 /** Everything new since `cursor`. The bank can change something mid-way: then it starts over from there. */
 async function fetchAll(token: string, cursor: string | null) {
   for (let attempt = 1; ; attempt++) {
-    const feed: PlaidTransaction[] = [];
-    const removed: string[] = [];
+    // In the order they come: what's taken back after it was handed out is gone, which matters when everything is fetched from the start.
+    const feed = new Map<string, PlaidTransaction>();
+    const removed = new Set<string>();
     let at = cursor;
     try {
       for (;;) {
         const page = await syncPage(token, at);
-        feed.push(...page.added, ...page.modified);
-        removed.push(...page.removed.map((x) => x.transaction_id));
+        for (const { transaction_id: id } of page.removed) {
+          feed.delete(id);
+          removed.add(id);
+        }
+        for (const t of [...page.added, ...page.modified]) {
+          feed.set(t.transaction_id, t);
+          removed.delete(t.transaction_id);
+        }
         at = page.next_cursor || at;
-        if (!page.has_more) return { feed, removed, cursor: at, status: page.transactions_update_status ?? "" };
+        if (!page.has_more) return { feed: [...feed.values()], removed: [...removed], cursor: at, status: page.transactions_update_status ?? "" };
       }
     } catch (err) {
       if (!(err instanceof PlaidError) || err.code !== "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION" || attempt >= 4) throw err;
@@ -72,13 +80,27 @@ async function apply(connection: BankConnection, got: Awaited<ReturnType<typeof 
   });
 }
 
+/** Charges still come in when only this goes wrong. It's tried again with the next ones. */
+async function newAccounts(connection: BankConnection, token: string): Promise<boolean> {
+  try {
+    return await pickUp(connection, token);
+  } catch (err) {
+    if (err instanceof PlaidError && NEEDS_LOGIN.has(err.code)) throw err;
+    console.error("looking for new accounts failed", err);
+    return false;
+  }
+}
+
 export async function runBankSync(connectionId: string): Promise<ExtractOutcome> {
   const cfg = env.plaid;
   const [row] = await db.select({ connection: k, disabled: schema.user.disabled }).from(k).innerJoin(schema.user, eq(schema.user.id, k.userId)).where(eq(k.id, connectionId));
   if (!cfg || !row || row.disabled || row.connection.status === "setup") return { kind: "done" };
   const { connection } = row;
   try {
-    const got = await fetchAll(open(connection.token, cfg.tokenKey, connection.itemId), connection.cursor);
+    const token = open(connection.token, cfg.tokenKey, connection.itemId);
+    // Accounts they've allowed since come first, so their charges are in what's fetched.
+    if (await newAccounts(connection, token)) connection.cursor = null;
+    const got = await fetchAll(token, connection.cursor);
     const young = Date.now() - connection.createdAt.getTime() < 60 * 60_000;
     // Just connected: Plaid is still asking the bank.
     if (got.status === "NOT_READY" && young) return { kind: "defer", until: new Date(Date.now() + 15_000), reason: "the bank isn't ready yet" };

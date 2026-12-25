@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { getAccount, rematch, whileNotMatching } from "@/lib/bank";
@@ -68,7 +68,12 @@ export async function removeAccount(id: string): Promise<ActionResult> {
     const user = await assertUser("member");
     const account = await getAccount(user.id, uuid.parse(id));
     if (!account) throw new AuthError(403, "You can't remove this account.");
-    await whileNotMatching((tx) => tx.delete(a).where(eq(a.id, account.id)));
+    await whileNotMatching(async (tx) => {
+      const [gone] = await tx.delete(a).where(eq(a.id, account.id)).returning({ connectionId: a.connectionId, feedId: a.feedId });
+      // Or the next look at the bank would bring it right back.
+      const k = schema.bankConnections;
+      if (gone?.connectionId && gone.feedId) await tx.update(k).set({ leftOut: sql`array_append(${k.leftOut}, ${gone.feedId})` }).where(eq(k.id, gone.connectionId));
+    });
     await rematch();
     refresh();
     return { ok: true };
