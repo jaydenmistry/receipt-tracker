@@ -6,14 +6,14 @@ import { e2eEnv } from "./env.mjs";
 
 export { expect };
 
-/** Every test also fails on an uncaught error or a console error. */
+/** Every test also fails on an uncaught error or a console error, unless it's this computer's own network that changed (Docker starting something). */
 export const test = base.extend<{ noErrors: void }>({
   noErrors: [
     async ({ page }, use) => {
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(String(e)));
       page.on("console", (m) => {
-        if (m.type() === "error" && !/Permissions-Policy/.test(m.text())) errors.push(m.text());
+        if (m.type() === "error" && !/Permissions-Policy|ERR_NETWORK_CHANGED/.test(m.text())) errors.push(m.text());
       });
       await use();
       expect(errors).toEqual([]);
