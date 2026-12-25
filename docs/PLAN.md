@@ -39,14 +39,6 @@ Hosted on a home server, at an address of its own.
 | Rollout | The stack is installed once, with an auto-deploy systemd timer (deploys when `origin/main` moves) |
 | Look | Clean & calm: minimal, light/dark following the phone, large tap targets, one accent colour |
 
-### The subscription caveat
-
-Anthropic's Consumer Terms say *"You also may not make your Account available to anyone
-else."* Running receipts that other family members upload through the owner's subscription is a
-gray area. The owner chose to start on it anyway. The app keeps a one-variable switch
-(`RECEIPT_AI_PROVIDER=api` + `RECEIPT_ANTHROPIC_API_KEY`) to move to pay-per-use. At this volume
-that costs roughly $1–4/month on Sonnet.
-
 ---
 
 ## 2. Architecture
