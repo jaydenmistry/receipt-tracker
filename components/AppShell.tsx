@@ -35,6 +35,7 @@ import { initial } from "@/lib/format";
 import { navDirection } from "@/lib/nav-direction";
 import { entryFor, tabFor } from "@/lib/nav-tabs";
 import type { PersonOption } from "@/lib/split";
+import type { Who } from "@/lib/split/shares";
 
 export interface ShellUser {
   id: string;
@@ -53,6 +54,8 @@ interface NavItem {
 /** What adding a receipt takes, from any page. */
 interface Adding {
   people: PersonOption[];
+  /** Who usually covers this person's things. */
+  cover: Who[] | null;
   maxMb: number;
   forwardTo: string | null;
 }

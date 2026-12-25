@@ -19,7 +19,7 @@ import { noticeStale } from "@/lib/client/version";
 import { money, plural } from "@/lib/format";
 import type { ReceiptStatus } from "@/lib/receipts/queries";
 import type { PersonOption } from "@/lib/split";
-import { choices, justOne, payTogether, sameWho, startsWith } from "@/lib/split/choices";
+import { choices, coversOn, coverText, evenParts, justOne, payTogether, sameWho, someoneOwes, startsWith } from "@/lib/split/choices";
 import { isContact, userWho, type Who } from "@/lib/split/shares";
 import { bringIn, isReading, justDone, type Recent, startReading, withStatuses } from "./recent";
 
@@ -129,7 +129,7 @@ const SAME_PILE = 5 * 60_000;
  * uploads with progress. After that it's followed while it's being read: the
  * Add page prints it, any other page says so in a toast.
  */
-export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, children }: { userId: string; people: PersonOption[]; maxMb: number; forwardTo: string | null; /** Told while the Add page is on its way. */ onGoing: (href: string, pending: boolean) => void; children: React.ReactNode }) {
+export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forwardTo, onGoing, children }: { userId: string; people: PersonOption[]; /** Who usually covers their things. */ cover: Who[] | null; maxMb: number; forwardTo: string | null; /** Told while the Add page is on its way. */ onGoing: (href: string, pending: boolean) => void; children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [picked, setPicked] = useState<Picked[]>([]);
@@ -149,8 +149,13 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
   const [visibility, setVisibility] = useState<"household" | "private">("household");
   const usual = startsWith(everyone, me);
   const forWho = said ?? (visibility === "private" ? [me] : usual);
-  /** Who paid only matters if someone in it doesn't pay together with them. */
-  const owing = paidById !== userId || !forWho.every((w) => payTogether(people, w, me));
+  /** Whether my part is covered, once they've said. Until then it is, but again not when it's private: whoever covers it gets to see it. */
+  const [coverSaid, setCoverSaid] = useState<boolean | null>(null);
+  const cover = coversOn(forWho, people, me, usualCover)[0];
+  const covered = cover !== undefined && (coverSaid ?? visibility === "household");
+  /** Who paid only matters if someone would owe them. */
+  const owing = paidById !== userId || someoneOwes(evenParts(forWho, covered && cover), people, me);
+  const payer = paidById === userId ? "you" : (people.find((p) => p.who === userWho(paidById))?.short ?? "whoever paid");
   const [note, setNote] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -187,6 +192,7 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
   const asUsual = () => {
     setSaid(null);
     setSplitting(false);
+    setCoverSaid(null);
     setPaidById(userId);
     setVisibility("household");
   };
@@ -331,8 +337,11 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
   const receiptsCount = asPages ? 1 : count;
   const sendMode = cutting ? "split" : asPages ? "pages" : "separate";
 
-  /** Left out when it's simply mine, bought by me. Someone whose receipts start out for two does say so, and whether that's only how it started. */
-  const bought = (): Record<string, string> => (usual.length === 1 && !owing && sameWho(forWho, usual) ? {} : { forWho: forWho.join(","), ...(owing ? { paidById } : {}), ...(said ? {} : { assumed: "1" }) });
+  /** Left out when it's simply mine, bought by me. Someone whose receipts start out another way does say so, and whether that's only how it started. */
+  const bought = (): Record<string, string> => {
+    if (!usualCover && usual.length === 1 && !owing && sameWho(forWho, usual)) return {};
+    return { forWho: forWho.join(","), ...(covered ? { coveredBy: cover.by.join(",") } : {}), ...(owing ? { paidById } : {}), ...(said || coverSaid !== null ? {} : { assumed: "1" }) };
+  };
 
   /** No connection: keep it on the phone; components/UploadQueue sends it later. */
   async function saveForLater() {
@@ -741,9 +750,27 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
                   </button>
                 </div>
                 <PeoplePicker aria-labelledby="scan-for" choices={everyone} picked={forWho} splitting={splitting} disabled={uploading} onPick={setSaid} />
-                {!splitting && everyone.some((c) => c.kind === "everyone" && sameWho(c.who, forWho)) && <p className="mt-2 text-footnote text-ink-2">Split evenly. The others will owe {paidById === userId ? "you" : (people.find((p) => p.who === userWho(paidById))?.short ?? "whoever paid")} their share.</p>}
+                {!splitting && everyone.some((c) => c.kind === "everyone" && sameWho(c.who, forWho)) && <p className="mt-2 text-footnote text-ink-2">Split evenly. The others will owe {payer} their share.</p>}
                 {splitting && <p className="mt-2 text-footnote text-ink-2">{forWho.length > 1 ? `Split evenly between ${forWho.length} people. You can change that on the receipt.` : "Tap everyone who’s in on it."}</p>}
               </div>
+            )}
+            {cover && (
+              <SwitchField
+                label={coverText(cover, everyone, me, forWho.length === cover.of.length)}
+                // Always a line of it, so nothing below moves when it's flipped.
+                detail={
+                  !covered
+                    ? paidById === userId
+                      ? "You pay for it yourself"
+                      : `You’ll owe ${payer} for it`
+                    : cover.by.some((w) => payTogether(people, w, userWho(paidById)))
+                      ? `${payer} paid, so nobody owes for it`
+                      : `They’ll owe ${payer} for it`
+                }
+                checked={covered}
+                disabled={uploading}
+                onChange={setCoverSaid}
+              />
             )}
             {owing && (
               <FieldRow label="Paid by" htmlFor="scan-payer">
