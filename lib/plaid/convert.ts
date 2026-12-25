@@ -9,6 +9,7 @@ export interface FeedRow {
   date: string;
   /** `date` is the day it was bought, not when it posted. */
   bought: boolean;
+  posted: string;
   description: string;
   key: string;
   cents: number;
@@ -23,12 +24,14 @@ export function toCharge(t: PlaidTransaction, account: AccountKind): FeedRow | n
   const cents = Math.round(t.amount * 100);
   if (t.pending || cents === 0 || (t.iso_currency_code && t.iso_currency_code !== "USD")) return null;
   const description = cleanDescription(t.original_description || t.name || "");
-  return { mark: markOf(t.transaction_id), date: t.authorized_date ?? t.date, bought: Boolean(t.authorized_date), description, key: bankKey(description), cents, kind: kindOf(description, cents, account, t.personal_finance_category?.primary) };
+  return { mark: markOf(t.transaction_id), date: t.authorized_date ?? t.date, bought: Boolean(t.authorized_date), posted: t.date, description, key: bankKey(description), cents, kind: kindOf(description, cents, account, t.personal_finance_category?.primary) };
 }
 
 function kindOf(description: string, cents: number, account: AccountKind, category = ""): ChargeKind {
   const read = classify(description, cents, account);
   if (category === "BANK_FEES" && cents > 0) return "fee";
+  // Whatever goes out on a card was bought with it. Only paying its bill is a transfer.
+  if (account === "card" && cents > 0) return read;
   if (category === "LOAN_PAYMENTS") return "transfer";
   if (category === "TRANSFER_OUT" && cents > 0) return "transfer";
   // Money in: from a friend it may be a repayment, so it's never taken for a store's refund.

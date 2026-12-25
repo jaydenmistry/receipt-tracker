@@ -8,7 +8,7 @@ import { env } from "@/lib/env";
 import { enqueue } from "@/lib/jobs";
 import { type ExtractOutcome, todayIso } from "@/lib/receipts/extract";
 import { PlaidError, type PlaidTransaction, syncPage } from "./client";
-import { markOf, plan, toCharge } from "./convert";
+import { type FeedRow, markOf, plan, toCharge } from "./convert";
 import { open } from "./secret";
 
 const k = schema.bankConnections;
@@ -56,10 +56,12 @@ async function apply(connection: BankConnection, got: Awaited<ReturnType<typeof 
       const known = await tx.select({ id: c.id, fingerprint: c.fingerprint, date: c.date, cents: c.amountCents, key: c.key }).from(c).where(eq(c.accountId, account.id));
       const p = plan(known, feed, got.removed.map(markOf), range.fromDate);
       if (p.drop.length) await tx.delete(c).where(inArray(c.id, p.drop));
-      for (const { id, row } of p.update) await tx.update(c).set({ fingerprint: row.mark, date: row.date, bought: row.bought, description: row.description, key: row.key, amountCents: row.cents, kind: row.kind }).where(eq(c.id, id));
+      // What kind it is stays, if it's still the same charge: someone may have said it does need a receipt.
+      const kind = (row: FeedRow) => sql`case when ${c.description} = ${row.description} and ${c.amountCents} = ${row.cents} then ${c.kind} else ${row.kind} end`;
+      for (const { id, row } of p.update) await tx.update(c).set({ fingerprint: row.mark, date: row.date, bought: row.bought, posted: row.posted, description: row.description, key: row.key, amountCents: row.cents, kind: kind(row) }).where(eq(c.id, id));
       const always = new Set((await tx.select({ key: schema.bankIgnores.key }).from(schema.bankIgnores).where(eq(schema.bankIgnores.accountId, account.id))).map((x) => x.key));
       for (let n = 0; n < p.add.length; n += 500) {
-        const values = p.add.slice(n, n + 500).map((row) => ({ accountId: account.id, importId: range.id, date: row.date, bought: row.bought, description: row.description, key: row.key, amountCents: row.cents, kind: row.kind, ignored: always.has(row.key), fingerprint: row.mark }));
+        const values = p.add.slice(n, n + 500).map((row) => ({ accountId: account.id, importId: range.id, date: row.date, bought: row.bought, posted: row.posted, description: row.description, key: row.key, amountCents: row.cents, kind: row.kind, ignored: always.has(row.key), fingerprint: row.mark }));
         added += (await tx.insert(c).values(values).onConflictDoNothing().returning({ id: c.id })).length;
       }
       // Says which days this account is covered for, like an uploaded file does.

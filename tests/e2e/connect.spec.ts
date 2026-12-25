@@ -109,6 +109,23 @@ test("connect a bank: sign in there, pick accounts, charges find their receipts"
   expect(await charges()).toHaveLength(3);
 });
 
+test("fetched again from the start, it learns when charges posted and changes nothing else", async () => {
+  // As after the update that began keeping it. She had said that one of them does need a receipt.
+  await sql("update bank_charges set posted = null where fingerprint like 'plaid|%'");
+  await sql("update bank_charges set kind = 'purchase' where fingerprint = 'plaid|bill'");
+  const before = await charges();
+  await sql("update bank_connections set cursor = null");
+  expect(await run("bank-sync")).toContain("done");
+  expect(await charges()).toEqual(before);
+  const posted = await sql<{ f: string; p: string }>("select fingerprint f, posted::text p from bank_charges where fingerprint in ('plaid|book', 'plaid|cafe', 'plaid|bill') order by posted");
+  expect(posted.map((x) => [x.f, x.p])).toEqual([
+    ["plaid|book", day(5)],
+    ["plaid|cafe", day(2)],
+    ["plaid|bill", day(1)],
+  ]);
+  await sql("update bank_charges set kind = 'transfer' where fingerprint = 'plaid|bill'");
+});
+
 test("the bank changes its mind, and a sign-in runs out", async () => {
   bank.state.pages.push({ modified: [{ transaction_id: "book", account_id: "chk", amount: 44.5, date: day(5), original_description: "FEED BOOKSHOP" }], removed: ["cafe"], added: [{ transaction_id: "cafe2", account_id: "chk", amount: 12.34, date: day(2), original_description: "SQ *FEED CAFE" }] });
   bank.state.failing["/transactions/sync"] = ["TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION"];

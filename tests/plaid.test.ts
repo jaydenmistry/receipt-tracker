@@ -22,7 +22,7 @@ describe("the stored token", () => {
 
 describe("a bank's transaction as a charge", () => {
   it("uses the day it was bought and the bank's own wording", () => {
-    expect(toCharge(t(), "card")).toMatchObject({ mark: "plaid|t1", date: "2026-12-08", bought: true, cents: 1234, kind: "purchase", description: "SQ *CORNER CAFE 4417 ATLANTA GA" });
+    expect(toCharge(t(), "card")).toMatchObject({ mark: "plaid|t1", date: "2026-12-08", bought: true, posted: "2026-12-10", cents: 1234, kind: "purchase", description: "SQ *CORNER CAFE 4417 ATLANTA GA" });
     expect(toCharge(t({ authorized_date: null, original_description: null }), "card")).toMatchObject({ date: "2026-12-10", bought: false, description: "Corner Cafe" });
     expect(toCharge(t({ amount: 0.1 + 0.2 }), "card")!.cents).toBe(30);
   });
@@ -38,11 +38,14 @@ describe("a bank's transaction as a charge", () => {
     // A friend's Zelle stays money in, so it can still be offered as a repayment.
     expect(toCharge(t({ amount: -50, original_description: "ZELLE FROM PAT DOE", ...pfc("TRANSFER_IN") }), "checking")!.kind).toBe("income");
     expect(toCharge(t({ amount: -20, original_description: "TARGET RETURN", ...pfc("GENERAL_MERCHANDISE") }), "card")!.kind).toBe("refund");
+    // Banks file some restaurants and apps under loans and transfers.
+    expect(toCharge(t({ amount: 20, original_description: "WINGS 699", ...pfc("LOAN_PAYMENTS") }), "card")!.kind).toBe("purchase");
+    expect(toCharge(t({ amount: 20, original_description: "PAYPAL *BIKE SHOP", ...pfc("TRANSFER_OUT") }), "card")!.kind).toBe("purchase");
   });
 });
 
 describe("fitting a feed into what's here", () => {
-  const row = (id: string, over: Partial<FeedRow> = {}): FeedRow => ({ mark: `plaid|${id}`, date: "2026-12-10", bought: true, description: "CAFE", key: "cafe", cents: 500, kind: "purchase", ...over });
+  const row = (id: string, over: Partial<FeedRow> = {}): FeedRow => ({ mark: `plaid|${id}`, date: "2026-12-10", bought: true, posted: "2026-12-11", description: "CAFE", key: "cafe", cents: 500, kind: "purchase", ...over });
   const known = (id: string, over: Partial<Known> = {}): Known => ({ id, fingerprint: `2026-12-10|500||${id}|1`, date: "2026-12-10", cents: 500, key: "cafe", ...over });
   const from = "2026-12-01";
 
