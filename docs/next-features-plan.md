@@ -122,7 +122,7 @@ Rules:
 
 For someone whose card is paid back by somebody else, statement by statement, like a student's parents. Turned on by picking the day the card closes (Paying back → Card statements).
 
-- Everything on a statement is theirs to pay back until its holder leaves it out: a charge, part of one, or everything bought on a trip. Refunds count too. Paying the card's bill doesn't.
+- Everything on a statement is theirs to pay back until its holder leaves it out: a charge, part of one, or a trip. For a trip they pick the days, and tap off what wasn't part of it. The list has what's on the card's other statements too, and says so. Refunds count too. Paying the card's bill doesn't.
 - What friends or anyone else owe for a charge on Paying back is left out by itself, so nothing is asked for twice.
 - Charges go by the day they posted (`bank_charges.posted`), like on the bank's own statement. A card from CSV files only has the date in the file.
 - It counts charges, not the balance printed on the statement. Paying the card early lowers that balance, but not what was bought.
