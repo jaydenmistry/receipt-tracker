@@ -1,10 +1,10 @@
 # Receipt Tracker — Plan
 
-A private, self-hosted receipt tracker for the Mistry household. Snap a receipt on
+A private, self-hosted receipt tracker for one household. Snap a receipt on
 your phone; Claude reads it, files it, and the app keeps budgets, warranties, tax
 records and reports up to date.
 
-Hosted on **hp-envy** (home server) at **https://receipts.jmistry.com**.
+Hosted on a home server, at an address of its own.
 
 ---
 
@@ -23,7 +23,7 @@ Hosted on **hp-envy** (home server) at **https://receipts.jmistry.com**.
 | Capture | Camera, photo/PDF upload, multi-page receipts, several receipts in one photo, phone share sheet, email forwarding (IMAP) |
 | Extraction | Full detail: merchant, date/time, subtotal, tax, tip, discounts, total, payment method, card last 4, every line item with qty, price and category |
 | Filing | Auto-file confident results; uncertain ones go to a **Needs review** queue |
-| AI | Claude **Sonnet** (`claude-sonnet-5-5`) via Jayden's **Pro** subscription (`CLAUDE_CODE_OAUTH_TOKEN`, Claude Agent SDK), with a switch to an Anthropic API key |
+| AI | Claude **Sonnet** (`claude-sonnet-5-5`) via the owner's **Pro** subscription (`CLAUDE_CODE_OAUTH_TOKEN`, Claude Agent SDK), with a switch to an Anthropic API key |
 | AI fallback | Local Tesseract OCR when the subscription is rate-limited or the token fails; re-run with Claude later |
 | AI features | Monthly insights report, warranty & return detection, smart categorization rules learned from corrections |
 | Volume | 50–200 receipts / month |
@@ -33,17 +33,17 @@ Hosted on **hp-envy** (home server) at **https://receipts.jmistry.com**.
 | Currency | USD only |
 | Budgets | Per-category monthly, overall monthly, per-person view, recurring & subscription detection |
 | Notifications | Web Push to installed PWAs |
-| Hosting | hp-envy, plain docker compose in `~/docker/stacks/receipt-tracker`, Traefik v3, wildcard cert |
+| Hosting | A home server, plain docker compose in `~/docker/stacks/receipt-tracker`, Traefik v3, wildcard cert |
 | Ingress | Public through a **Cloudflare-proxied** DNS record (no new port forwards; home IP hidden). No Authelia: the app's own auth is the front door |
-| Backups | Sidecar keeps a tiered archive (30 daily / 12 monthly / yearly forever) of DB dumps; uploads + archive are picked up by the server's restic offsite job (ridge → oci-a1) |
-| Rollout | `homelab-home-2` installs the stack with an auto-deploy systemd timer (deploys when `origin/main` moves) |
+| Backups | Sidecar keeps a tiered archive (30 daily / 12 monthly / yearly forever) of DB dumps; uploads + archive are picked up by the server's offsite backup |
+| Rollout | The stack is installed once, with an auto-deploy systemd timer (deploys when `origin/main` moves) |
 | Look | Clean & calm: minimal, light/dark following the phone, large tap targets, one accent colour |
 
 ### The subscription caveat
 
 Anthropic's Consumer Terms say *"You also may not make your Account available to anyone
-else."* Running receipts that other family members upload through Jayden's subscription is a
-gray area. Jayden chose to start on the subscription anyway. The app keeps a one-variable switch
+else."* Running receipts that other family members upload through the owner's subscription is a
+gray area. The owner chose to start on it anyway. The app keeps a one-variable switch
 (`RECEIPT_AI_PROVIDER=api` + `RECEIPT_ANTHROPIC_API_KEY`) to move to pay-per-use. At this volume
 that costs roughly $1–4/month on Sonnet.
 
@@ -52,7 +52,7 @@ that costs roughly $1–4/month on Sonnet.
 ## 2. Architecture
 
 ```
- phone (PWA) ──HTTPS──▶ Cloudflare ──▶ Traefik (hp-envy) ──▶ receipt-app  (Next.js :3000)
+ phone (PWA) ──HTTPS──▶ Cloudflare ──▶ Traefik (at home) ──▶ receipt-app  (Next.js :3000)
                                                                │  ▲
                                          jobs table + NOTIFY   ▼  │ reads
                                                         receipt-db (Postgres 17)
@@ -146,7 +146,7 @@ passkeys, Google sign-in, email forwarding via IMAP.
 
 **Phase 5: Reports & ops**
 Monthly insights, CSV/Excel export, PDF expense report, year-end ZIP archive, backup sidecar with
-tiered retention + health check, deploy script + systemd units, docs, handoff to homelab-home-2.
+tiered retention + health check, deploy script + systemd units, docs, handoff to the server.
 
 **After that:** stores with price history, bank CSV matching, and splitting: see [next-features-plan.md](next-features-plan.md). All three are built, and so is [easier onboarding](onboarding-plan.md).
 
@@ -165,7 +165,7 @@ tiered retention + health check, deploy script + systemd units, docs, handoff to
   switch billing).
 * Secrets only in `~/docker/.env` (`RECEIPT_*`), never in the image.
 
-## 7. Deployment (hp-envy)
+## 7. Deployment
 
 * Source: `${SRC_ROOT}/receipt-tracker` (git clone), image `receipt-tracker:local`.
 * Stack: `~/docker/stacks/receipt-tracker/compose.yml` (template in `deploy/compose.yml`).
@@ -174,6 +174,6 @@ tiered retention + health check, deploy script + systemd units, docs, handoff to
   `$A/receipt-tracker/db` in `bin/backup-offsite.sh`.
 * Auto-deploy: `bin/deploy-receipt-tracker.sh` + `receipt-tracker-deploy.{service,timer}`
   (template in `deploy/`): backup before deploy, build, health-gated rollout, rollback on failure.
-* DNS: Jayden adds a proxied (orange-cloud) A record for `receipts` in Cloudflare; Pi-hole
+* DNS: a proxied (orange-cloud) A record for `receipts`, added by hand in Cloudflare; Pi-hole
   CNAME is automatic from the Host() label.
 * Monitoring: Uptime Kuma monitor on `/api/health`; Discord webhook for deploy and backup alerts.
