@@ -45,6 +45,8 @@ export const user = pgTable("user", {
   appearance: text("appearance").notNull().default("system"),
   /** People who pay together share one balance. */
   settleGroupId: uuid("settle_group_id").references(() => settleGroups.id, { onDelete: "set null" }),
+  /** Who usually covers what they buy, like a student's parents: the key of a choice (lib/split/choices). Their receipts start out that way. */
+  coveredBy: text("covered_by"),
   /** When they finished or skipped the short tour. Empty: show it. */
   tourSeenAt: ts("tour_seen_at"),
   createdAt: created(),
@@ -297,7 +299,7 @@ export const receipts = pgTable(
     ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
     /** Who paid. Empty: whoever it's for, so nobody owes anything. */
     paidById: text("paid_by_id").references(() => user.id, { onDelete: "set null" }),
-    /** even | amount | item, when it's for several people or someone without an account (receipt_shares). */
+    /** even | amount | item, when it's for several people or someone without an account, or somebody else covers it (receipt_shares). */
     splitMode: text("split_mode"),
     /** When someone last said who it's for. */
     splitAt: ts("split_at"),
@@ -435,7 +437,7 @@ export interface PhotoSplitOptions {
   visibility: "household" | "private";
   note: string | null;
   /** lib/split: Bought. */
-  bought?: { paidById: string | null; forWho: string[]; assumed?: boolean };
+  bought?: { paidById: string | null; forWho: string[]; covered?: Record<string, string[]>; assumed?: boolean };
 }
 
 export const lineItems = pgTable(
@@ -477,6 +479,8 @@ export const receiptShares = pgTable(
     position: integer("position").notNull(),
     /** Only for amounts typed in. */
     cents: integer("cents"),
+    /** Who pays for this part in the end, if that's someone else: "u:<user id>" or "c:<contact id>", evenly between them. */
+    coveredBy: text("covered_by").array(),
   },
   (t) => [
     unique("receipt_shares_user").on(t.receiptId, t.userId),
@@ -484,6 +488,7 @@ export const receiptShares = pgTable(
     index("receipt_shares_user_idx").on(t.userId),
     index("receipt_shares_contact_idx").on(t.contactId),
     check("receipt_shares_one", sql`num_nonnulls(${t.userId}, ${t.contactId}) = 1`),
+    check("receipt_shares_covered", sql`cardinality(${t.coveredBy}) > 0`),
   ],
 );
 

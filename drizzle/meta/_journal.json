@@ -92,6 +92,13 @@
       "when": 1798112184989,
       "tag": "0012_shipping_and_fees",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798175023516,
+      "tag": "0013_covered_by",
+      "breakpoints": true
     }
   ]
 }
