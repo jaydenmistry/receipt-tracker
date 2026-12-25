@@ -85,6 +85,8 @@ export function Sheet({
       return;
     }
     if (!d.open) return;
+    // It may have grown since it opened, and all of it has to slide out.
+    height.current = p.offsetHeight || height.current;
     const done = () => {
       if (!latest.current.open) {
         d.close();
@@ -119,6 +121,7 @@ export function Sheet({
     if (!slides || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     y.stop();
+    height.current = panel.current?.offsetHeight || height.current;
     dragging.current = { id: e.pointerId, startY: e.clientY, from: y.get(), samples: [{ t: e.timeStamp, v: e.clientY }] };
   };
   const onPointerMove = (e: React.PointerEvent) => {
