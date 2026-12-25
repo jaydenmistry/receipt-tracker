@@ -33,13 +33,15 @@ export interface Person {
   group: string | null;
   /** Who usually covers what they buy: a choice's key. */
   coveredBy: string | null;
+  /** Someone pays back their card statement by statement (lib/statements), so what they buy isn't owed on top of that. */
+  byStatement: boolean;
 }
 
 /** Everyone a receipt or payment can name, removed ones too. Accounts first. */
 export async function loadPeople(q: Pick<typeof db, "select"> = db): Promise<Map<Who, Person>> {
   const [u, c] = [schema.user, schema.contacts];
   const all = [
-    q.select({ id: u.id, name: u.name, color: u.color, disabled: u.disabled, groupId: u.settleGroupId, coveredBy: u.coveredBy }).from(u).orderBy(asc(u.createdAt)),
+    q.select({ id: u.id, name: u.name, color: u.color, disabled: u.disabled, groupId: u.settleGroupId, coveredBy: u.coveredBy, byStatement: sql<boolean>`exists (select 1 from bank_accounts b where b.holder_id = "user"."id" and b.kind = 'card' and b.closing_day is not null)` }).from(u).orderBy(asc(u.createdAt)),
     q.select().from(c).orderBy(asc(c.createdAt)),
     q.select().from(schema.settleGroups),
   ] as const;
@@ -47,12 +49,15 @@ export async function loadPeople(q: Pick<typeof db, "select"> = db): Promise<Map
   const [users, contacts, groups] = q === db ? await Promise.all(all) : [await all[0], await all[1], await all[2]];
   const groupName = new Map(groups.map((g) => [g.id, g.name]));
   const people: Omit<Person, "short" | "group">[] = [
-    ...users.map((u) => ({ who: userWho(u.id), name: u.name, color: u.color, household: true, active: !u.disabled, addedById: null, groupId: u.groupId, coveredBy: u.coveredBy })),
-    ...contacts.map((x) => ({ who: contactWho(x.id), name: x.name, color: x.color, household: x.household, active: !x.archived, addedById: x.addedById, groupId: x.settleGroupId, coveredBy: null })),
+    ...users.map((u) => ({ who: userWho(u.id), name: u.name, color: u.color, household: true, active: !u.disabled, addedById: null, groupId: u.groupId, coveredBy: u.coveredBy, byStatement: u.byStatement })),
+    ...contacts.map((x) => ({ who: contactWho(x.id), name: x.name, color: x.color, household: x.household, active: !x.archived, addedById: x.addedById, groupId: x.settleGroupId, coveredBy: null, byStatement: false })),
   ];
   const short = shortNames(people.map((p) => p.name));
   return new Map(people.map((p, i) => [p.who, { ...p, short: short[i]!, group: (p.groupId && groupName.get(p.groupId)) ?? null }]));
 }
+
+/** Someone else's friend: nobody but whoever added them hears about them, not even on a receipt everyone can see. */
+export const theirFriend = (p: Person | undefined, userId: string): boolean => p !== undefined && !p.household && p.addedById !== userId;
 
 /** Friends are only offered to whoever added them. */
 export const canPick = (p: Person, userId: string): boolean => p.active && (p.household || p.addedById === userId);
@@ -382,6 +387,7 @@ async function moneyIn(userId: string) {
         eq(c.notRepayment, false),
         gt(c.date, sql`current_date - 120`),
         sql`not exists (select 1 from settlements x where x.charge_id = ${c.id})`,
+        sql`not exists (select 1 from statement_payments x where x.charge_id = ${c.id})`,
       ),
     );
 }
@@ -441,10 +447,10 @@ export function asBought(paidById: string | null, parts: readonly Share[], assum
 /** Everyone's part of what someone bought. */
 export const boughtParts = (x: Pick<Bought, "forWho" | "covered">): Share[] => x.forWho.map((who) => ({ who, cents: null, ...(x.covered?.[who] ? { coveredBy: x.covered[who] } : {}) }));
 
-/** Who usually covers what this person buys. Nobody, once they pay together. */
+/** Who usually covers what this person buys. Nobody, once they pay together, or if that's settled with each card statement. */
 export function coverOf(userId: string, people: Map<Who, Person>): Choice | undefined {
   const me = userWho(userId);
-  const key = people.get(me)?.coveredBy;
+  const key = people.get(me)?.byStatement ? null : people.get(me)?.coveredBy;
   const options = pickable(userId, people);
   return key ? covers(choices(options, me), options, me).find((c) => c.key === key) : undefined;
 }
