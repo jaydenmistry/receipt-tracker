@@ -4,7 +4,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { EXT, MIME, pdfText, pdfToImages, processImage, sha256, sniff, type SniffedType } from "@/lib/images";
 import { enqueue } from "@/lib/jobs";
-import { type Bought, saveSplit, startsFor } from "@/lib/split";
+import { type Bought, boughtParts, saveSplit, startsFor } from "@/lib/split";
 import { putFile, receiptDir, removeDir } from "@/lib/storage";
 
 export type ReceiptSource = "camera" | "upload" | "share" | "email" | "manual";
@@ -36,7 +36,7 @@ export async function ingestReceipt(input: {
   uploadedById: string | null;
   ownerId?: string | null;
   visibility?: "household" | "private";
-  /** Who it's for and who paid, if someone said. Otherwise it's for the uploader, or for them and the people they pay together with. */
+  /** Who it's for and who paid, if someone said. Otherwise it starts out the way the uploader's receipts do (lib/split: startOf). */
   bought?: Bought;
   source: ReceiptSource;
   note?: string | null;
@@ -151,7 +151,7 @@ export async function ingestReceipt(input: {
         ocrText: text ? `[document text]\n${text.slice(0, 20_000)}` : null,
         searchText: input.note?.trim() ?? "",
       });
-      if (bought) await saveSplit(tx, id, { paidById: bought.paidById, mode: "even", people: bought.forWho.map((who) => ({ who, cents: null })), lines: [] }, { addedById: input.uploadedById, assumed: bought.assumed });
+      if (bought) await saveSplit(tx, id, { paidById: bought.paidById, mode: "even", people: boughtParts(bought), lines: [] }, { addedById: input.uploadedById, assumed: bought.assumed });
       await tx.insert(schema.receiptFiles).values(fileRows);
       await tx.insert(schema.receiptEvents).values({
         receiptId: id,

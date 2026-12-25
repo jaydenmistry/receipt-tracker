@@ -4,9 +4,9 @@ import { env } from "@/lib/env";
 import { startSplit } from "@/lib/photo/splits";
 import { ingestReceipt, IngestError } from "@/lib/receipts/ingest";
 import { assertUser } from "@/lib/session";
-import { type Bought, canPick, loadPeople, startsFor } from "@/lib/split";
-import { payTogether } from "@/lib/split/choices";
-import { userWho } from "@/lib/split/shares";
+import { asBought, type Bought, canCover, canPick, loadPeople, startOf } from "@/lib/split";
+import { partsOf, someoneOwes } from "@/lib/split/choices";
+import { MOST_PEOPLE, userWho } from "@/lib/split/shares";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,8 @@ const MAX_FILES = 20;
  * Upload receipt photos/PDFs.
  * form fields: files (1..20), mode = pages | separate | split (each photo shows several receipts), source = camera | upload,
  * visibility = household | private, note,
- * forWho (who it's for, comma-separated) and paidById, when it isn't just the uploader; assumed = 1 when that's only what the app started with,
+ * forWho (who it's for, comma-separated) and paidById, when it isn't just the uploader; coveredBy (who pays for the uploader's part, comma-separated);
+ * assumed = 1 when all of that is only what the app started with,
  * chargeId (the bank charge this one receipt is for)
  */
 export const POST = handle(async (request: Request) => {
@@ -39,21 +40,25 @@ export const POST = handle(async (request: Request) => {
 
   // `ownerId` is what receipts queued offline by an older version of the app say.
   const old = String(form.get("ownerId") ?? "");
-  const said = [...new Set(String(form.get("forWho") ?? "").split(",").filter(Boolean))];
+  const list = (field: string) => [...new Set(String(form.get(field) ?? "").split(",").filter(Boolean))];
+  const said = list("forWho");
   const payer = String(form.get("paidById") ?? "");
   let bought: Bought | undefined;
   if (said.length || (old && old !== user.id)) {
     const forWho = said.length ? said : [userWho(old)];
+    const coveredBy = list("coveredBy");
     const people = await loadPeople();
     const ok = (w: string) => Boolean(people.get(w) && canPick(people.get(w)!, user.id));
-    if (forWho.length > 20 || !forWho.every(ok) || (payer && !ok(userWho(payer)))) return jsonError(400, "Unknown person.");
     const me = userWho(user.id);
+    const everyone = [...people.values()];
+    const parts = partsOf(forWho, everyone, me, coveredBy);
+    if (forWho.length > MOST_PEOPLE || ![...forWho, ...coveredBy].every(ok) || (payer && !ok(userWho(payer))) || !canCover(people, parts)) return jsonError(400, "Unknown person.");
     // Between people who pay together it makes no difference which of them paid, so it stays open. With anyone else in it, whoever adds it paid, unless they say.
-    const between = forWho.every((w) => payTogether([...people.values()], w, me));
+    const between = !someoneOwes(parts, everyone, me);
     const paidById = between && (!payer || payer === user.id) ? null : payer || (said.length ? user.id : old);
-    const justMine = forWho.length === 1 && forWho[0] === me && (paidById ?? user.id) === user.id;
-    // Someone who pays together with others has to say it's just theirs; for anyone else that goes without saying.
-    if (!justMine || (await startsFor(user.id, people))) bought = { paidById, forWho, assumed: paidById === null && form.get("assumed") === "1" };
+    const justMine = parts.length === 1 && parts[0]!.who === me && !parts[0]!.coveredBy && (paidById ?? user.id) === user.id;
+    // Someone whose receipts start out another way has to say it's just theirs; for anyone else that goes without saying.
+    if (!justMine || startOf(user.id, people)) bought = asBought(paidById, parts, (paidById ?? user.id) === user.id && form.get("assumed") === "1");
   }
 
   if (mode === "split") {

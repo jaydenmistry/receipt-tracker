@@ -6,7 +6,8 @@ import type { PhotoSplit, PhotoSplitOptions, Receipt } from "@/lib/db/schema";
 import { EXT, pixelsToJpeg, processImage, sha256, sniff, uprightPixels } from "@/lib/images";
 import { enqueue } from "@/lib/jobs";
 import { type IncomingFile, IngestError, ingestReceipt } from "@/lib/receipts/ingest";
-import { contactWho, userWho } from "@/lib/split/shares";
+import { asBought, loadSplits } from "@/lib/split";
+import { userWho } from "@/lib/split/shares";
 import { getFile, putFile, removeDir } from "@/lib/storage";
 import { store } from "./outlines";
 import { cut, type Outline } from "./quad";
@@ -65,9 +66,7 @@ export async function splitReceiptPhoto(userId: string, receipt: Receipt): Promi
   const f = schema.receiptFiles;
   const files = await db.select().from(f).where(and(eq(f.receiptId, receipt.id), ne(f.kind, "replaced")));
   if (files.length !== 1 || files[0]!.kind !== "page") return null;
-  const sh = schema.receiptShares;
-  const shares = receipt.splitMode ? await db.select({ userId: sh.userId, contactId: sh.contactId }).from(sh).where(eq(sh.receiptId, receipt.id)) : [];
-  const forWho = shares.length ? shares.map((x) => (x.userId ? userWho(x.userId) : contactWho(x.contactId!))) : receipt.ownerId ? [userWho(receipt.ownerId)] : [];
+  const parts = (await loadSplits([receipt.id])).get(receipt.id)?.people ?? (receipt.ownerId ? [{ who: userWho(receipt.ownerId), cents: null }] : []);
   return startSplit({
     file: { data: await getFile(files[0]!.originalKey), name: "The photo" },
     userId,
@@ -76,8 +75,8 @@ export async function splitReceiptPhoto(userId: string, receipt: Receipt): Promi
       source: receipt.source === "camera" ? "camera" : "upload",
       visibility: receipt.visibility === "private" ? "private" : "household",
       note: receipt.notes,
-      // As it was said, or still open.
-      bought: forWho.length && (receipt.paidById || receipt.splitAt || shares.length) ? { paidById: receipt.paidById, forWho, assumed: receipt.splitAt === null } : undefined,
+      // As it was said. If nobody said, theirs start out as usual, each with the card that's on it.
+      bought: parts.length && (receipt.splitAt || receipt.uploadedById !== userId) ? asBought(receipt.paidById, parts, receipt.splitAt === null) : undefined,
     },
   });
 }

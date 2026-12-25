@@ -1,11 +1,12 @@
 import "server-only";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { cardHolder } from "@/lib/bank";
 import { db, schema } from "@/lib/db";
 import { groupBy } from "@/lib/group-by";
 import { canSee, sharedWith } from "@/lib/receipts/access";
 import { type Entry, facing, guessRepayments, type Ledger, ledgers, pairOf, type Party, sinceEven } from "./balances";
-import { choices, startsWith } from "./choices";
-import { contactWho, isContact, shareOut, shortNames, type SplitInput, type SplitMode, userWho, type Who } from "./shares";
+import { type Choice, choices, covers, partsOf, payerByCard, sameParts, startsWith } from "./choices";
+import { contactWho, isContact, type Share, shareOut, shortNames, type SplitInput, type SplitMode, userWho, whoPays, type Who } from "./shares";
 
 const r = schema.receipts;
 const rs = schema.receiptShares;
@@ -30,20 +31,24 @@ export interface Person {
   groupId: string | null;
   /** What the people they pay with are called together: "Parents". */
   group: string | null;
+  /** Who usually covers what they buy: a choice's key. */
+  coveredBy: string | null;
 }
 
 /** Everyone a receipt or payment can name, removed ones too. Accounts first. */
-export async function loadPeople(): Promise<Map<Who, Person>> {
-  const c = schema.contacts;
-  const [users, contacts, groups] = await Promise.all([
-    db.select({ id: schema.user.id, name: schema.user.name, color: schema.user.color, disabled: schema.user.disabled, groupId: schema.user.settleGroupId }).from(schema.user).orderBy(asc(schema.user.createdAt)),
-    db.select().from(c).orderBy(asc(c.createdAt)),
-    db.select().from(schema.settleGroups),
-  ]);
+export async function loadPeople(q: Pick<typeof db, "select"> = db): Promise<Map<Who, Person>> {
+  const [u, c] = [schema.user, schema.contacts];
+  const all = [
+    q.select({ id: u.id, name: u.name, color: u.color, disabled: u.disabled, groupId: u.settleGroupId, coveredBy: u.coveredBy }).from(u).orderBy(asc(u.createdAt)),
+    q.select().from(c).orderBy(asc(c.createdAt)),
+    q.select().from(schema.settleGroups),
+  ] as const;
+  // One after the other in a transaction, which has a single connection.
+  const [users, contacts, groups] = q === db ? await Promise.all(all) : [await all[0], await all[1], await all[2]];
   const groupName = new Map(groups.map((g) => [g.id, g.name]));
   const people: Omit<Person, "short" | "group">[] = [
-    ...users.map((u) => ({ who: userWho(u.id), name: u.name, color: u.color, household: true, active: !u.disabled, addedById: null, groupId: u.groupId })),
-    ...contacts.map((x) => ({ who: contactWho(x.id), name: x.name, color: x.color, household: x.household, active: !x.archived, addedById: x.addedById, groupId: x.settleGroupId })),
+    ...users.map((u) => ({ who: userWho(u.id), name: u.name, color: u.color, household: true, active: !u.disabled, addedById: null, groupId: u.groupId, coveredBy: u.coveredBy })),
+    ...contacts.map((x) => ({ who: contactWho(x.id), name: x.name, color: x.color, household: x.household, active: !x.archived, addedById: x.addedById, groupId: x.settleGroupId, coveredBy: null })),
   ];
   const short = shortNames(people.map((p) => p.name));
   return new Map(people.map((p, i) => [p.who, { ...p, short: short[i]!, group: (p.groupId && groupName.get(p.groupId)) ?? null }]));
@@ -64,7 +69,15 @@ export interface PersonOption {
 }
 
 export async function peopleToPick(userId: string): Promise<PersonOption[]> {
-  return [...(await loadPeople()).values()].filter((p) => canPick(p, userId)).map(toOption);
+  return pickable(userId, await loadPeople());
+}
+
+const pickable = (userId: string, people: Map<Who, Person>): PersonOption[] => [...people.values()].filter((p) => canPick(p, userId)).map(toOption);
+
+/** For adding receipts: who can be picked, and who usually covers this person's things. */
+export async function whoToPick(userId: string): Promise<{ people: PersonOption[]; cover: Who[] | null }> {
+  const people = await loadPeople();
+  return { people: pickable(userId, people), cover: coverOf(userId, people)?.who ?? null };
 }
 
 export const toOption = ({ who, name, short, color, household, groupId, group }: Person): PersonOption => ({ who, name, short, color, household, groupId, group });
@@ -77,7 +90,7 @@ export async function spenders(): Promise<{ id: string; name: string; short: str
 // ─── Splits ──────────────────────────────────────────────────────────────────
 
 export interface LoadedSplit {
-  people: { who: Who; cents: number | null }[];
+  people: Share[];
   /** By line id. */
   lines: Map<string, Who[]>;
 }
@@ -96,7 +109,7 @@ export async function loadSplits(receiptIds: string[], q: Pick<typeof db, "selec
       .where(inArray(schema.lineItems.receiptId, ids));
     for (const p of people) {
       const s = out.get(p.receiptId) ?? { people: [], lines: new Map<string, Who[]>() };
-      s.people.push({ who: whoOf(p), cents: p.cents });
+      s.people.push({ who: whoOf(p), cents: p.cents, ...(p.coveredBy ? { coveredBy: p.coveredBy } : {}) });
       out.set(p.receiptId, s);
     }
     for (const l of lines) {
@@ -147,6 +160,8 @@ interface MoneyEntry extends Entry {
   off: boolean;
   method: string | null;
   createdById: string | null;
+  /** Whose part of the receipt it is, when it's covered by whoever owes for it. */
+  coveredFor: Who | null;
   seenBy: (userId: string) => boolean;
 }
 
@@ -162,6 +177,8 @@ export interface BalanceLine {
   total: number;
   /** What it adds to what the other side owes. */
   cents: number;
+  /** Whose part it is, if all of it is only covered by whoever owes it. */
+  coveredFor: { short: string; me: boolean }[];
   /** The split no longer fits the receipt. */
   off: boolean;
   method: string | null;
@@ -216,7 +233,7 @@ async function loadEntries(): Promise<MoneyEntry[]> {
     const s = splits.get(x.id);
     const { parts, off } = s ? shareOut(splitInput(receipt, s, itemsOf.get(x.id) ?? [])) : { parts: new Map([[userWho(x.ownerId!), receipt.totalCents]]), off: false };
     const seen = { ...x, sharedWith: shared };
-    return [...parts].map(([who, cents]) => ({
+    return whoPays(s?.people ?? [], parts).map(({ who, of, cents }) => ({
       id: x.id,
       kind: "receipt" as const,
       at: (x.splitAt ?? x.createdAt).getTime(),
@@ -224,6 +241,7 @@ async function loadEntries(): Promise<MoneyEntry[]> {
       paidBy: payerOf(x),
       forWho: who,
       cents,
+      coveredFor: who === of ? null : of,
       ref: x.id,
       store: x.merchantName,
       total: receipt.totalCents,
@@ -248,6 +266,7 @@ async function loadEntries(): Promise<MoneyEntry[]> {
       off: false,
       method: p.method,
       createdById: p.createdById,
+      coveredFor: null,
       seenBy: () => true,
     });
   }
@@ -279,6 +298,13 @@ export async function loadBalances(userId: string): Promise<{ me: Side; mine: Ba
     };
   };
   const mineParty = partyOf(userWho(userId));
+  // A receipt is one line, though it can be about several people's parts.
+  const lineOf = (e: MoneyEntry) => `${e.kind}-${e.id}~${partyOf(e.forWho)}`;
+  const byLine = groupBy(entries, lineOf);
+  const coveredFor = (e: MoneyEntry) => {
+    const whose = [...new Set(byLine.get(lineOf(e))!.map((x) => x.coveredFor))];
+    return whose.flatMap((w) => (w && !whose.includes(null) ? [{ short: people.get(w)?.short ?? "Someone", me: w === userWho(userId) }] : []));
+  };
   const view = (l: Ledger<MoneyEntry>, from: Party): Balance => {
     const f = facing(l, from);
     const involved = from === mineParty;
@@ -293,6 +319,7 @@ export async function loadBalances(userId: string): Promise<{ me: Side; mine: Ba
         hidden,
         total: e.total,
         cents,
+        coveredFor: hidden ? [] : coveredFor(e),
         off: e.off,
         method: e.method,
         removable: e.kind === "payment" && (involved || e.createdById === userId),
@@ -393,7 +420,7 @@ export interface NewSplit {
   /** The user who paid. Null: nobody said, which is fine as long as they all pay together. */
   paidById: string | null;
   mode: SplitMode;
-  people: { who: Who; cents: number | null }[];
+  people: Share[];
   lines: { id: string; who: Who[] }[];
 }
 
@@ -401,23 +428,54 @@ export interface NewSplit {
 export interface Bought {
   paidById: string | null;
   forWho: Who[];
-  /** Nobody said so: it's only what a receipt starts with (startsFor). */
+  /** Whose part somebody else pays for in the end, and who does. */
+  covered?: Record<Who, Who[]>;
+  /** Nobody said so: it's only what a receipt starts with (startOf). */
   assumed?: boolean;
 }
 
-/** What a receipt starts with when it isn't simply for whoever adds it: for everyone they pay together with. */
-export async function startsFor(userId: string, people?: Map<Who, Person>): Promise<Bought | undefined> {
+export function asBought(paidById: string | null, parts: readonly Share[], assumed: boolean): Bought {
+  const covered = parts.flatMap((x) => (x.coveredBy ? [[x.who, x.coveredBy] as const] : []));
+  return { paidById, forWho: parts.map((x) => x.who), ...(covered.length ? { covered: Object.fromEntries(covered) } : {}), assumed };
+}
+/** Everyone's part of what someone bought. */
+export const boughtParts = (x: Pick<Bought, "forWho" | "covered">): Share[] => x.forWho.map((who) => ({ who, cents: null, ...(x.covered?.[who] ? { coveredBy: x.covered[who] } : {}) }));
+
+/** Who usually covers what this person buys. Nobody, once they pay together. */
+export function coverOf(userId: string, people: Map<Who, Person>): Choice | undefined {
   const me = userWho(userId);
-  const pickable = [...(people ?? (await loadPeople())).values()].filter((p) => canPick(p, userId)).map(toOption);
-  const forWho = startsWith(choices(pickable, me), me);
-  return forWho.length > 1 ? { paidById: null, forWho, assumed: true } : undefined;
+  const key = people.get(me)?.coveredBy;
+  const options = pickable(userId, people);
+  return key ? covers(choices(options, me), options, me).find((c) => c.key === key) : undefined;
+}
+
+/**
+ * What a receipt starts with when it isn't simply for whoever adds it: it's
+ * for everyone they pay together with, and covered by whoever usually covers
+ * their things. Only then does it matter who paid, and that was them.
+ */
+export function startOf(userId: string, people: Map<Who, Person>): Bought | undefined {
+  const me = userWho(userId);
+  const options = pickable(userId, people);
+  const forWho = startsWith(choices(options, me), me);
+  const cover = coverOf(userId, people);
+  return cover || forWho.length > 1 ? asBought(cover ? userId : null, partsOf(forWho, options, me, cover?.who), true) : undefined;
+}
+
+/** The same, when the people aren't at hand. */
+export const startsFor = async (userId: string): Promise<Bought | undefined> => startOf(userId, await loadPeople());
+
+/** Only within the household: a friend's part isn't ours to count, and neither is what a friend pays. */
+export function canCover(people: Map<Who, Person>, parts: readonly Share[]): boolean {
+  return parts.every((x) => !x.coveredBy || (x.coveredBy.length > 0 && new Set(x.coveredBy).size === x.coveredBy.length && [x.who, ...x.coveredBy].every((w) => people.get(w)?.household) && !x.coveredBy.includes(x.who)));
 }
 
 /**
  * Saves who paid and who it's for. For one person with an account that's just
- * the receipt's owner; anything else is kept as shares. The owner of a split
- * receipt is the payer if they're in it (or, if nobody said who that is, who
- * added it), else the first person with an account.
+ * the receipt's owner, unless someone else covers it; anything else is kept as
+ * shares. The owner of a split receipt is the payer if they're in it (or, if
+ * nobody said who that is, who added it), else the first person with an
+ * account.
  *
  * `assumed` leaves it open: a return goes on following its purchase, and
  * nobody's card makes someone owe for it.
@@ -425,8 +483,8 @@ export async function startsFor(userId: string, people?: Map<Who, Person>): Prom
 export async function saveSplit(tx: Tx, receiptId: string, x: NewSplit, opts: { addedById?: string | null; assumed?: boolean } = {}): Promise<void> {
   await tx.delete(rs).where(eq(rs.receiptId, receiptId));
   await tx.delete(ls).where(inArray(ls.lineItemId, tx.select({ id: schema.lineItems.id }).from(schema.lineItems).where(eq(schema.lineItems.receiptId, receiptId))));
-  const only = x.people.length === 1 ? x.people[0]!.who : null;
-  const simple = only && !isContact(only);
+  const only = x.people.length === 1 ? x.people[0]! : null;
+  const simple = only && !isContact(only.who) && !only.coveredBy;
   const users = x.people.filter((p) => !isContact(p.who)).map((p) => p.who.slice(2));
   const payer = x.paidById ?? opts.addedById ?? null;
   const ownerId = payer && users.includes(payer) ? payer : (users[0] ?? payer);
@@ -436,30 +494,77 @@ export async function saveSplit(tx: Tx, receiptId: string, x: NewSplit, opts: { 
     .where(eq(r.id, receiptId));
   if (simple) return;
   const col = (who: Who) => (isContact(who) ? { contactId: who.slice(2) } : { userId: who.slice(2) });
-  await tx.insert(rs).values(x.people.map((p, position) => ({ receiptId, position, cents: !only && x.mode === "amount" ? p.cents : null, ...col(p.who) })));
+  await tx.insert(rs).values(x.people.map((p, position) => ({ receiptId, position, cents: !only && x.mode === "amount" ? p.cents : null, coveredBy: p.coveredBy ?? null, ...col(p.who) })));
   if (only || x.mode !== "item") return;
   const lines = x.lines.flatMap((l) => l.who.map((who) => ({ lineItemId: l.id, ...col(who) })));
   if (lines.length) await tx.insert(ls).values(lines);
 }
 
-type Unsaid = Pick<typeof r.$inferSelect, "id" | "uploadedById" | "ownerId">;
+type Unsaid = Pick<typeof r.$inferSelect, "id" | "uploadedById" | "ownerId" | "cardLast4">;
 
-/** Back to how it started, as if nobody ever said who it's for. `alone`: it's private, so it's only for whoever added it. */
+/** Back to how it started, as if nobody ever said who it's for. `alone`: it's private, so it's only for whoever added it, and nobody else covers it. */
 export async function startOver(tx: Tx, x: Unsaid, alone: boolean): Promise<void> {
   const by = x.uploadedById ?? x.ownerId;
   if (!by) return;
-  const start = alone ? undefined : await startsFor(by);
-  const people = (start?.forWho ?? [userWho(by)]).map((who) => ({ who, cents: null }));
-  await saveSplit(tx, x.id, { paidById: null, mode: "even", people, lines: [] }, { addedById: by, assumed: true });
+  const people = await loadPeople(tx);
+  const start = (alone ? undefined : startOf(by, people)) ?? { paidById: null, forWho: [userWho(by)] };
+  const parts = boughtParts(start);
+  const paidById = start.paidById && payerByCard({ by, holder: await cardHolder(x.cardLast4, tx), parts, people: [...people.values()] });
+  await saveSplit(tx, x.id, { paidById, mode: "even", people: parts, lines: [] }, { addedById: by, assumed: true });
+}
+
+type Started = Pick<typeof r.$inferSelect, "uploadedById" | "ownerId" | "paidById" | "splitAt" | "returnOfId">;
+
+/** Nobody has said who it's for: it's still the way receipts start out for whoever added it. */
+export function asStarted(x: Started, split: LoadedSplit | undefined, people: Map<Who, Person>): boolean {
+  if (x.splitAt || x.returnOfId || !x.uploadedById) return false;
+  const start = startOf(x.uploadedById, people);
+  // Without a payer it's between people who pay together. Somebody's card made it something else (a receipt made from a charge).
+  if (!start || (!start.paidById && x.paidById)) return false;
+  return sameParts(split?.people ?? [{ who: userWho(x.ownerId ?? ""), cents: null }], boughtParts(start));
 }
 
 /**
- * A receipt that's only for "Parents" because that's how theirs start: once one
- * of them makes it private it's just theirs, so a present stays a secret.
- * Shared again, it's for both. Never touches one somebody said something about.
+ * Making a receipt private leaves it to whoever added it, if nobody said who
+ * it's for: "Parents" was only how it started, and a present stays a secret.
+ * Shared again, it's for all of them, unless that would make someone owe: they
+ * mustn't be asked to pay for their own present. `back`: it's being undone,
+ * so it's exactly what it was. Returns whether anything changed.
  */
-export async function followPrivacy(tx: Tx, x: Unsaid & Pick<typeof r.$inferSelect, "paidById" | "splitAt" | "splitMode" | "returnOfId">, to: "household" | "private"): Promise<void> {
-  if (x.paidById || x.splitAt || x.returnOfId || !x.uploadedById || x.ownerId !== x.uploadedById) return;
-  if (to === "private" ? x.splitMode === null : x.splitMode !== null || !(await startsFor(x.uploadedById))) return;
+export async function followPrivacy(tx: Tx, x: Unsaid & Started, to: "household" | "private", userId: string, back = false): Promise<boolean> {
+  if (x.splitAt || x.returnOfId || x.uploadedById !== userId) return false;
+  const people = await loadPeople(tx);
+  const split = (await loadSplits([x.id], tx)).get(x.id);
+  if (to === "private") {
+    if (!asStarted(x, split, people)) return false;
+  } else {
+    const start = startOf(userId, people);
+    if (split || x.paidById || x.ownerId !== userId || !start || (start.paidById && !back)) return false;
+  }
   await startOver(tx, x, to === "private");
+  return true;
+}
+
+/**
+ * Who paid goes by the card, as long as nobody has said anything and somebody
+ * covers it. Whose card it was can turn out later: when it's read, when a
+ * better photo shows the number, or when the card gets a name. Nothing changes
+ * when a card is taken off the list, or what it paid for would be owed again.
+ */
+export async function followCards(): Promise<void> {
+  const [a, u] = [schema.bankAccounts, schema.user];
+  const rows = await db
+    .select({ receipt: r, holder: u.id })
+    .from(r)
+    .innerJoin(a, and(eq(a.visibility, "household"), sql`${r.cardLast4} = any(${a.last4s})`))
+    .innerJoin(u, and(eq(u.id, a.holderId), eq(u.disabled, false)))
+    .where(and(isNull(r.deletedAt), isNull(r.splitAt), isNull(r.returnOfId), isNotNull(r.splitMode), sql`${u.id} is distinct from ${r.paidById}`));
+  if (rows.length === 0) return;
+  const [people, splits] = await Promise.all([loadPeople(), loadSplits(rows.map((x) => x.receipt.id))]);
+  for (const { receipt: x, holder } of rows) {
+    const split = splits.get(x.id);
+    if (!split || !asStarted(x, split, people) || !startOf(x.uploadedById!, people)?.paidById) continue;
+    const paidById = payerByCard({ by: x.uploadedById!, holder, parts: split.people, people: [...people.values()] });
+    if (paidById !== x.paidById) await db.update(r).set({ paidById, updatedAt: new Date() }).where(and(eq(r.id, x.id), isNull(r.splitAt)));
+  }
 }
