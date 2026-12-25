@@ -25,6 +25,7 @@ export function Sheet({
   description,
   children,
   footer,
+  tall = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -35,6 +36,8 @@ export function Sheet({
   children: React.ReactNode;
   /** Pinned under the scrolling content: the sheet's actions. */
   footer?: React.ReactNode;
+  /** At its full height from the start, so nothing in it moves when more comes in. */
+  tall?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -173,7 +176,7 @@ export function Sheet({
         <m.div
           ref={panel}
           style={slides ? { y } : { opacity: fade, scale: wide && !reduce ? scale : 1 }}
-          className="pointer-events-auto flex max-h-[92dvh] w-full flex-col rounded-t-[var(--radius-sheet)] bg-surface shadow-[var(--shadow-sheet)] sm:max-h-[85dvh] sm:max-w-lg sm:rounded-[var(--radius-sheet)]"
+          className={`pointer-events-auto flex max-h-[92dvh] w-full flex-col rounded-t-[var(--radius-sheet)] bg-surface shadow-[var(--shadow-sheet)] sm:max-h-[85dvh] sm:max-w-lg sm:rounded-[var(--radius-sheet)] ${tall ? "h-[92dvh] sm:h-[42rem]" : ""}`}
         >
           <div
             ref={grip}
