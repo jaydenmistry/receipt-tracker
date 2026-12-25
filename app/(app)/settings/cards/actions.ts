@@ -3,7 +3,7 @@
 import { and, eq, ne } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { getAccount, rematch } from "@/lib/bank";
+import { getAccount, rematch, whileNotMatching } from "@/lib/bank";
 import { db, schema } from "@/lib/db";
 import { assertUser, AuthError } from "@/lib/session";
 
@@ -67,7 +67,7 @@ export async function removeAccount(id: string): Promise<ActionResult> {
     const user = await assertUser("member");
     const account = await getAccount(user.id, uuid.parse(id));
     if (!account) throw new AuthError(403, "You can't remove this account.");
-    await db.delete(a).where(eq(a.id, account.id));
+    await whileNotMatching((tx) => tx.delete(a).where(eq(a.id, account.id)));
     await rematch();
     refresh();
     return { ok: true };

@@ -258,12 +258,16 @@ export async function receiptChoices(userId: string, charge: Pick<ChargeView, "d
 
 const HISTORY = "18 months";
 
+/** One at a time: the app and the worker both match charges, and taking charges away in the middle of that would leave each waiting for the other. */
+export const whileNotMatching = <T>(work: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => Promise<T>): Promise<T> =>
+  db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('bank-matching'))`);
+    return work(tx);
+  });
+
 /** Goes over every charge without a receipt again. Quick, and safe to run at any time. */
 export async function runMatching(): Promise<void> {
-  await db.transaction(async (tx) => {
-    // One at a time: the app and the worker both call this.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('bank-matching'))`);
-
+  await whileNotMatching(async (tx) => {
     // Matches made here, not by a person, are dropped once they stop fitting.
     await tx.execute(sql`delete from charge_matches cm using bank_charges x, bank_accounts ac, receipts rc
       where cm.charge_id = x.id and ac.id = x.account_id and rc.id = cm.receipt_id and (cm.state = 'suggested' or (cm.state = 'auto' and (
