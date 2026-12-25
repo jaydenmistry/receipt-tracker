@@ -10,8 +10,9 @@ import { canEdit, findReceipt } from "@/lib/receipts/access";
 import { receiptsChanged } from "@/lib/receipts/changed";
 import { validDate } from "@/lib/receipts/derive";
 import { assertUser, AuthError } from "@/lib/session";
-import { canPick, loadBalances, loadPeople, type PersonOption, saveSplit } from "@/lib/split";
-import { contactWho, isContact, shortNames, SPLIT_MODES, type Who } from "@/lib/split/shares";
+import { canCover, canPick, loadBalances, loadPeople, type PersonOption, saveSplit, toOption } from "@/lib/split";
+import { choices, covers } from "@/lib/split/choices";
+import { contactWho, isContact, MOST_PEOPLE, shortNames, SPLIT_MODES, userWho, type Who } from "@/lib/split/shares";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -34,10 +35,10 @@ const Split = z.object({
   paidById: z.string().min(1).max(100),
   mode: z.enum(SPLIT_MODES),
   people: z
-    .array(z.object({ who, cents: z.number().int().nullable() }))
+    .array(z.object({ who, cents: z.number().int().nullable(), coveredBy: z.array(who).min(1).max(10).optional() }))
     .min(1)
-    .max(20),
-  lines: z.array(z.object({ id: uuid, who: z.array(who).max(20) })).max(300),
+    .max(MOST_PEOPLE),
+  lines: z.array(z.object({ id: uuid, who: z.array(who).max(MOST_PEOPLE) })).max(300),
 });
 export type SplitDraft = z.infer<typeof Split>;
 
@@ -52,15 +53,16 @@ export async function setSplit(raw: SplitDraft): Promise<Result> {
 
     const everyone = await loadPeople();
     const rs = schema.receiptShares;
-    const already = new Set((await db.select({ id: rs.contactId }).from(rs).where(eq(rs.receiptId, receipt.id))).map((x) => `c:${x.id}`));
+    const already = new Set((await db.select({ id: rs.contactId, by: rs.coveredBy }).from(rs).where(eq(rs.receiptId, receipt.id))).flatMap((x) => [`c:${x.id}`, ...(x.by ?? [])]));
     const payer = everyone.get(`u:${v.paidById}`);
     if (!payer || (!payer.active && receipt.paidById !== v.paidById)) return { ok: false, error: "Unknown person." };
     const picked = new Set(v.people.map((p) => p.who));
     if (picked.size !== v.people.length) return { ok: false, error: "Someone is in there twice." };
-    for (const w of picked) {
+    for (const w of [...picked, ...v.people.flatMap((p) => p.coveredBy ?? [])]) {
       const p = everyone.get(w);
       if (!p || !(canPick(p, user.id) || already.has(w) || w === `u:${receipt.ownerId}`)) return { ok: false, error: "Unknown person." };
     }
+    if (!canCover(everyone, v.people)) return { ok: false, error: "Only people in the household can cover for each other." };
     if (picked.size > 1 && v.mode === "amount" && v.people.reduce((s, p) => s + (p.cents ?? 0), 0) !== receipt.totalCents) return { ok: false, error: "The amounts don't add up to the total." };
     if (v.mode === "item") {
       const li = schema.lineItems;
@@ -241,11 +243,15 @@ export async function linkContact(id: string, userId: string): Promise<Result> {
       await tx.execute(sql`update receipt_shares set user_id = ${uid}, contact_id = null where contact_id = ${cid}`);
       await tx.execute(sql`delete from line_item_shares c where c.contact_id = ${cid} and exists (select 1 from line_item_shares u where u.line_item_id = c.line_item_id and u.user_id = ${uid})`);
       await tx.execute(sql`update line_item_shares set user_id = ${uid}, contact_id = null where contact_id = ${cid}`);
+      // What they covered, and whose things they usually do.
+      const [was, is] = [contactWho(cid), userWho(uid)];
+      await tx.execute(sql`update receipt_shares s set covered_by = (select array_agg(distinct w) from unnest(array_replace(s.covered_by, ${was}, ${is})) w) where ${was} = any(s.covered_by)`);
+      await tx.update(schema.user).set({ coveredBy: is }).where(eq(schema.user.coveredBy, was));
       await tx.execute(sql`delete from settlements where (from_contact_id = ${cid} and to_user_id = ${uid}) or (from_user_id = ${uid} and to_contact_id = ${cid})`);
       await tx.execute(sql`update settlements set from_user_id = ${uid}, from_contact_id = null where from_contact_id = ${cid}`);
       await tx.execute(sql`update settlements set to_user_id = ${uid}, to_contact_id = null where to_contact_id = ${cid}`);
       // A receipt only for them is simply theirs now.
-      const alone = await tx.execute<{ id: string }>(sql`select s.receipt_id as id from receipt_shares s group by s.receipt_id having count(*) = 1 and max(s.user_id) = ${uid}`);
+      const alone = await tx.execute<{ id: string }>(sql`select s.receipt_id as id from receipt_shares s group by s.receipt_id having count(*) = 1 and max(s.user_id) = ${uid} and bool_and(s.covered_by is null)`);
       const ids = alone.rows.map((x) => x.id);
       if (ids.length) {
         await tx.update(schema.receipts).set({ ownerId: uid, splitMode: null }).where(inArray(schema.receipts.id, ids));
@@ -297,7 +303,28 @@ export async function saveGroup(raw: z.infer<typeof Group>): Promise<Result> {
 export async function removeGroup(id: string): Promise<Result> {
   try {
     await assertUser("member");
-    await db.delete(schema.settleGroups).where(eq(schema.settleGroups.id, uuid.parse(id)));
+    const gone = uuid.parse(id);
+    await db.transaction(async (tx) => {
+      await tx.delete(schema.settleGroups).where(eq(schema.settleGroups.id, gone));
+      await tx.update(schema.user).set({ coveredBy: null }).where(eq(schema.user.coveredBy, `g:${gone}`));
+    });
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+// ─── Who covers whose things ─────────────────────────────────────────────────
+
+/** Who usually pays for what this person buys, as a choice's key, or nobody. Receipts they add from now on start out that way. */
+export async function setCoveredBy(key: string | null): Promise<Result> {
+  try {
+    const user = await assertUser("member");
+    const me = userWho(user.id);
+    const people = [...(await loadPeople()).values()].filter((p) => canPick(p, user.id)).map(toOption);
+    if (key !== null && !covers(choices(people, me), people, me).some((c) => c.key === key)) return { ok: false, error: "Unknown person." };
+    await db.update(schema.user).set({ coveredBy: key, updatedAt: new Date() }).where(eq(schema.user.id, user.id));
     refresh();
     return { ok: true };
   } catch (err) {

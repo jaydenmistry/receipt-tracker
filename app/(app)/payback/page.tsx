@@ -69,7 +69,7 @@ export default async function PaybackPage() {
           </>
         )}
         <Group>
-          <NavRow href="/payback/people" label="People" detail="Without an account, and who pays together" />
+          <NavRow href="/payback/people" label="People" detail="Friends, who pays together, and who covers you" />
         </Group>
       </PageBody>
     </>

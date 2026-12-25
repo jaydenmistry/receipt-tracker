@@ -1,15 +1,16 @@
 "use client";
 
 import { Check, ChevronRight, Loader2, Plus } from "lucide-react";
-import { useId, useState, useTransition } from "react";
+import { useId, useOptimistic, useState, useTransition } from "react";
 import { Avatar } from "@/components/Badges";
-import { FieldRow, Group, sheetInput } from "@/components/Grouped";
+import { fieldInput, FieldRow, Group, sheetInput } from "@/components/Grouped";
 import { Sheet } from "@/components/Sheet";
 import { SwitchField } from "@/components/Switch";
 import { toast } from "@/components/Toaster";
 import type { PersonOption } from "@/lib/split";
+import { type Choice, nameOf } from "@/lib/split/choices";
 import type { Who } from "@/lib/split/shares";
-import { addContact, archiveContact, linkContact, removeGroup, type Result, saveContact, saveGroup } from "../actions";
+import { addContact, archiveContact, linkContact, removeGroup, type Result, saveContact, saveGroup, setCoveredBy } from "../actions";
 
 interface PayGroup {
   id: string;
@@ -61,6 +62,38 @@ export function PeopleControls({ editable, contacts, users, groups }: { editable
       {sheet?.of.kind === "person" && <PersonSheet key={sheet.key} open={sheet.open} onClose={close} person={sheet.of.person} users={users} />}
       {sheet?.of.kind === "group" && <GroupSheet key={sheet.key} open={sheet.open} onClose={close} group={sheet.of.group} people={[...users, ...contacts.filter((c) => c.household)]} />}
     </>
+  );
+}
+
+/** Who usually pays for this person's own things, saved as soon as it's picked. */
+export function CoverSetting({ value, options }: { value: string | null; options: Choice[] }) {
+  const id = useId();
+  const [, start] = useTransition();
+  const [shown, setShown] = useOptimistic(value);
+  const by = options.find((c) => c.key === shown);
+  const pick = (key: string | null) =>
+    start(async () => {
+      setShown(key);
+      const r = await setCoveredBy(key);
+      if (!r.ok) toast({ message: r.error, tone: "error" });
+    });
+  return (
+    <Group
+      title="What you buy for yourself"
+      id="g-cover"
+      note={by ? `Your receipts start out covered by ${by.label}. What you paid for, they owe you, and it counts as their spending. You can turn it off on each receipt.` : "Does someone usually pay for your things? Pick them, and your receipts start out that way."}
+    >
+      <FieldRow label="Covered by" htmlFor={id}>
+        <select id={id} className={`${fieldInput} field`} value={shown ?? ""} onChange={(e) => pick(e.target.value || null)}>
+          <option value="">Nobody</option>
+          {options.map((c) => (
+            <option key={c.key} value={c.key}>
+              {nameOf(c)}
+            </option>
+          ))}
+        </select>
+      </FieldRow>
+    </Group>
   );
 }
 
