@@ -1,4 +1,5 @@
 import { db, schema } from "@/lib/db";
+import { Group, NavRow } from "@/components/Grouped";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { requireUser } from "@/lib/session";
 import { canPick, coverOf, loadPeople, toOption } from "@/lib/split";
@@ -25,7 +26,13 @@ export default async function PeoplePage() {
           users={visible.filter((p) => !isContact(p.who))}
           groups={groups.map((g) => ({ ...g, members: all.filter((p) => p.groupId === g.id).map(toOption) }))}
         />
-        {couldCover.length > 0 && <CoverSetting value={coverOf(user.id, people)?.key ?? null} options={couldCover} />}
+        {people.get(me)?.byStatement ? (
+          <Group title="What you buy for yourself" id="g-cover">
+            <NavRow href="/payback/statements" label="Paid back by statement" detail="What you leave out of each is up to you" />
+          </Group>
+        ) : (
+          couldCover.length > 0 && <CoverSetting value={coverOf(user.id, people)?.key ?? null} options={couldCover} />
+        )}
       </PageBody>
     </>
   );

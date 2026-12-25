@@ -8,6 +8,7 @@ import { formatDate, money, plural } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 import { type Balance, loadBalances, partySlug, repaymentGuesses } from "@/lib/split";
 import { owesText } from "@/lib/split/statement";
+import { loadStatements, theirCards, toPayBack } from "@/lib/statements";
 import { RepaymentQuestion } from "./RepaymentQuestion";
 
 export const metadata = { title: "Paying back" };
@@ -20,6 +21,9 @@ export default async function PaybackPage() {
   const open = mine.filter((b) => b.net !== 0);
   const even = mine.filter((b) => b.net === 0);
   const between = others.filter((b) => b.net !== 0);
+  // Only ever about their own cards.
+  const [cards, statements] = editable ? await Promise.all([theirCards(user.id), loadStatements(user.id)]) : [[], []];
+  const unpaid = statements.flatMap((c) => c.statements.filter((s) => !s.open && !s.paid && toPayBack(s) > 0));
 
   return (
     <>
@@ -69,6 +73,14 @@ export default async function PaybackPage() {
           </>
         )}
         <Group>
+          {cards.length > 0 && (
+            <NavRow
+              href="/payback/statements"
+              label="Card statements"
+              detail={statements.length === 0 ? "When someone pays back your whole card" : unpaid.length ? `${plural(unpaid.length, "statement")} not paid back yet` : "Everything is paid back"}
+              value={unpaid.length > 0 && <span className="tnum">{money(unpaid.reduce((n, s) => n + toPayBack(s), 0))}</span>}
+            />
+          )}
           <NavRow href="/payback/people" label="People" detail="Friends, who pays together, and who covers you" />
         </Group>
       </PageBody>
