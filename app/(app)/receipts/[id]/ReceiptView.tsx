@@ -15,8 +15,8 @@ import type { ViewerPage } from "@/components/PhotoViewer";
 import { useBusy } from "@/lib/client/busy";
 import { formatDate, money, parseMoney } from "@/lib/format";
 import { doubtedFields } from "@/lib/review";
-import { type Choice, choices, payTogether } from "@/lib/split/choices";
-import { isContact, userWho, type Who } from "@/lib/split/shares";
+import { called as callAll, type Choice, choices, coversOn, coverText, evenParts, nameOf, sameWho, someoneOwes, willOwe } from "@/lib/split/choices";
+import { isContact, type Share, userWho, type Who } from "@/lib/split/shares";
 import { TAX_TYPES } from "@/lib/taxes";
 import { rereadReceipt, saveReceipt, type SaveReceiptInput } from "../actions";
 import { deleteFromPage } from "./delete-from-page";
@@ -137,16 +137,22 @@ export function ReceiptView({
   const invalid = (["subtotal", "tax", "tip", "fees", "discount", "total"] as const).some((k) => v[k] !== "" && parseMoney(v[k]) === null);
 
   // Who it's for lives outside the form: only what's changed in this edit is sent, so a split made meanwhile is never undone.
-  // Everyone in it, with commas: people who pay together are one choice.
-  const saved = split.people.length === 1 ? split.people[0]!.who : (wholeGroup(split, currentUserId)?.who.join() ?? "split");
+  const me = userWho(currentUserId);
   const payer = v.paidById ? userWho(v.paidById) : split.payer;
   // Made private while nobody has said who it's for, it's only theirs (lib/split: followPrivacy).
-  const forWho = v.forWho ?? (split.open && v.visibility === "private" && initial.visibility !== "private" ? userWho(currentUserId) : saved);
+  const alone = split.alone && v.visibility === "private" && initial.visibility !== "private";
+  const parts: Share[] = v.forWho ?? (alone ? [{ who: me, cents: null }] : split.people);
   const named = (who: Who) => split.everyone.find((p) => p.who === who);
-  const called = (who: Who) => (who === userWho(currentUserId) ? "Me" : (named(who)?.name ?? "Someone"));
-  const options = choices(split.everyone, userWho(currentUserId));
-  const chosen = options.find((c) => c.who.join() === forWho);
-  const owes = chosen && total !== null && (v.forWho || v.paidById) && chosen.who.some((w) => !payTogether(split.everyone, w, payer));
+  const called = (who: Who) => (who === me ? "Me" : (named(who)?.name ?? "Someone"));
+  const options = choices(split.everyone, me);
+  // People who pay together are one choice. Undefined: it's split some other way.
+  const saved = split.people.length === 1 ? options.find((c) => c.key === split.people[0]!.who) : wholeGroup(split, currentUserId);
+  const chosen = v.forWho || alone ? options.find((c) => sameWho(c.who, parts.map((p) => p.who))) : saved;
+  const cover = chosen && coversOn(chosen.who, split.everyone, me, split.cover, split.people)[0];
+  const covered = cover !== undefined && parts.some((p) => cover.of.includes(p.who) && p.coveredBy);
+  const owes = chosen && total !== null && (v.forWho || v.paidById) && someoneOwes(parts, split.everyone, payer);
+  // The payer becomes part of what's being said, so it's sent along.
+  const say = (forWho: SaveReceiptInput["forWho"]) => setV((s) => ({ ...s, forWho, paidById: s.paidById ?? split.suggestedPayer.slice(2) }));
 
   const title = v.merchantName.trim() || (status === "processing" ? "Reading receipt…" : "Unknown store");
 
@@ -280,18 +286,23 @@ export function ReceiptView({
                     <select
                       id="forWho"
                       className={`${fieldInput} field`}
-                      value={forWho}
-                      // The payer becomes part of what's being said, so it's sent along.
-                      onChange={(e) => setV((s) => (e.target.value === saved && !s.paidById && !split.open ? { ...s, forWho: undefined } : { ...s, forWho: e.target.value, paidById: s.paidById ?? split.suggestedPayer.slice(2) }))}
+                      value={chosen?.key ?? "split"}
+                      onChange={(e) => {
+                        const c = options.find((o) => o.key === e.target.value);
+                        if (!c || (c.key === saved?.key && !v.paidById && !split.open)) return set("forWho", undefined);
+                        // Covered as it was, or as mine usually are. Not when it's private: then only the people picked here see it.
+                        say(evenParts(c.who, coversOn(c.who, split.everyone, me, v.visibility === "private" ? null : split.cover, split.people)[0]));
+                      }}
                     >
-                      {saved === "split" && <option value="split">Split between {split.people.length}</option>}
+                      {!saved && <option value="split">Split between {split.people.length}</option>}
                       {options.map((c) => (
-                        <option key={c.key} value={c.who.join()}>
-                          {c.kind !== "one" || c.label === "Me" ? c.label : c.faces[0]!.name}
+                        <option key={c.key} value={c.key}>
+                          {nameOf(c)}
                         </option>
                       ))}
                     </select>
                   </FieldRow>
+                  {cover && <SwitchField label={coverText(cover, options, me, cover.of.length === parts.length)} checked={covered} onChange={(on) => say(evenParts(chosen.who, on && cover))} />}
                   <FieldRow label="Paid by" htmlFor="paidBy">
                     <select id="paidBy" className={`${fieldInput} field`} value={payer} onChange={(e) => set("paidById", e.target.value.slice(2))}>
                       {split.everyone
@@ -303,11 +314,7 @@ export function ReceiptView({
                         ))}
                     </select>
                   </FieldRow>
-                  {owes && (
-                    <p className="px-4 py-2.5 text-footnote text-ink-2">
-                      {chosen.label === "Me" ? "You’ll owe" : chosen.kind === "everyone" ? "The others will owe" : `${chosen.kind === "together" ? chosen.label : chosen.faces[0]!.name} will owe`} {called(payer) === "Me" ? "you" : called(payer)} {chosen.kind === "everyone" ? "their share" : money(total)}.
-                    </p>
-                  )}
+                  {owes && <p className="px-4 py-2.5 text-footnote text-ink-2">{willOwe(callAll(options, covered ? cover.by : chosen.who, nameOf), chosen.kind === "everyone", payer === me ? "you" : called(payer), money(total))}</p>}
                   <FieldRow label="Tax deductible" htmlFor="taxType">
                     <select id="taxType" className={`${fieldInput} field`} value={v.taxType ?? ""} onChange={(e) => set("taxType", e.target.value || null)}>
                       <option value="">No</option>
@@ -385,7 +392,7 @@ export function ReceiptView({
                       "None"
                     )}
                   </Row>
-                  <ForRow split={split} called={called} whole={wholeGroup(split, currentUserId)} onOpen={editable && status !== "processing" && total !== null ? () => setSplitSheet((s) => ({ key: s.key + 1, open: true })) : undefined} />
+                  <ForRow split={split} me={me} called={called} options={options} whole={wholeGroup(split, currentUserId)} onOpen={editable && status !== "processing" && total !== null ? () => setSplitSheet((s) => ({ key: s.key + 1, open: true })) : undefined} />
                   {split.payerKnown && <Row label="Paid by">{called(split.payer)}</Row>}
                   <Row label="Tax deductible">{v.taxType ? (TAX_TYPES[v.taxType as keyof typeof TAX_TYPES]?.label ?? v.taxType) : "No"}</Row>
                   {(v.paymentMethod || v.cardLast4) && (
@@ -610,9 +617,14 @@ export function ReceiptView({
 }
 
 /** Who it's for: a name, or everyone's share. Opens the sheet that changes it. */
-function ForRow({ split, called, whole, onOpen }: { split: SplitView; called: (who: Who) => string; /** It's for all of a group, or everyone. */ whole?: Choice; onOpen?: () => void }) {
+function ForRow({ split, me, called, options, whole, onOpen }: { split: SplitView; me: Who; called: (who: Who) => string; options: Choice[]; /** It's for all of a group, or everyone. */ whole?: Choice; onOpen?: () => void }) {
   // People who pay together owe each other nothing, so there's nothing to add up. Everyone's share does matter.
   const several = split.people.length > 1 && whole?.kind !== "together";
+  /** Who covers it, under the name. */
+  const covering = (who: Who) => {
+    const cover = coversOn([who], split.everyone, me, null, split.people)[0];
+    return cover && <span className="block text-footnote text-ink-2">{coverText(cover, options, me, true)}</span>;
+  };
   const body = (
     <>
       <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -620,7 +632,12 @@ function ForRow({ split, called, whole, onOpen }: { split: SplitView; called: (w
           For
           {split.off && <CheckFlag />}
         </span>
-        {(!several || whole) && <span className="ml-auto min-w-0 text-right text-body text-ink-2">{whole?.label ?? (split.people[0] ? called(split.people[0].who) : "—")}</span>}
+        {(!several || whole) && (
+          <span className="ml-auto min-w-0 text-right text-body text-ink-2">
+            {whole?.label ?? (split.people[0] ? called(split.people[0].who) : "—")}
+            {!several && split.people[0] && covering(split.people[0].who)}
+          </span>
+        )}
         {several && (
           <span className="flex w-full flex-col gap-1.5">
             {split.shares.map((s) => {
@@ -628,7 +645,10 @@ function ForRow({ split, called, whole, onOpen }: { split: SplitView; called: (w
               return (
                 <span key={s.who} className="flex items-center gap-2 text-callout text-ink-2">
                   <Avatar name={p?.name ?? "?"} color={p?.color ?? "#64748b"} size={22} />
-                  <span className="min-w-0 flex-1 truncate">{called(s.who)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{called(s.who)}</span>
+                    {covering(s.who)}
+                  </span>
                   <span className="tnum">{money(s.cents)}</span>
                 </span>
               );

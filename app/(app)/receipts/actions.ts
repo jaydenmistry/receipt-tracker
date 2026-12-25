@@ -18,11 +18,12 @@ import { buildSearchText, todayIso } from "@/lib/receipts/extract";
 import { listReceipts, type ReceiptRow, type ReceiptStatus, receiptStatuses } from "@/lib/receipts/queries";
 import { ASKS, purchaseChoices, purchaseOffers, setPurchase } from "@/lib/returns";
 import { assertUser, AuthError } from "@/lib/session";
-import { canPick, followPrivacy, loadPeople, saveSplit } from "@/lib/split";
+import { canCover, canPick, followPrivacy, loadPeople, saveSplit } from "@/lib/split";
+import { MOST_PEOPLE } from "@/lib/split/shares";
 import { resolveStore } from "@/lib/stores";
 import { TAX_TYPES } from "@/lib/taxes";
 
-export type ActionResult = { ok: true } | { ok: false; error: string };
+export type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const uuid = z.string().uuid();
@@ -55,9 +56,13 @@ const SaveInput = z.object({
   cardLast4: z.string().regex(/^(\d{4})?$/),
   categoryId: uuid.nullable(),
   taxType,
-  /** Who paid and who it's for, when changed here: a person, everyone who pays together (with commas), or "split" to keep it split. */
+  /** Who paid and who it's for, when changed here. */
   paidById: z.string().max(100).optional(),
-  forWho: z.string().max(1000).optional(),
+  forWho: z
+    .array(z.object({ who: z.string().max(110), cents: z.null(), coveredBy: z.array(z.string().max(110)).min(1).max(10).optional() }))
+    .min(1)
+    .max(MOST_PEOPLE)
+    .optional(),
   visibility: z.enum(["household", "private"]),
   notes: z.string().max(2000),
   returnBy: z.string().regex(ISO).or(z.literal("")),
@@ -74,7 +79,7 @@ async function editable(id: string) {
   return { user, receipt };
 }
 
-function fail(err: unknown): ActionResult {
+function fail(err: unknown): { ok: false; error: string } {
   if (err instanceof AuthError) return { ok: false, error: err.message };
   console.error(err);
   return { ok: false, error: "Couldn't save. Try again." };
@@ -108,11 +113,11 @@ export async function saveReceipt(raw: SaveReceiptInput): Promise<ActionResult> 
     }
 
     const payer = input.paidById && input.paidById !== (receipt.paidById ?? receipt.ownerId) ? input.paidById : null;
-    const forWho = input.forWho && input.forWho !== "split" ? [...new Set(input.forWho.split(","))] : null;
+    const forWho = input.forWho ?? null;
     if (payer || forWho) {
       const everyone = await loadPeople();
-      const ok = (w: string) => Boolean(everyone.get(w) && canPick(everyone.get(w)!, user.id));
-      if ((payer && !ok(`u:${payer}`)) || (forWho && !forWho.every(ok))) return { ok: false, error: "Unknown person." };
+      const named = [...(payer ? [`u:${payer}`] : []), ...(forWho ?? []).flatMap((x) => [x.who, ...(x.coveredBy ?? [])])];
+      if (!named.every((w) => everyone.get(w) && canPick(everyone.get(w)!, user.id)) || !canCover(everyone, forWho ?? []) || new Set(forWho?.map((x) => x.who)).size !== (forWho?.length ?? 0)) return { ok: false, error: "Unknown person." };
     }
 
     const typed = input.merchantName ? tidyMerchantName(input.merchantName) : null;
@@ -196,9 +201,9 @@ export async function saveReceipt(raw: SaveReceiptInput): Promise<ActionResult> 
         .where(eq(schema.receipts.id, receipt.id));
 
       const paidById = payer ?? receipt.paidById ?? receipt.ownerId ?? user.id;
-      if (forWho) await saveSplit(tx, receipt.id, { paidById, mode: "even", people: forWho.map((who) => ({ who, cents: null })), lines: [] });
+      if (forWho) await saveSplit(tx, receipt.id, { paidById, mode: "even", people: forWho, lines: [] });
       else if (payer) await tx.update(schema.receipts).set({ paidById, splitAt: now }).where(eq(schema.receipts.id, receipt.id));
-      else if (input.visibility !== receipt.visibility) await followPrivacy(tx, receipt, input.visibility);
+      else if (input.visibility !== receipt.visibility) await followPrivacy(tx, receipt, input.visibility, user.id);
 
       if (input.learnRule && merchant && input.categoryId) {
         await tx
@@ -476,24 +481,29 @@ export async function restoreReceipt(id: string): Promise<ActionResult> {
   }
 }
 
-/** Private or shared with the household. Only the person it belongs to (or who added it) can hide it. */
-export async function setReceiptVisibility(id: string, visibility: "household" | "private"): Promise<ActionResult> {
+/**
+ * Private or shared with the household. Only the person it belongs to (or who
+ * added it) can hide it. That can change who it's for (`moved`), and `undo`
+ * takes that back with it, or leaves it alone if it didn't.
+ */
+export async function setReceiptVisibility(id: string, visibility: "household" | "private", undo?: { moved: boolean }): Promise<ActionResult<{ moved: boolean }>> {
   try {
     const next = z.enum(["household", "private"]).parse(visibility);
     const { user, receipt } = await editable(id);
     if (next === "private" && receipt.ownerId !== user.id && receipt.uploadedById !== user.id) {
       throw new AuthError(403, "Only the person this receipt belongs to can make it private.");
     }
+    let moved = false;
     if (receipt.visibility !== next) {
       await db.transaction(async (tx) => {
         await tx.update(schema.receipts).set({ visibility: next, updatedAt: new Date() }).where(eq(schema.receipts.id, id));
-        await followPrivacy(tx, receipt, next);
+        if (undo?.moved !== false) moved = await followPrivacy(tx, receipt, next, user.id, undo !== undefined);
       });
       await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "edited", data: { changed: ["visibility"] } });
       await receiptsChanged();
     }
     refresh();
-    return { ok: true };
+    return { ok: true, moved };
   } catch (err) {
     return fail(err);
   }

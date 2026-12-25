@@ -11,8 +11,8 @@ import { UnsavedFooter, useUnsaved } from "@/components/Unsaved";
 import { centsToInput, money, parseMoney } from "@/lib/format";
 import { groupBy } from "@/lib/group-by";
 import type { PersonOption } from "@/lib/split";
-import { choices, justOne, sameWho } from "@/lib/split/choices";
-import { isContact, lineWeight, shareOut, type SplitMode, userWho, type Who } from "@/lib/split/shares";
+import { choices, type Cover, coversOn, coverText, justOne, sameWho } from "@/lib/split/choices";
+import { inTheEnd, isContact, lineWeight, type Share, shareOut, type SplitMode, userWho, type Who } from "@/lib/split/shares";
 import { addContact, setSplit } from "../../payback/actions";
 
 /** Who a receipt is for right now, as the server worked it out. */
@@ -23,11 +23,15 @@ export interface SplitView {
   /** Whoever's card it is, if nobody said who paid. */
   suggestedPayer: Who;
   mode: SplitMode;
-  people: { who: Who; cents: number | null }[];
+  people: Share[];
   shares: { who: Who; cents: number }[];
   off: boolean;
-  /** Nobody said who it's for: it's how the receipt started, for people who pay together. */
+  /** Nobody said who it's for: it's how the receipt started, for people who pay together or whose things are covered. */
   open: boolean;
+  /** Made private now, it would be only for whoever is looking. */
+  alone: boolean;
+  /** Who usually covers the things of whoever is looking. */
+  cover: Who[] | null;
   /** Everyone who can be picked, and everyone on it already. */
   everyone: PersonOption[];
 }
@@ -76,6 +80,14 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
   const all = choices(everyone, userWho(me));
   const [splitting, setSplitting] = useState(split.people.length > 1 && !wholeGroup(split, me));
   const several = splitting && picked.length > 1;
+  // Whose part is covered, by the first of them, once it's been flipped. Until then it's as saved; for someone new to it, as usual, but not when it's private.
+  const [flipped, setFlipped] = useState<Record<Who, boolean>>({});
+  const covers = coversOn(picked, everyone, userWho(me), split.cover, split.people);
+  const isOn = (c: Cover) => {
+    const saved = split.people.find((p) => p.who === c.of[0]);
+    return flipped[c.of[0]!] ?? (saved ? Boolean(saved.coveredBy) : !isPrivate);
+  };
+  const coveredBy = (who: Who) => covers.find((c) => c.of.includes(who) && isOn(c))?.by;
   // For one item, people who pay together are one choice, if all of them are in on it.
   const together = all.filter((c) => c.kind === "together" && c.who.every((w) => picked.includes(w)));
   const sides = [...all.filter((c) => c.kind === "one" && picked.includes(c.who[0]!) && !together.some((g) => g.who.includes(c.who[0]!))), ...together].sort((a, b) => all.indexOf(a) - all.indexOf(b));
@@ -93,21 +105,25 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
   const centsFor = (who: Who) => (blanks.length === 1 && blanks[0]!.who === who ? left : (parseMoney(typed[who] ?? "") ?? 0));
 
   const ready = picked.length > 0 && !adding && (!several || (mode === "amount" ? fits : mode === "item" ? undecided.length === 0 && countable.length > 0 : true));
-  const people = picked.map((who) => ({ who, cents: several && mode === "amount" ? centsFor(who) : null }));
+  const people = picked.map((who): Share => {
+    const by = coveredBy(who);
+    return { who, cents: several && mode === "amount" ? centsFor(who) : null, ...(by ? { coveredBy: by } : {}) };
+  });
   const { parts } = shareOut({ total, payer, mode: several ? mode : "even", people, lines: items.map((i) => ({ cents: i.cents, who: whoFor(i) })) });
 
   // People who pay together owe as one.
   const group = (who: Who) => person(who)?.groupId ?? who;
   const owing = [
     ...groupBy(
-      [...parts].filter(([who, cents]) => cents !== 0 && group(who) !== group(payer)),
+      [...inTheEnd(people, parts)].filter(([who, cents]) => cents !== 0 && group(who) !== group(payer)),
       ([who]) => group(who),
     ).values(),
   ].map((l) => ({
     who: l.some(([w]) => w === userWho(me)) ? "You owe" : l.length > 1 ? `${person(l[0]![0])!.group} owe` : `${label(l[0]![0])} owes`,
     cents: l.reduce((s, [, c]) => s + c, 0),
   }));
-  const newEyes = isPrivate ? picked.filter((w) => !isContact(w) && w !== userWho(me) && !split.people.some((p) => p.who === w)) : [];
+  const seers = (l: Share[]) => l.flatMap((p) => [p.who, ...(p.coveredBy ?? [])]);
+  const newEyes = isPrivate ? [...new Set(seers(people))].filter((w) => !isContact(w) && w !== userWho(me) && !seers(split.people).includes(w)) : [];
 
   const save = () =>
     start(async () => {
@@ -128,7 +144,7 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
     });
 
   const block = "divide-y divide-line overflow-hidden rounded-2xl bg-surface-2";
-  const { asking, onHold } = useUnsaved(JSON.stringify([payer, picked, several && mode, several && mode === "amount" && typed, several && mode === "item" && lineWho]));
+  const { asking, onHold } = useUnsaved(JSON.stringify([payer, picked, picked.map(coveredBy), several && mode, several && mode === "amount" && typed, several && mode === "item" && lineWho]));
   const saveButton = (
     <button type="button" className="btn-primary h-12 w-full text-body" disabled={!ready || pending} onClick={save}>
       {pending && <Loader2 size={18} className="animate-spin" aria-hidden />} Save
@@ -198,6 +214,14 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
               </button>
             </div>
           </form>
+        )}
+
+        {covers.length > 0 && !adding && (
+          <div className={block}>
+            {covers.map((c) => (
+              <SwitchField key={c.of[0]} label={coverText(c, all, userWho(me), c.of.length === picked.length)} checked={isOn(c)} disabled={pending} onChange={(on) => setFlipped((s) => ({ ...s, [c.of[0]!]: on }))} />
+            ))}
+          </div>
         )}
 
         {several && (

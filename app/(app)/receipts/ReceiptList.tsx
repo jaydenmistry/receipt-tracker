@@ -70,9 +70,10 @@ export function ReceiptList({ groups, today, me, canEdit, showOwner }: { groups:
     start(async () => {
       const res = await setReceiptVisibility(r.id, to);
       if (!res.ok) return void toast({ message: res.error, tone: "error" });
+      const { moved } = res;
       toast({
         message: to === "private" ? `${nameOf(r)} is private now` : `${nameOf(r)} is shared with the household`,
-        action: { label: "Undo", run: () => start(() => setReceiptVisibility(r.id, to === "private" ? "household" : "private").then(() => undefined)) },
+        action: { label: "Undo", run: () => start(() => setReceiptVisibility(r.id, to === "private" ? "household" : "private", { moved }).then(() => undefined)) },
       });
     });
 

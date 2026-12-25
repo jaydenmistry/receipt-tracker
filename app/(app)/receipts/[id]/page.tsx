@@ -10,7 +10,7 @@ import { categoryOptions, getReceiptDetail } from "@/lib/receipts/queries";
 import { reasonLabel } from "@/lib/review";
 import { ASKS, purchaseOffers, returnsAround } from "@/lib/returns";
 import { requireUser } from "@/lib/session";
-import { canPick, loadPeople, loadSplits, payerOf, splitInput, toOption } from "@/lib/split";
+import { asStarted, canPick, coverOf, loadPeople, loadSplits, payerOf, splitInput, toOption } from "@/lib/split";
 import { shareOut, type SplitMode, userWho } from "@/lib/split/shares";
 import { withHistory } from "@/lib/stores";
 import { AutoRefresh } from "./AutoRefresh";
@@ -74,7 +74,8 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   const forWho = split?.people ?? (receipt.ownerId ? [{ who: userWho(receipt.ownerId), cents: null }] : []);
   const shares = split && receipt.totalCents !== null ? shareOut(splitInput({ ...receipt, totalCents: receipt.totalCents }, split, items)) : null;
   const payer = payerOf(receipt);
-  const on = new Set([payer, ...forWho.map((p) => p.who)]);
+  const on = new Set([payer, ...forWho.flatMap((p) => [p.who, ...(p.coveredBy ?? [])])]);
+  const open = asStarted(receipt, split, people);
   const pages = files.filter((f) => f.kind === "page");
   const pdf = files.find((f) => f.kind === "pdf");
   const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: env.timezone });
@@ -151,7 +152,9 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
         people: forWho,
         shares: shares ? [...shares.parts].map(([who, cents]) => ({ who, cents })) : [],
         off: shares?.off ?? false,
-        open: receipt.splitMode !== null && !receipt.paidById && !receipt.splitAt && !receipt.returnOfId,
+        open,
+        alone: open && receipt.uploadedById === user.id,
+        cover: coverOf(user.id, people)?.who ?? null,
         everyone: [...people.values()].filter((p) => canPick(p, user.id) || on.has(p.who)).map(toOption),
       }}
       splitItems={items.map((i) => ({ id: i.id, name: i.normalizedName ?? i.description, cents: i.totalCents, who: split?.lines.get(i.id) ?? [] }))}
