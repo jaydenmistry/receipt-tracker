@@ -15,7 +15,7 @@ const START = [
   [365, "A year ago"],
 ] as const;
 
-export function SetupForm({ id, accounts }: { id: string; accounts: SetupAccount[] }) {
+export function SetupForm({ id, more, accounts }: { id: string; /** The bank was set up before, and these are new there. */ more: boolean; accounts: SetupAccount[] }) {
   useBusy(true);
   const uid = useId();
   const [rows, setRows] = useState(() => accounts.map((a) => ({ ...a, use: !a.already, label: a.existing ?? a.name, shared: false })));
@@ -75,16 +75,16 @@ export function SetupForm({ id, accounts }: { id: string; accounts: SetupAccount
         </button>
         <button
           type="button"
-          className="btn-ghost h-auto min-h-11 w-full py-2 text-bad"
+          className={`btn-ghost h-auto min-h-11 w-full py-2 ${more ? "" : "text-bad"}`}
           disabled={pending}
           onClick={() =>
             start(async () => {
-              const r = await endConnection(id);
-              if (!r.ok) setError(r.error);
+              const r = await (more ? saveSetup({ id, days, accounts: [] }) : endConnection(id));
+              if (r && !r.ok) setError(r.error);
             })
           }
         >
-          Disconnect this bank
+          {more ? "No, leave it out" : "Disconnect this bank"}
         </button>
       </div>
     </form>

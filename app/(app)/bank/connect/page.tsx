@@ -31,9 +31,9 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
   if (setup)
     return (
       <>
-        {head(setup.bank, "Connected. Choose what to bring in.")}
+        {head(setup.bank, setup.more ? "There’s something new here. Bring in its charges?" : "Connected. Choose what to bring in.")}
         <PageBody narrow>
-          <SetupForm key={setup.id} id={setup.id} accounts={setup.accounts} />
+          <SetupForm key={setup.id} id={setup.id} more={setup.more} accounts={setup.accounts} />
         </PageBody>
       </>
     );
@@ -74,7 +74,7 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
   const points = [
     [KeyRound, "You sign in on Plaid, a service most money apps use. Receipts never sees your bank password."],
     [Building2, "Plaid can then read your accounts and charges there. It can’t move money for this app."],
-    [EyeOff, "Card charges are shown to the household. Checking accounts stay private to you unless you share them."],
+    [EyeOff, "Card charges are shown to the household. Checking and savings accounts stay private to you unless you share them."],
   ] as const;
   return (
     <>
@@ -91,7 +91,7 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
           </ul>
           {banks.length > 0 && (
             <p className="px-1 text-callout text-ink-2">
-              Connected already: {banks.map((b) => b.bank).join(", ")}. One sign-in covers every card you have at a bank.
+              Connected already: {banks.map((b) => b.bank).join(", ")}. One sign-in covers every card and account you have at a bank. If one is missing, allow it for Plaid on the bank’s own website, and it comes in here by itself.
             </p>
           )}
           <ConnectButton />

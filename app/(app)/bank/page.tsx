@@ -80,6 +80,15 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
           <NavRow href="/bank/connect?back=1" icon={Building2} label="Finish connecting your bank" />
         </Group>
       )}
+      {banks.some((b) => b.newCards > 0) && (
+        <Group>
+          {banks
+            .filter((b) => b.newCards > 0)
+            .map((b) => (
+              <NavRow key={b.id} href="/bank/connect" icon={CreditCard} label={b.newCards > 1 ? `${b.newCards} new cards at ${b.bank}` : `A new card at ${b.bank}`} detail="Bring in its charges?" />
+            ))}
+        </Group>
+      )}
       {banks
         .filter((b) => b.status === "login")
         .map((b) => (
