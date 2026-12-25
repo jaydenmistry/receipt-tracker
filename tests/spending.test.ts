@@ -87,6 +87,18 @@ describe("allocating a split receipt", () => {
       ["u2", "groceries", 6_600],
     ]);
   });
+  it("counts what someone covers as theirs, in the categories of what was bought", () => {
+    const covered = (mode: "even" | "item", ...who: string[]) => ({ ...split(mode, ...who), people: people(...who).map((x) => (x.who === "u:u1" ? { ...x, coveredBy: ["u:u2", "c:mom"] } : x)) });
+    expect(by(allocate(r({ totalCents: 10_001, split: covered("even", "u:u1") })))).toEqual([
+      ["u2", "groceries", 5_001],
+      ["mom", "groceries", 5_000],
+    ]);
+    expect(by(allocate(r({ totalCents: 11_000, items, split: covered("item", "u:u1", "u:u2", "c:friend") })))).toEqual([
+      ["u2", "pharmacy", 1_100],
+      ["mom", "pharmacy", 1_100],
+      ["u2", "groceries", 6_600],
+    ]);
+  });
 });
 
 describe("categories and months", () => {

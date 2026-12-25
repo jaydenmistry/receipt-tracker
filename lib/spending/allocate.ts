@@ -1,4 +1,4 @@
-import { lineWeight, shareOut, type SplitInput, splitProportionally, type Who, whoId } from "@/lib/split/shares";
+import { lineWeight, payersFor, shareOut, type SplitInput, splitProportionally, type Who, whoId } from "@/lib/split/shares";
 
 /**
  * Where the money went. Pure functions, unit-tested.
@@ -21,7 +21,7 @@ export interface SpendReceipt {
   merchantId: string | null;
   merchantName: string | null;
   items: { categoryId: string | null; totalCents: number; who?: Who[]; returned?: boolean }[];
-  /** When it's for several people, or someone without an account. `outside`: friends, whose share isn't our spending. */
+  /** When it's for several people or someone without an account, or somebody else covers it. `outside`: friends, whose share isn't our spending. */
   split?: Pick<SplitInput, "payer" | "mode" | "people"> & { outside: ReadonlySet<Who> };
 }
 
@@ -50,7 +50,9 @@ export function allocate(r: SpendReceipt): Allocation[] {
     if (mode === "item") for (const l of lines) if (l.who.length ? l.who.includes(who) : who === payer) add(l.categoryId, lineWeight(l.cents, r.totalCents) / Math.max(1, l.who.length));
     if (weights.size === 0) for (const a of whole) add(a.categoryId, Math.abs(a.cents));
     const cats = [...weights];
-    return splitProportionally(cents, cats.map(([, w]) => w)).flatMap((c, i) => (c === 0 ? [] : [{ ...base, ownerId: whoId(who), categoryId: cats[i]![0], cents: c }]));
+    // What someone else covers is their spending, in the categories of what was bought.
+    const by = payersFor(people, who);
+    return splitProportionally(cents, cats.map(([, w]) => w)).flatMap((c, i) => splitProportionally(c, by.map(() => 1)).flatMap((x, j) => (x === 0 ? [] : [{ ...base, ownerId: whoId(by[j]!), categoryId: cats[i]![0], cents: x }])));
   });
 }
 

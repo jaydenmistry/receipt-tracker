@@ -3,7 +3,7 @@ import { and, eq, gte, inArray, isNotNull, isNull, lte, type SQL, sql } from "dr
 import { db, schema } from "@/lib/db";
 import { visibleTo } from "@/lib/receipts/access";
 import { loadSplits, outsiders, payerOf } from "@/lib/split";
-import type { SplitMode } from "@/lib/split/shares";
+import { contactWho, type SplitMode, userWho } from "@/lib/split/shares";
 import { allocate, topLevelOf, type Allocation } from "./allocate";
 
 export * from "./allocate";
@@ -20,9 +20,9 @@ export function scopeSql(scope: SpendScope): SQL {
   return "viewerId" in scope ? visibleTo(scope.viewerId) : and(isNull(r.deletedAt), eq(r.visibility, "household"))!;
 }
 
-/** Receipts that are for someone, whole or in part: a user's or a contact's id. */
+/** Receipts that are for someone, or covered by them, whole or in part: a user's or a contact's id. */
 export function forPerson(id: string): SQL {
-  return sql`(${r.splitMode} is null and ${r.ownerId} = ${id} or exists (select 1 from receipt_shares s where s.receipt_id = "receipts"."id" and (s.user_id = ${id} or s.contact_id::text = ${id})))`;
+  return sql`(${r.splitMode} is null and ${r.ownerId} = ${id} or exists (select 1 from receipt_shares s where s.receipt_id = "receipts"."id" and (s.user_id = ${id} or s.contact_id::text = ${id} or s.covered_by && array[${userWho(id)}, ${contactWho(id)}])))`;
 }
 
 /** Receipts that count as spending: read (filed or awaiting a check), with a total and a date. Friends' shares are left out. */
