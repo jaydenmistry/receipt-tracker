@@ -50,6 +50,8 @@ export interface ExportReceipt {
   owner: string | null;
   /** Who paid, when that's someone else or it's split. */
   paidBy?: string | null;
+  /** Who pays for it in the end, or for someone's part, when that's not whoever it's for. */
+  coveredBy?: string | null;
   split?: SpendReceipt["split"];
   private: boolean;
   status: string;
@@ -133,6 +135,7 @@ export async function loadExportReceipts(userId: string, from: string, to: strin
       ownerId: x.ownerId,
       owner: s ? names(s.people.map((p) => p.who)) : x.ownerId ? names([userWho(x.ownerId)]) : null,
       paidBy: x.paidById && (s || x.paidById !== x.ownerId) ? names([payerOf(x)]) : null,
+      coveredBy: names([...new Set(s?.people.flatMap((p) => p.coveredBy ?? []))]),
       split: s && { payer: payerOf(x), mode: x.splitMode as SplitMode, people: s.people, outside },
       private: x.visibility !== "household",
       status: x.status,

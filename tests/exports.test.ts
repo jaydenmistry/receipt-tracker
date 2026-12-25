@@ -5,6 +5,7 @@ vi.mock("server-only", () => ({}));
 const { photoName, safeName } = await import("@/lib/exports/archive");
 const { byTaxType, deductibles } = await import("@/lib/exports/summary");
 const { yearRange } = await import("@/lib/exports/data");
+const { workbookSheets } = await import("@/lib/exports/workbook");
 
 describe("xlsx helpers", () => {
   it("names columns like Excel", () => {
@@ -54,6 +55,18 @@ describe("deductible entries", () => {
       ["medical", 2500, 2],
       ["business", 2500, 1],
     ]);
+  });
+});
+
+describe("who a receipt was for, in the workbook", () => {
+  const base = { time: null, merchant: "Campus Books", merchantId: null, address: null, categoryId: null, subtotalCents: null, taxCents: null, tipCents: null, feesCents: null, discountCents: null, totalCents: 2400, paymentMethod: null, cardBrand: null, ownerId: "liv", owner: "Liv Falk", private: false, status: "filed", taxType: null, notes: null, returnBy: null, source: "upload", items: [], files: [] };
+  const tree = { cats: [], byId: new Map(), top: () => null } as unknown as Parameters<typeof workbookSheets>[1];
+  const sheet = (...receipts: Parameters<typeof workbookSheets>[0]) => workbookSheets(receipts, tree)[0]!;
+  it("says who paid and who covered it, only once somebody did", () => {
+    expect(sheet({ ...base, id: "a", date: "2026-12-01" }).columns.map((c) => c.header)).not.toContain("Covered by");
+    const both = sheet({ ...base, id: "a", date: "2026-12-01" }, { ...base, id: "b", date: "2026-12-02", paidBy: "Liv Falk", coveredBy: "Runa Falk, Odin Falk" });
+    const at = (row: number, header: string) => both.rows[row]![both.columns.findIndex((c) => c.header === header)];
+    expect([at(0, "Covered by"), at(1, "Covered by"), at(1, "Whose"), at(1, "Paid by")]).toEqual(["", "Runa Falk, Odin Falk", "Liv Falk", "Liv Falk"]);
   });
 });
 

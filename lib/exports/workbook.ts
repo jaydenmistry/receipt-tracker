@@ -26,6 +26,7 @@ export function workbookSheets(receipts: ExportReceipt[], tree: Tree): Sheet[] {
   let total = 0;
   // Only there when something was bought for someone else.
   const shared = receipts.some((x) => x.paidBy);
+  const covered = receipts.some((x) => x.coveredBy);
   let friends = 0;
 
   const receiptsSheet: Sheet = {
@@ -49,6 +50,7 @@ export function workbookSheets(receipts: ExportReceipt[], tree: Tree): Sheet[] {
       { header: "Status", type: "text", width: 13 },
       { header: "Receipt", type: "link", width: 9 },
       ...(shared ? [{ header: "Paid by", type: "text" as const, width: 14 }, { header: "Friends' share", type: "money" as const, width: 14 }] : []),
+      ...(covered ? [{ header: "Covered by", type: "text" as const, width: 20 }] : []),
     ],
     rows: receipts.map((x) => {
       const { category, subcategory } = categoryLabels(tree, x.categoryId);
@@ -74,6 +76,7 @@ export function workbookSheets(receipts: ExportReceipt[], tree: Tree): Sheet[] {
         STATUS[x.status] ?? x.status,
         link(x.id),
         ...(shared ? [x.paidBy ?? x.owner ?? "", theirs || null] : []),
+        ...(covered ? [x.coveredBy ?? ""] : []),
       ];
     }),
   };
