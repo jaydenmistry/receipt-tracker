@@ -26,6 +26,8 @@ export interface SplitView {
   people: { who: Who; cents: number | null }[];
   shares: { who: Who; cents: number }[];
   off: boolean;
+  /** Nobody said who it's for: it's how the receipt started, for people who pay together. */
+  open: boolean;
   /** Everyone who can be picked, and everyone on it already. */
   everyone: PersonOption[];
 }
@@ -43,7 +45,7 @@ const MODES: { mode: SplitMode; label: string }[] = [
   { mode: "item", label: "Items" },
 ];
 
-/** Everyone it's for pays together, in equal parts: to anyone else that's one choice, "Parents". */
+/** The one choice it's for, in equal parts: "Parents", or "Everyone". */
 export const wholeGroup = (split: Pick<SplitView, "people" | "mode" | "everyone">, me: string) =>
   split.people.length > 1 && split.mode === "even"
     ? choices(split.everyone, userWho(me)).find((c) =>
@@ -75,8 +77,8 @@ export function SplitSheet({ open, onClose, receiptId, total, split, items, isPr
   const [splitting, setSplitting] = useState(split.people.length > 1 && !wholeGroup(split, me));
   const several = splitting && picked.length > 1;
   // For one item, people who pay together are one choice, if all of them are in on it.
-  const together = all.filter((c) => c.plural && c.who.every((w) => picked.includes(w)));
-  const sides = [...all.filter((c) => !c.plural && picked.includes(c.who[0]!) && !together.some((g) => g.who.includes(c.who[0]!))), ...together].sort((a, b) => all.indexOf(a) - all.indexOf(b));
+  const together = all.filter((c) => c.kind === "together" && c.who.every((w) => picked.includes(w)));
+  const sides = [...all.filter((c) => c.kind === "one" && picked.includes(c.who[0]!) && !together.some((g) => g.who.includes(c.who[0]!))), ...together].sort((a, b) => all.indexOf(a) - all.indexOf(b));
   // Discounts aren't anyone's: they come off everyone's items in proportion.
   const countable = items.filter((i) => lineWeight(i.cents, total) > 0);
   const whoFor = (i: SplitItem) => (lineWho[i.id] ?? []).filter((w) => picked.includes(w));

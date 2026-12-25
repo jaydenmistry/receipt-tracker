@@ -18,7 +18,7 @@ import { buildSearchText, todayIso } from "@/lib/receipts/extract";
 import { listReceipts, type ReceiptRow, type ReceiptStatus, receiptStatuses } from "@/lib/receipts/queries";
 import { ASKS, purchaseChoices, purchaseOffers, setPurchase } from "@/lib/returns";
 import { assertUser, AuthError } from "@/lib/session";
-import { canPick, loadPeople, saveSplit } from "@/lib/split";
+import { canPick, followPrivacy, loadPeople, saveSplit } from "@/lib/split";
 import { resolveStore } from "@/lib/stores";
 import { TAX_TYPES } from "@/lib/taxes";
 
@@ -198,6 +198,7 @@ export async function saveReceipt(raw: SaveReceiptInput): Promise<ActionResult> 
       const paidById = payer ?? receipt.paidById ?? receipt.ownerId ?? user.id;
       if (forWho) await saveSplit(tx, receipt.id, { paidById, mode: "even", people: forWho.map((who) => ({ who, cents: null })), lines: [] });
       else if (payer) await tx.update(schema.receipts).set({ paidById, splitAt: now }).where(eq(schema.receipts.id, receipt.id));
+      else if (input.visibility !== receipt.visibility) await followPrivacy(tx, receipt, input.visibility);
 
       if (input.learnRule && merchant && input.categoryId) {
         await tx
@@ -484,7 +485,10 @@ export async function setReceiptVisibility(id: string, visibility: "household" |
       throw new AuthError(403, "Only the person this receipt belongs to can make it private.");
     }
     if (receipt.visibility !== next) {
-      await db.update(schema.receipts).set({ visibility: next, updatedAt: new Date() }).where(eq(schema.receipts.id, id));
+      await db.transaction(async (tx) => {
+        await tx.update(schema.receipts).set({ visibility: next, updatedAt: new Date() }).where(eq(schema.receipts.id, id));
+        await followPrivacy(tx, receipt, next);
+      });
       await db.insert(schema.receiptEvents).values({ receiptId: id, userId: user.id, type: "edited", data: { changed: ["visibility"] } });
       await receiptsChanged();
     }

@@ -15,7 +15,7 @@ import type { ViewerPage } from "@/components/PhotoViewer";
 import { useBusy } from "@/lib/client/busy";
 import { formatDate, money, parseMoney } from "@/lib/format";
 import { doubtedFields } from "@/lib/review";
-import { choices } from "@/lib/split/choices";
+import { type Choice, choices, payTogether } from "@/lib/split/choices";
 import { isContact, userWho, type Who } from "@/lib/split/shares";
 import { TAX_TYPES } from "@/lib/taxes";
 import { rereadReceipt, saveReceipt, type SaveReceiptInput } from "../actions";
@@ -140,13 +140,13 @@ export function ReceiptView({
   // Everyone in it, with commas: people who pay together are one choice.
   const saved = split.people.length === 1 ? split.people[0]!.who : (wholeGroup(split, currentUserId)?.who.join() ?? "split");
   const payer = v.paidById ? userWho(v.paidById) : split.payer;
-  const forWho = v.forWho ?? saved;
+  // Made private while nobody has said who it's for, it's only theirs (lib/split: followPrivacy).
+  const forWho = v.forWho ?? (split.open && v.visibility === "private" && initial.visibility !== "private" ? userWho(currentUserId) : saved);
   const named = (who: Who) => split.everyone.find((p) => p.who === who);
   const called = (who: Who) => (who === userWho(currentUserId) ? "Me" : (named(who)?.name ?? "Someone"));
   const options = choices(split.everyone, userWho(currentUserId));
   const chosen = options.find((c) => c.who.join() === forWho);
-  const together = chosen && named(chosen.who[0]!)?.groupId;
-  const owes = chosen && total !== null && (v.forWho || v.paidById) && !chosen.who.includes(payer) && !(together && together === named(payer)?.groupId);
+  const owes = chosen && total !== null && (v.forWho || v.paidById) && chosen.who.some((w) => !payTogether(split.everyone, w, payer));
 
   const title = v.merchantName.trim() || (status === "processing" ? "Reading receipt…" : "Unknown store");
 
@@ -282,12 +282,12 @@ export function ReceiptView({
                       className={`${fieldInput} field`}
                       value={forWho}
                       // The payer becomes part of what's being said, so it's sent along.
-                      onChange={(e) => setV((s) => (e.target.value === saved && !s.paidById ? { ...s, forWho: undefined } : { ...s, forWho: e.target.value, paidById: s.paidById ?? split.suggestedPayer.slice(2) }))}
+                      onChange={(e) => setV((s) => (e.target.value === saved && !s.paidById && !split.open ? { ...s, forWho: undefined } : { ...s, forWho: e.target.value, paidById: s.paidById ?? split.suggestedPayer.slice(2) }))}
                     >
                       {saved === "split" && <option value="split">Split between {split.people.length}</option>}
                       {options.map((c) => (
                         <option key={c.key} value={c.who.join()}>
-                          {c.plural || c.label === "Me" ? c.label : c.faces[0]!.name}
+                          {c.kind !== "one" || c.label === "Me" ? c.label : c.faces[0]!.name}
                         </option>
                       ))}
                     </select>
@@ -305,7 +305,7 @@ export function ReceiptView({
                   </FieldRow>
                   {owes && (
                     <p className="px-4 py-2.5 text-footnote text-ink-2">
-                      {chosen.label === "Me" ? "You’ll owe" : `${chosen.plural ? chosen.label : chosen.faces[0]!.name} will owe`} {called(payer) === "Me" ? "you" : called(payer)} {money(total)}.
+                      {chosen.label === "Me" ? "You’ll owe" : chosen.kind === "everyone" ? "The others will owe" : `${chosen.kind === "together" ? chosen.label : chosen.faces[0]!.name} will owe`} {called(payer) === "Me" ? "you" : called(payer)} {chosen.kind === "everyone" ? "their share" : money(total)}.
                     </p>
                   )}
                   <FieldRow label="Tax deductible" htmlFor="taxType">
@@ -385,7 +385,7 @@ export function ReceiptView({
                       "None"
                     )}
                   </Row>
-                  <ForRow split={split} called={called} group={wholeGroup(split, currentUserId)?.label} onOpen={editable && status !== "processing" && total !== null ? () => setSplitSheet((s) => ({ key: s.key + 1, open: true })) : undefined} />
+                  <ForRow split={split} called={called} whole={wholeGroup(split, currentUserId)} onOpen={editable && status !== "processing" && total !== null ? () => setSplitSheet((s) => ({ key: s.key + 1, open: true })) : undefined} />
                   {split.payerKnown && <Row label="Paid by">{called(split.payer)}</Row>}
                   <Row label="Tax deductible">{v.taxType ? (TAX_TYPES[v.taxType as keyof typeof TAX_TYPES]?.label ?? v.taxType) : "No"}</Row>
                   {(v.paymentMethod || v.cardLast4) && (
@@ -610,8 +610,9 @@ export function ReceiptView({
 }
 
 /** Who it's for: a name, or everyone's share. Opens the sheet that changes it. */
-function ForRow({ split, called, group, onOpen }: { split: SplitView; called: (who: Who) => string; /** It's for people who pay together. */ group?: string; onOpen?: () => void }) {
-  const several = split.people.length > 1 && !group;
+function ForRow({ split, called, whole, onOpen }: { split: SplitView; called: (who: Who) => string; /** It's for all of a group, or everyone. */ whole?: Choice; onOpen?: () => void }) {
+  // People who pay together owe each other nothing, so there's nothing to add up. Everyone's share does matter.
+  const several = split.people.length > 1 && whole?.kind !== "together";
   const body = (
     <>
       <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -619,7 +620,7 @@ function ForRow({ split, called, group, onOpen }: { split: SplitView; called: (w
           For
           {split.off && <CheckFlag />}
         </span>
-        {!several && <span className="ml-auto min-w-0 text-right text-body text-ink-2">{group ?? (split.people[0] ? called(split.people[0].who) : "—")}</span>}
+        {(!several || whole) && <span className="ml-auto min-w-0 text-right text-body text-ink-2">{whole?.label ?? (split.people[0] ? called(split.people[0].who) : "—")}</span>}
         {several && (
           <span className="flex w-full flex-col gap-1.5">
             {split.shares.map((s) => {

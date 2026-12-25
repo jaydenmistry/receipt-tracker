@@ -151,6 +151,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
         people: forWho,
         shares: shares ? [...shares.parts].map(([who, cents]) => ({ who, cents })) : [],
         off: shares?.off ?? false,
+        open: receipt.splitMode !== null && !receipt.paidById && !receipt.splitAt && !receipt.returnOfId,
         everyone: [...people.values()].filter((p) => canPick(p, user.id) || on.has(p.who)).map(toOption),
       }}
       splitItems={items.map((i) => ({ id: i.id, name: i.normalizedName ?? i.description, cents: i.totalCents, who: split?.lines.get(i.id) ?? [] }))}
