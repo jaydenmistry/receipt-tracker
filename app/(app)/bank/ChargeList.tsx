@@ -11,7 +11,7 @@ import { toast } from "@/components/Toaster";
 import type { ChargeView, View } from "@/lib/bank";
 import { formatDate, formatMonth, money, plural } from "@/lib/format";
 import type { PersonOption } from "@/lib/split";
-import { choices, payTogether, sameWho } from "@/lib/split/choices";
+import { called, choices, coversOn, coverText, evenParts, nameOf, sameWho, someoneOwes, willOwe } from "@/lib/split/choices";
 import { userWho, type Who } from "@/lib/split/shares";
 import { choicesFor, confirmMatch, createFromCharge, type Draft, draftFor, ignoreCharge, pickReceipt, refuseMatch, restoreCharges, type Result } from "./actions";
 
@@ -147,7 +147,7 @@ function Suggestion({ c, day, editable, showAccount }: { c: ChargeView; day: (is
 }
 
 /** `said`: who they picked it to be for. Nothing yet: how it starts. */
-type New = Draft & { date: string; said: Who[] | null };
+type New = Draft & { date: string; said: Who[] | null; coverSaid: boolean | null };
 type Step = "menu" | { find: Awaited<ReturnType<typeof choicesFor>> } | { create: New };
 
 function ChargeSheet({ charge: c, open, onClose, day, categories, people, me }: { charge: ChargeView; open: boolean; onClose: () => void; day: (iso: string | null) => string; categories: Category[]; people: PersonOption[]; me: string }) {
@@ -187,8 +187,10 @@ function ChargeSheet({ charge: c, open, onClose, day, categories, people, me }: 
   const everyone = choices(people, userWho(me));
   const forWho = create ? (create.said ?? (create.private ? [create.alone] : create.start)) : [];
   const chosen = everyone.find((x) => sameWho(x.who, forWho));
+  const cover = create ? coversOn(forWho, people, create.alone, create.cover)[0] : undefined;
+  const covered = cover !== undefined && (create?.coverSaid ?? !create?.private);
   const holder = create?.paidBy ? userWho(create.paidBy.id) : null;
-  const owes = holder !== null && forWho.some((w) => !payTogether(people, w, holder));
+  const owes = holder !== null && someoneOwes(evenParts(forWho, covered && cover), people, holder);
   const edit = (patch: Partial<New>) => create && setStep({ create: { ...create, ...patch } });
   const back = (
     <button type="button" className="btn-secondary h-12 flex-1" onClick={() => (setStep("menu"), setError(null))}>
@@ -241,7 +243,7 @@ function ChargeSheet({ charge: c, open, onClose, day, categories, people, me }: 
                 <Camera size={18} aria-hidden /> Add photo
               </Link>
               <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
-                <Action icon={FilePlus2} label="Create receipt without a photo" disabled={pending} onClick={() => go(async () => ({ create: { ...(await draftFor(c.id)), date: c.date, said: null } }))} />
+                <Action icon={FilePlus2} label="Create receipt without a photo" disabled={pending} onClick={() => go(async () => ({ create: { ...(await draftFor(c.id)), date: c.date, said: null, coverSaid: null } }))} />
                 <Action icon={Search} label="It’s one I already have" disabled={pending} onClick={() => go(async () => ({ find: await choicesFor(c.id) }))} />
               </div>
               <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
@@ -268,7 +270,7 @@ function ChargeSheet({ charge: c, open, onClose, day, categories, people, me }: 
             const { store, date, categoryId } = create;
             if (!categoryId) return;
             run(
-              () => createFromCharge(c.id, { store, date, categoryId, forWho, said: create.said !== null, private: create.private }),
+              () => createFromCharge(c.id, { store, date, categoryId, forWho, coveredBy: covered ? cover.by : [], said: create.said !== null || create.coverSaid !== null, private: create.private }),
               () => toast({ message: `Added ${store.trim()}` }),
             );
           }}
@@ -298,15 +300,16 @@ function ChargeSheet({ charge: c, open, onClose, day, categories, people, me }: 
               <select id={`${id}-owner`} className={`${sheetInput} field`} value={chosen?.key ?? ""} onChange={(e) => edit({ said: everyone.find((x) => x.key === e.target.value)?.who ?? null })}>
                 {everyone.map((x) => (
                   <option key={x.key} value={x.key}>
-                    {x.kind !== "one" || x.label === "Me" ? x.label : x.faces[0]!.name}
+                    {nameOf(x)}
                   </option>
                 ))}
               </select>
             </FieldRow>
           )}
+          {cover && <SwitchField label={coverText(cover, everyone, userWho(me), cover.of.length === forWho.length)} checked={covered} onChange={(on) => edit({ coverSaid: on })} />}
           {create.paidBy && chosen && owes && (
             <p className="px-4 py-2.5 text-footnote text-ink-2">
-              {chosen.kind === "everyone" ? "The others will owe" : chosen.label === "Me" ? "You’ll owe" : `${chosen.kind === "together" ? chosen.label : chosen.faces[0]!.name} will owe`} {create.paidBy.id === me ? "you" : create.paidBy.name} {chosen.kind === "everyone" ? "their share" : amount(c.cents)}. It’s {create.paidBy.id === me ? "your" : `${create.paidBy.name}’s`} card.
+              {willOwe(called(everyone, covered ? cover.by : chosen.who, nameOf), chosen.kind === "everyone", create.paidBy.id === me ? "you" : create.paidBy.name, amount(c.cents))} It’s {create.paidBy.id === me ? "your" : `${create.paidBy.name}’s`} card.
             </p>
           )}
           <SwitchField label="Private" detail="Only you and who it’s for see it" checked={create.private} onChange={(on) => edit({ private: on })} />
