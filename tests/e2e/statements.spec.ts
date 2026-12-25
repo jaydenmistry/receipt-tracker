@@ -110,18 +110,39 @@ test("she leaves out what's hers: one charge, a part, a whole trip", async () =>
   await sheet(p).getByRole("button", { name: "Save" }).tap();
   await expect(total(p)).toContainText("$394.50");
 
-  // By the days she bought things, not when they posted.
+  // A trip: by the days she bought things, not when they posted, so something on the next statement is there too.
   const day = async (n: number) => (await sql<{ d: string }>("select (current_date - $1::int)::text d", [n]))[0]!.d;
+  const [first, last] = [await day(19), await day(10)];
+  const bought = (store: RegExp) => sheet(p).getByRole("checkbox", { name: store });
+  const late = () => sql("select kept_cents from bank_charges where account_id = $1 and description = 'LATE POSTER'", [card]);
   await p.getByRole("button", { name: "Leave out a trip" }).tap();
-  await sheet(p).getByLabel("First day").fill(await day(19));
-  await sheet(p).getByLabel("Last day").fill(await day(17));
-  await expect(sheet(p)).toContainText("2 charges on this statement, $380.00.");
+  await expect(sheet(p).getByRole("button", { name: "Leave them out" })).toBeDisabled();
+  await sheet(p).getByLabel("First day").fill(first);
+  await expect(sheet(p).getByLabel("Last day")).toHaveValue(first);
+  await expect(sheet(p).getByRole("checkbox")).toHaveCount(1);
+  await sheet(p).getByLabel("Last day").fill(last);
+  await expect(sheet(p).getByRole("status")).toHaveText("6 of 6 charges");
+  await expect(bought(/Late Poster/i)).toContainText(/On the \w+ \d+ statement/);
+  await expect(bought(/Lyng Cafe/i)).toContainText("$4.50of $12.00");
+  await expect(sheet(p).getByRole("button", { name: "Leave out 6 charges, $439.50" })).toBeEnabled();
+  await sheet(p).getByRole("button", { name: "Select none" }).tap();
+  await expect(sheet(p).getByRole("button", { name: "Leave them out" })).toBeDisabled();
+  await sheet(p).getByRole("button", { name: "Select all" }).tap();
+  // These weren't part of it.
+  for (const store of [/Lyng Cafe/i, /Dinner House/, /Skald Books/i]) await bought(store).tap();
+  await expect(bought(/Dinner House/)).not.toBeChecked();
+  await expect(sheet(p).getByRole("button", { name: "Leave out 3 charges, $425.00" })).toBeEnabled();
   await shot(p, "statement-trip");
-  await sheet(p).getByRole("button", { name: "Leave it out" }).tap();
-  await expect(toast(p)).toContainText("Left out 2 charges, $380.00");
+  // Closed by accident, it asks first.
+  await sheet(p).getByRole("button", { name: "Close" }).tap();
+  await expect(sheet(p)).toContainText("This isn’t saved yet");
+  await sheet(p).getByRole("button", { name: "Leave them out" }).tap();
+  await expect(toast(p)).toContainText("Left out 3 charges, $425.00");
   await expect(total(p)).toContainText("$14.50");
+  expect(await late()).toEqual([{ kept_cents: 4500 }]);
   await toast(p).getByRole("button", { name: "Undo" }).last().tap();
   await expect(total(p)).toContainText("$394.50");
+  expect(await late()).toEqual([{ kept_cents: null }]);
   // The app is closed right after two quick taps, before either was saved.
   const slow = (url: URL) => url.pathname === at();
   await p.route(slow, (route) => (route.request().method() === "POST" ? undefined : route.fallback()));
@@ -133,6 +154,14 @@ test("she leaves out what's hers: one charge, a part, a whole trip", async () =>
   await expect.poll(async () => (await sql("select 1 from bank_charges where account_id = $1 and kept_cents = amount_cents", [card])).length).toBe(2);
   await p.goto(at());
   await expect(total(p)).toContainText("$14.50");
+  // What's left out already isn't asked about again.
+  await p.getByRole("button", { name: "Leave out a trip" }).tap();
+  await sheet(p).getByLabel("First day").fill(first);
+  await sheet(p).getByLabel("Last day").fill(last);
+  await expect(sheet(p)).toContainText("2 other charges from then are left out already.");
+  await expect(bought(/Nordic Air/i)).toHaveCount(0);
+  await sheet(p).getByRole("button", { name: "Close" }).tap();
+  await expect(sheet(p)).toHaveCount(0);
   // Said out loud, all of the dinner can be on it again.
   await row(p, /Dinner House/).tap();
   await sheet(p).getByRole("radio", { name: "All of it is paid back" }).tap();
@@ -191,6 +220,13 @@ test("nobody else gets to see any of it, her father included", async () => {
   expect((await say(maren.page, "https://evil.example")).status()).toBe(403);
   expect((await maren.page.request.post("/api/statements/keep", { data: [["x", 0]], headers: { origin: home } })).status()).toBe(400);
   expect(await kept()).toEqual(was);
+  // What her own phone asks for to list a trip, he gets no answer to.
+  await maren.page.goto(at());
+  const [asked] = await Promise.all([maren.page.waitForRequest((r) => r.method() === "POST" && "next-action" in r.headers()), maren.page.getByRole("button", { name: "Leave out a trip" }).tap()]);
+  const ask = async (who: Page) => (await who.request.post(asked.url(), { headers: { "next-action": asked.headers()["next-action"]!, "content-type": "text/plain;charset=UTF-8", accept: "text/x-component", origin: home }, data: asked.postData()! })).text();
+  expect(await ask(maren.page)).toMatch(/Older Things/i);
+  expect(await ask(p)).not.toMatch(/Older Things|Late Poster/i);
+  await sheet(maren.page).getByRole("button", { name: "Close" }).tap();
   // The dinner is a receipt like any other, but not who else was there.
   await p.goto(`/receipts/${dinner}`);
   await expect(p.getByText("Maren Holt").first()).toBeVisible();
