@@ -122,10 +122,16 @@ test("she leaves out what's hers: one charge, a part, a whole trip", async () =>
   await expect(total(p)).toContainText("$14.50");
   await toast(p).getByRole("button", { name: "Undo" }).last().tap();
   await expect(total(p)).toContainText("$394.50");
+  // The app is closed right after two quick taps, before either was saved.
+  const slow = (url: URL) => url.pathname === at();
+  await p.route(slow, (route) => (route.request().method() === "POST" ? undefined : route.fallback()));
   await circle(p, /Nordic Air/i).tap();
   await circle(p, /Trip Hostel/i).tap();
   await expect(total(p)).toContainText("$14.50");
-  await p.reload();
+  await p.goto("about:blank");
+  await p.unroute(slow);
+  await expect.poll(async () => (await sql("select 1 from bank_charges where account_id = $1 and kept_cents = amount_cents", [card])).length).toBe(2);
+  await p.goto(at());
   await expect(total(p)).toContainText("$14.50");
   // Said out loud, all of the dinner can be on it again.
   await row(p, /Dinner House/).tap();
@@ -176,6 +182,15 @@ test("nobody else gets to see any of it, her father included", async () => {
   await expect(p.getByRole("link", { name: /Card statements/ })).toHaveCount(0);
   for (const path of [at(), `/api/statements/${card}/${closed}`, `/api/statements/${card}/${closed}?total=1450`]) expect((await p.request.get(path)).status()).toBe(404);
   expect(await (await p.request.get("/payback/statements")).text()).not.toContain("Maren Visa");
+  // Nor can he change what she left out, and another website can't in her name.
+  const kept = () => sql<{ id: string; kept_cents: number | null }>("select id, kept_cents from bank_charges where account_id = $1 order by id", [card]);
+  const was = await kept();
+  const say = (who: Page, origin: string) => who.request.post("/api/statements/keep", { data: was.map((x) => [x.id, 0]), headers: { origin } });
+  const home = new URL(p.url()).origin;
+  expect((await say(p, home)).status()).toBe(204);
+  expect((await say(maren.page, "https://evil.example")).status()).toBe(403);
+  expect((await maren.page.request.post("/api/statements/keep", { data: [["x", 0]], headers: { origin: home } })).status()).toBe(400);
+  expect(await kept()).toEqual(was);
   // The dinner is a receipt like any other, but not who else was there.
   await p.goto(`/receipts/${dinner}`);
   await expect(p.getByText("Maren Holt").first()).toBeVisible();
