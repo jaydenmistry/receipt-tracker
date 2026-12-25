@@ -19,8 +19,20 @@ export function shortNames(names: string[]): string[] {
   return names.map((n, i) => (names.some((o, j) => j !== i && same(first(o), first(n))) ? n.trim() : first(n)));
 }
 
+/** How many people a receipt can be for. A limit for bad input, well above any household. */
+export const MOST_PEOPLE = 60;
+
 export const SPLIT_MODES = ["even", "amount", "item"] as const;
 export type SplitMode = (typeof SPLIT_MODES)[number];
+
+/** One person's part of a receipt. */
+export interface Share {
+  who: Who;
+  /** Only counts for amounts typed in. */
+  cents: number | null;
+  /** Who pays for this part in the end, if that's someone else, evenly between them: a student's parents, say. */
+  coveredBy?: Who[];
+}
 
 export interface SplitLine {
   cents: number;
@@ -32,14 +44,14 @@ export interface SplitInput {
   total: number;
   payer: Who;
   mode: SplitMode;
-  /** In order. `cents` only counts for amounts typed in. */
-  people: { who: Who; cents: number | null }[];
+  /** In order. */
+  people: Share[];
   /** The receipt's lines; only looked at when splitting by item. */
   lines: SplitLine[];
 }
 
 export interface Shares {
-  /** Always adds up to the total. */
+  /** Whose part is how much, covered by someone or not. Always adds up to the total. */
   parts: Map<Who, number>;
   /** It doesn't fit the receipt any more (the total or the items changed): someone should look. */
   off: boolean;
@@ -109,6 +121,23 @@ export function shareOut(x: SplitInput): Shares {
   }
   splitProportionally(x.total, all.map(([, w]) => w)).forEach((c, i) => add(all[i]![0], c));
   return { parts, off };
+}
+
+/** Who pays for someone's part in the end. */
+export const payersFor = (people: readonly Share[], who: Who): Who[] => people.find((p) => p.who === who)?.coveredBy ?? [who];
+
+/** Everyone's part (`of`), by who pays for it in the end. */
+export const whoPays = (people: readonly Share[], parts: ReadonlyMap<Who, number>): { who: Who; of: Who; cents: number }[] =>
+  [...parts].flatMap(([of, cents]) => {
+    const by = payersFor(people, of);
+    return splitProportionally(cents, by.map(() => 1)).map((c, i) => ({ who: by[i]!, of, cents: c }));
+  });
+
+/** What that comes to for each of them. */
+export function inTheEnd(people: readonly Share[], parts: ReadonlyMap<Who, number>): Map<Who, number> {
+  const out = new Map<Who, number>();
+  for (const x of whoPays(people, parts)) out.set(x.who, (out.get(x.who) ?? 0) + x.cents);
+  return out;
 }
 
 /** How much of one line is for people outside the household, as a fraction. */

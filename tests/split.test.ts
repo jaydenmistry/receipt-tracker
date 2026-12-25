@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type Entry, facing, guessRepayments, ledgers, sinceEven } from "@/lib/split/balances";
-import { outsideCents, outsideFraction, shareOut, type SplitInput, shortNames } from "@/lib/split/shares";
+import { inTheEnd, outsideCents, outsideFraction, type Share, shareOut, type SplitInput, shortNames } from "@/lib/split/shares";
 
 const [alex, sam, pat] = ["u:alex", "u:sam", "c:pat"];
 const even = (total: number, ...who: string[]): SplitInput => ({ total, payer: alex!, mode: "even", people: who.map((w) => ({ who: w, cents: null })), lines: [] });
@@ -86,6 +86,39 @@ describe("balances", () => {
     expect(l.net).toBe(1000);
     expect(sinceEven(l.lines).open.map((x) => x.cents)).toEqual([1200, -200]);
     expect(sinceEven(l.lines).settled).toHaveLength(2);
+  });
+});
+
+describe("a part someone else covers", () => {
+  const all: Share[] = [alex!, "c:jo", pat!].map((who) => ({ who, cents: null }));
+  const covered = (people: Share[], by = [mom!, dad!]) => people.map((x) => (x.who === alex ? { ...x, coveredBy: by } : x));
+  const end = (x: SplitInput) => Object.fromEntries(inTheEnd(x.people, shareOut(x).parts));
+  const input = (total: number, people: Share[]): SplitInput => ({ ...even(total), people });
+
+  it("is only ever their part: dinner with two friends", () => {
+    const dinner = input(6000, covered(all));
+    expect(end(dinner)).toEqual({ [mom!]: 1000, [dad!]: 1000, "c:jo": 2000, [pat!]: 2000 });
+    const l = ledgers(Object.entries(end(dinner)).map(([who, cents]) => bought(alex!, who, cents, "covered dinner")), together);
+    expect(facing(l.get("g:parents~u:alex")!, alex!)).toMatchObject({ net: 2000, lines: [{ cents: 2000 }] });
+    expect(facing(l.get("c:pat~u:alex")!, alex!).net).toBe(2000);
+    // And nothing at all if one of them paid with their own card.
+    const paidByDad = ledgers(Object.entries(end({ ...dinner, payer: dad! })).map(([who, cents]) => bought(dad!, who, cents, "their card")), together);
+    expect([...paidByDad.keys()].sort()).toEqual(["c:jo~g:parents", "c:pat~g:parents"]);
+  });
+  it("comes on top of what's theirs already", () => {
+    const everyone: Share[] = [alex!, mom!, dad!, sam!].map((who) => ({ who, cents: null }));
+    expect(end(input(8000, covered(everyone)))).toEqual({ [mom!]: 3000, [dad!]: 3000, [sam!]: 2000 });
+  });
+  it("covers all of it when it's only for them, refunds too", () => {
+    const mine = [{ who: alex!, cents: null, coveredBy: [mom!, dad!] }];
+    expect(end(input(4501, mine))).toEqual({ [mom!]: 2251, [dad!]: 2250 });
+    expect(end(input(-1000, mine))).toEqual({ [mom!]: -500, [dad!]: -500 });
+    expect(end(input(4501, [{ who: alex!, cents: null }]))).toEqual({ [alex!]: 4501 });
+  });
+  it("follows amounts and items", () => {
+    const people = covered([{ who: alex!, cents: 1500 }, { who: pat!, cents: 500 }], [mom!]);
+    expect(end({ total: 2000, payer: alex!, mode: "amount", people, lines: [] })).toEqual({ [mom!]: 1500, [pat!]: 500 });
+    expect(end({ total: 3300, payer: alex!, mode: "item", people, lines: [{ cents: 1000, who: [alex!] }, { cents: 2000, who: [pat!] }] })).toEqual({ [mom!]: 1100, [pat!]: 2200 });
   });
 });
 
