@@ -3,23 +3,24 @@
 import { Check, ChevronRight, FileText, Loader2, Minus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useOptimistic, useState, useTransition } from "react";
+import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
 import { FieldRow, sheetInput } from "@/components/Grouped";
 import { Sheet } from "@/components/Sheet";
 import { toast } from "@/components/Toaster";
 import { evenlyWith, keptOf } from "@/lib/bank/statements";
+import { useBusy } from "@/lib/client/busy";
 import { buzz } from "@/lib/client/haptics";
 import { centsToInput, formatDate, money, parseMoney, plural } from "@/lib/format";
-import type { MoneyIn, Statement, StatementLine } from "@/lib/statements";
+import type { Kept, MoneyIn, Statement, StatementLine } from "@/lib/statements";
 import { setNotRepayment } from "../../../actions";
 import { keep, keepTrip, payStatement, putBack, unpayStatement, type Was } from "../../actions";
 
-type Kept = number | "all" | null;
 const block = "divide-y divide-line overflow-hidden rounded-2xl bg-surface-2";
 
 /** One statement: what's on it, what its holder leaves out, and what's left for whoever pays it back. */
 export function StatementView({ accountId, statement: s, file, offer, late, today }: { accountId: string; statement: Statement; /** What the PDF is called. */ file: string; /** Money that came in and is exactly this much. */ offer: MoneyIn | null; /** It closed only just now. */ late: boolean; today: string }) {
   const [saving, start] = useTransition();
+  useBusy(saving);
   const [lines, show] = useOptimistic(s.lines, (now, x: { ids: string[]; kept: Kept }) => now.map((l) => (x.ids.includes(l.id) ? { ...l, kept: keptOf(l.cents, x.kept === "all" ? l.cents : x.kept, l.usual) } : l)));
   const [open, setOpen] = useState<{ key: number; line: StatementLine | null; shown: boolean }>({ key: 0, line: null, shown: false });
   const [trip, setTrip] = useState({ key: 0, shown: false });
@@ -30,12 +31,30 @@ export function StatementView({ accountId, statement: s, file, offer, late, toda
   const back = charged - kept;
   const off = s.paid ? back - s.paid.cents : 0;
 
+  // Saved one after the other, so a second quick tap waits for the first. What's waiting when the page is closed would never go out: it's sent right then.
+  const unsaved = useRef(new Map<string, { to: Kept }>());
+  useEffect(() => {
+    const leave = () => {
+      if (unsaved.current.size > 0) navigator.sendBeacon("/api/statements/keep", JSON.stringify([...unsaved.current].map(([id, { to }]) => [id, to])));
+    };
+    const hidden = () => document.visibilityState === "hidden" && leave();
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  }, []);
+
   const undo = (was: Was) => () => start(async () => void (await putBack(was)));
   const say = (line: StatementLine, to: Kept) =>
     start(async () => {
       buzz("tick");
       show({ ids: [line.id], kept: to });
+      const tap = { to };
+      unsaved.current.set(line.id, tap);
       const r = await keep([line.id], to);
+      if (unsaved.current.get(line.id) === tap) unsaved.current.delete(line.id);
       if (!r.ok) toast({ message: r.error, tone: "error" });
     });
   const pay = (cents: number, date: string, chargeId: string | null) =>

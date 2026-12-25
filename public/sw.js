@@ -7,6 +7,7 @@
  *    are kept so receipts can be captured with no signal and queued on the
  *    phone; any other page falls back to /offline. Signing out clears the
  *    cached Scan page.
+ *  - what a statement page still had to save when it was closed
  */
 
 const VERSION = "v2";
@@ -53,6 +54,12 @@ self.addEventListener("fetch", (event) => {
 
   if (request.method === "POST" && url.pathname === "/share-target") {
     event.respondWith(receiveShare(request));
+    return;
+  }
+
+  // Sent by a page as it closes. Left to the browser, it can go down with the page.
+  if (request.method === "POST" && url.pathname === "/api/statements/keep") {
+    event.respondWith(fetch(request));
     return;
   }
 

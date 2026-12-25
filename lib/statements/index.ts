@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, not, type SQL, sql } from "drizzle-orm";
+import { z } from "zod";
 import { notTheirOwn } from "@/lib/bank";
 import { guessStore } from "@/lib/bank/describe";
 import { closesOn, keptOf, opensOn } from "@/lib/bank/statements";
@@ -68,6 +69,28 @@ export interface CardStatements {
 
 /** Nobody else's, whatever their role. */
 export const theirCard = (userId: string): SQL => and(eq(a.kind, "card"), eq(a.holderId, userId))!;
+
+/** For a charge: it's on a card of theirs that someone pays back. */
+export const onTheirCard = (userId: string): SQL => sql`exists (select 1 from bank_accounts b where b.id = "bank_charges"."account_id" and b.kind = 'card' and b.holder_id = ${userId} and b.closing_day is not null)`;
+
+/** How much of a charge someone pays for themselves: an amount, all of it, or null for what goes without saying. */
+export const KeptInput = z.union([z.number().int(), z.literal("all"), z.null()]);
+export type Kept = z.infer<typeof KeptInput>;
+
+/** Writes that down for charges on their own card, and passes over any others. Returns what was said before. */
+export async function sayKept(userId: string, said: ReadonlyMap<string, Kept>): Promise<{ id: string; kept: number | null }[]> {
+  const rows = await db
+    .select({ id: c.id, cents: c.amountCents, kept: c.keptCents })
+    .from(c)
+    .where(and(inArray(c.id, [...said.keys()]), onTheirCard(userId)));
+  await db.transaction(async (tx) => {
+    for (const x of rows) {
+      const to = said.get(x.id) ?? null;
+      await tx.update(c).set({ keptCents: to === null ? null : keptOf(x.cents, to === "all" ? x.cents : to) }).where(eq(c.id, x.id));
+    }
+  });
+  return rows.map(({ id, kept }) => ({ id, kept }));
+}
 
 /** Cards of theirs, for setting this up. */
 export const theirCards = (userId: string) => db.select({ id: a.id, name: a.name, closingDay: a.closingDay }).from(a).where(theirCard(userId)).orderBy(asc(a.createdAt));

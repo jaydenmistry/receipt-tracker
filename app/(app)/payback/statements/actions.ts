@@ -3,11 +3,11 @@
 import { and, eq, gte, inArray, isNull, lte, not, or, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { keptOf, movedTo } from "@/lib/bank/statements";
+import { movedTo } from "@/lib/bank/statements";
 import { db, schema } from "@/lib/db";
 import { validDate } from "@/lib/receipts/derive";
 import { assertUser, AuthError } from "@/lib/session";
-import { theirCard } from "@/lib/statements";
+import { type Kept, KeptInput, onTheirCard, sayKept, theirCard } from "@/lib/statements";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 /** What someone had said about a charge, for Undo. */
@@ -52,21 +52,15 @@ export async function setClosingDay(accountId: string, closingDay: number | null
   }
 }
 
-const mine = (userId: string) => sql`exists (select 1 from bank_accounts b where b.id = "bank_charges"."account_id" and b.kind = 'card' and b.holder_id = ${userId} and b.closing_day is not null)`;
-
-/** How much of these someone pays for themselves: an amount, all of it, or null for what goes without saying. */
-export async function keep(ids: string[], kept: number | "all" | null): Promise<Result<{ was: Was }>> {
+/** How much of these someone pays for themselves. */
+export async function keep(ids: string[], kept: Kept): Promise<Result<{ was: Was }>> {
   try {
     const user = await assertUser("member");
-    const list = z.array(uuid).min(1).max(500).parse(ids);
-    const to = z.union([z.number().int(), z.literal("all"), z.null()]).parse(kept);
-    const rows = await db.select({ id: c.id, cents: c.amountCents, kept: c.keptCents }).from(c).where(and(inArray(c.id, list), mine(user.id)));
-    if (rows.length === 0) throw new AuthError(403, "Only whoever's card it is can do that.");
-    await db.transaction(async (tx) => {
-      for (const x of rows) await tx.update(c).set({ keptCents: to === null ? null : keptOf(x.cents, to === "all" ? x.cents : to) }).where(eq(c.id, x.id));
-    });
+    const to = KeptInput.parse(kept);
+    const was = await sayKept(user.id, new Map(z.array(uuid).min(1).max(500).parse(ids).map((id) => [id, to])));
+    if (was.length === 0) throw new AuthError(403, "Only whoever's card it is can do that.");
     refresh();
-    return { ok: true, was: rows.map(({ id, kept: k }) => ({ id, kept: k })) };
+    return { ok: true, was };
   } catch (err) {
     return fail(err);
   }
@@ -101,7 +95,7 @@ export async function putBack(was: Was): Promise<Result> {
     const user = await assertUser("member");
     const list = z.array(z.object({ id: uuid, kept: z.number().int().nullable() })).min(1).max(5000).parse(was);
     await db.transaction(async (tx) => {
-      for (const x of list) await tx.update(c).set({ keptCents: x.kept }).where(and(eq(c.id, x.id), mine(user.id)));
+      for (const x of list) await tx.update(c).set({ keptCents: x.kept }).where(and(eq(c.id, x.id), onTheirCard(user.id)));
     });
     refresh();
     return { ok: true };
