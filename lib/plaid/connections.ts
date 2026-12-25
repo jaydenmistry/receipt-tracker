@@ -3,6 +3,7 @@ import { and, asc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import type { OfferedAccount } from "@/lib/db/schema";
 import { env } from "@/lib/env";
+import { cardsChanged } from "@/lib/receipts/changed";
 import { addDays } from "@/lib/receipts/derive";
 import { todayIso } from "@/lib/receipts/extract";
 import { createLink, exchange, getAccounts, getLink, type PlaidAccount, PlaidError, removeItem } from "./client";
@@ -171,6 +172,7 @@ export async function setUp(userId: string, connectionId: string, picked: Picked
   });
   if (chosen.length === 0) await disconnect(userId, connectionId);
   else await syncSoon(connectionId);
+  await cardsChanged();
   return true;
 }
 

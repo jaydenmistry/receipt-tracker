@@ -259,7 +259,8 @@ async function saveExtraction(
   const duplicateOfId = await findDuplicate(receipt, d, merchant?.id ?? null);
   if (duplicateOfId) reasons.add("possible_duplicate");
 
-  const paidById = (payerIsAGuess(receipt) && (await cardHolder(d.cardLast4))) || receipt.paidById;
+  // They said who it's for but not who paid: whoever's card it is. If they said nothing at all, that's followCards in lib/split.
+  const paidById = (payerIsAGuess(receipt) && receipt.splitAt && (await cardHolder(d.cardLast4))) || receipt.paidById;
 
   const status = statusFor([...reasons]);
   const categoryName = categoryId ? cats.byId.get(categoryId)?.name : null;

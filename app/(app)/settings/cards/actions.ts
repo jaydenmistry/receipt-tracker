@@ -5,6 +5,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { getAccount, rematch, whileNotMatching } from "@/lib/bank";
 import { db, schema } from "@/lib/db";
+import { cardsChanged } from "@/lib/receipts/changed";
 import { assertUser, AuthError } from "@/lib/session";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -53,7 +54,7 @@ export async function saveAccount(raw: AccountInput): Promise<ActionResult> {
         if (visibility === "household" && left.length !== other.last4s.length) await tx.update(a).set({ last4s: left }).where(eq(a.id, other.id));
       }
     });
-    await rematch();
+    await cardsChanged();
     refresh();
     return { ok: true };
   } catch (err) {
