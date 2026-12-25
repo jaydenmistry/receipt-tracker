@@ -1,5 +1,7 @@
 import type { BrowserContext, Page } from "playwright/test";
+import pg from "pg";
 import sharp from "sharp";
+import { e2eEnv } from "./env.mjs";
 import { added, expect, joinAs, sheet, sql, swipe, test, toast } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -116,6 +118,28 @@ test("asks when it could be from either, takes it back, and a missing original i
   await toast(page).getByRole("button", { name: "Undo" }).last().tap();
   await expect(page.getByRole("button", { name: "It isn’t from this one" })).toBeVisible();
   expect((await state(back.id)).of).toBe(old.id);
+});
+
+test("an answer given while returns are gone over isn't undone", async () => {
+  const older = await receipt("Juniper Books", 30, 1999, [["BLUE NOTEBOOK", 1850]]);
+  await receipt("Juniper Books", 9, 1999, [["BLUE NOTEBOOK", 1850]]);
+  const back = await receipt("Juniper Books", 1, -1999, [["BLUE NOTEBOOK", -1850, true]], unsure);
+  // Someone says the total is right. It's half saved when another change has all the returns looked at.
+  const answering = new pg.Client({ connectionString: e2eEnv.DATABASE_URL });
+  await answering.connect();
+  await answering.query("begin");
+  await answering.query("update receipts set review_reasons = '{}', status = 'filed' where id = $1", [back.id]);
+  await page.goto(`/receipts/${older.id}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).tap();
+  await page.getByLabel("Notes").fill("For school");
+  await page.getByRole("button", { name: "Done" }).first().tap();
+  await expect.poll(async () => (await sql<{ n: number }>("select count(*)::int n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"))[0]!.n).toBeGreaterThan(0);
+  await answering.query("commit");
+  await answering.end();
+  // Its own question came up, and the answered one stayed answered.
+  await expect.poll(async () => (await state(back.id)).reasons).toEqual(["which_purchase"]);
+  expect((await state(back.id)).status).toBe("needs_review");
+  await sql("delete from receipts where merchant_name = 'Juniper Books'");
 });
 
 test("every receipt can be looked at full screen before saying which one it is", async () => {

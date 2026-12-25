@@ -23,7 +23,8 @@ export const test = base.extend<{ noErrors: void }>({
 });
 
 export async function sql<T extends pg.QueryResultRow>(text: string, values: unknown[] = []): Promise<T[]> {
-  const db = new pg.Client({ connectionString: e2eEnv.DATABASE_URL });
+  // In the app's time zone, so `current_date` is its today as well: in the evening the database's own is already tomorrow.
+  const db = new pg.Client({ connectionString: e2eEnv.DATABASE_URL, options: `-c timezone=${process.env.TZ || "America/New_York"}` });
   await db.connect();
   try {
     return (await db.query<T>(text, values)).rows;

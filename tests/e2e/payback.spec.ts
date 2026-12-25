@@ -231,7 +231,7 @@ test("said while adding", async ({ page }) => {
   await shot(page, "scan-split", false);
   await sheet(page).getByRole("button", { name: "Save receipt" }).tap();
   await added(page);
-  const [r] = await sql<{ mode: string; n: number; payer: string }>(`select r.split_mode as mode, u.email as payer, (select count(*)::int from receipt_shares s where s.receipt_id = r.id) as n from receipts r join "user" u on u.id = r.paid_by_id order by r.created_at desc limit 1`);
+  const [r] = await sql<{ mode: string; n: number; payer: string }>(`select r.split_mode as mode, u.email as payer, (select count(*)::int from receipt_shares s where s.receipt_id = r.id) as n from receipts r join "user" u on u.id = r.paid_by_id where u.email = 'alex@example.com' order by r.created_at desc limit 1`);
   expect(r).toEqual({ mode: "even", n: 2, payer: "alex@example.com" });
 });
 

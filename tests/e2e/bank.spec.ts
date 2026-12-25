@@ -1,5 +1,5 @@
 import type { Page } from "playwright/test";
-import { added, expect, sheet, sql, test, toast } from "./helpers";
+import { added, expect, joinAs, sheet, sql, test, toast } from "./helpers";
 
 const shot = (name: string) => ({ path: `data/e2e/shots/${name}.png`, fullPage: true });
 const us = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
@@ -247,4 +247,44 @@ test("cards: name a number seen on receipts, and remove a card", async ({ page }
   await sheet(page).getByRole("alertdialog").getByRole("button", { name: "Remove" }).tap();
   await expect(page.getByRole("button", { name: /Blue Visa/ })).toHaveCount(0);
   expect(await sql("select 1 from bank_accounts where name = 'Blue Visa'")).toHaveLength(0);
+});
+
+test("a receipt made from a charge starts out for everyone the card's holder pays together with", async ({ browser }) => {
+  // Arne has no account, and pays together with Tove.
+  const { context, page } = await joinAs(browser, "Tove Lind", "tove@example.com", "203.0.113.198");
+  await sql(`with g as (insert into settle_groups (name) values ('The Linds') returning id),
+    u as (update "user" set settle_group_id = g.id from g where email = 'tove@example.com' returning "user".id),
+    x as (insert into contacts (name, household, added_by_id, settle_group_id) select 'Arne Lind', true, u.id, g.id from u, g),
+    a as (insert into bank_accounts (kind, name, last4s, holder_id, added_by_id, visibility) select 'card', 'Tove Visa', '{5511}', id, id, 'household' from u returning id),
+    i as (insert into bank_imports (account_id, from_date, to_date, added) select id, current_date - 3, current_date - 3, 1 from a returning id, account_id)
+    insert into bank_charges (account_id, import_id, date, description, key, amount_cents, kind, fingerprint) select account_id, id, current_date - 3, 'LICHEN BAKERY', 'lichenbakery', 1850, 'purchase', 'tove-bakery' from i`);
+  await page.goto("/bank");
+  await page.getByRole("button", { name: /Lichen Bakery/i }).tap();
+  await sheet(page).getByRole("button", { name: "Create receipt without a photo" }).tap();
+  const who = sheet(page).getByLabel("For");
+  await expect(who.locator("option:checked")).toHaveText("The Linds");
+  // A present isn't for both.
+  await sheet(page).getByRole("switch", { name: "Private" }).tap();
+  await expect(who.locator("option:checked")).toHaveText("Me");
+  await sheet(page).getByRole("switch", { name: "Private" }).tap();
+  await who.selectOption({ label: "Sam Rivera" });
+  await expect(sheet(page)).toContainText("Sam Rivera will owe you $18.50. It’s your card.");
+  await who.selectOption({ label: "Everyone" });
+  await expect(sheet(page)).toContainText("The others will owe you their share.");
+  await who.selectOption({ label: "The Linds" });
+  await sheet(page).getByLabel("Category").selectOption({ index: 1 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: "data/e2e/shots/charge-together.png" });
+  await sheet(page).getByRole("button", { name: "Save" }).tap();
+  await expect(toast(page)).toContainText("Added Lichen Bakery");
+  const [r] = await sql<{ id: string; mode: string; payer: string; owner: string; n: number }>(`select r.id, r.split_mode mode, p.email payer, o.email owner, (select count(*)::int from receipt_shares s where s.receipt_id = r.id) n
+    from receipts r join "user" p on p.id = r.paid_by_id join "user" o on o.id = r.owner_id where r.uploaded_by_id = (select id from "user" where email = 'tove@example.com')`);
+  expect(r).toMatchObject({ mode: "even", payer: "tove@example.com", owner: "tove@example.com", n: 2 });
+  await page.goto("/payback");
+  await expect(page.getByText("Nobody owes anything")).toBeVisible();
+  await sql("delete from receipts where id = $1", [r!.id]);
+  await sql("delete from bank_accounts where name = 'Tove Visa'");
+  await sql("delete from contacts where name = 'Arne Lind'");
+  await sql("delete from settle_groups where name = 'The Linds'");
+  await context.close();
 });
