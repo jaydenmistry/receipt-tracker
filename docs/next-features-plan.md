@@ -91,7 +91,7 @@ Rules:
 **On a receipt:** *Paid by* and *For* rows. *For* opens a sheet: pick one person, or several and then **Evenly**, **Amounts** or **Items**. What's left is always shown, and Save waits until it adds up. The Add screen gets the same *For* choice, so buying something for someone else is one tap while the receipt is in your hand.
 - By item, tax, tip and discounts follow each person's items in proportion. Shares always add up to the cent.
 - If the total is corrected later, even and by-item splits recalculate. By-amount splits, and items nobody was picked for, ask to be checked.
-- *Paid by* starts as whoever holds the card on the receipt, when it has been named under Cards and accounts. Nobody owes anything until someone says who a receipt is for: receipts from before this, and ones just filed under a name, stay as they were.
+- *Paid by* starts as whoever holds the card on the receipt, when it has been named under Cards and accounts. Nobody owes anything until someone says who a receipt is for, apart from *Covered by* below: receipts from before this, and ones just filed under a name, stay as they were.
 - Reading a receipt again keeps who each item is for when the item still says the same.
 
 **Who owes whom** (More → Paying back, and a line on Home when something is open)
@@ -104,6 +104,13 @@ Rules:
 **With phase 2:** if a checking account's CSV is uploaded, an incoming Zelle that fits an open balance is suggested as its repayment, to the account's owner only. Always confirmed by a person. Repayments never count as income or spending.
 
 **People** (Paying back → People): anyone without an account, as part of the household or as a friend, and who pays together. "They have an account now" moves a person's receipts and payments to their account.
+
+**Covered by** (Paying back → People): who usually pays for what someone buys for themselves, like a student's parents. Their receipts are still for them, and start out with "Parents cover it" on. What they paid for is owed to them right away and counts as the parents' spending.
+- In a split it's only about their own part: of a $60 dinner with two friends, the parents owe $20.
+- It's the only start that makes someone owe before anyone has said anything about that receipt, so it gives way easily. Paid with a card of the parents', nobody owes, even if the card only gets its name later. With anyone else's card it's left open. A private receipt isn't covered.
+- A private receipt that's shared later stays uncovered. It may have been a present for them.
+- Whoever covers a part can see the receipt, and on their list of what they owe it says whose things it was.
+- `user.covered_by` is the usual choice; each receipt keeps its own in `receipt_shares.covered_by`. The rules are in `lib/split/choices.ts`.
 
 **Privacy:** household balances are visible to the household. What a friend owes is visible to the person they owe, and only whoever added a friend can pick them. A private receipt behind a balance shows its amount to the other side of it, not its store. Splitting a private receipt with someone lets them see it, and the sheet says so.
 

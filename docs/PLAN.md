@@ -148,7 +148,7 @@ tiered retention + health check, deploy script + systemd units, docs, handoff to
 * Invite-only: sign-up is disabled; Google sign-in only for emails that already have an account.
 * Better Auth rate limiting on auth routes, trusting `X-Forwarded-For` only from Traefik (the app
   is reachable only via `traefik_net`).
-* Viewer role is read-only; private receipts are visible only to the people in them (owner, uploader, payer, anyone they're split with). Checked
+* Viewer role is read-only; private receipts are visible only to the people in them (owner, uploader, payer, anyone they're split with or who covers a part). Checked
   in one authorization helper used by every query and file route.
 * Uploads: type sniffing by magic bytes, size limits, images re-encoded by sharp, filenames never
   taken from the client.
