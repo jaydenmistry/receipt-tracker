@@ -273,7 +273,7 @@ export async function runMatching(): Promise<void> {
       where cm.charge_id = x.id and ac.id = x.account_id and rc.id = cm.receipt_id and (cm.state = 'suggested' or (cm.state = 'auto' and (
         rc.deleted_at is not null or rc.total_cents is distinct from x.amount_cents or x.ignored
         or (ac.visibility = 'private' and rc.visibility = 'private' and ac.added_by_id is distinct from rc.owner_id and ac.added_by_id is distinct from rc.uploaded_by_id
-          and ac.added_by_id is distinct from rc.paid_by_id and not exists (select 1 from receipt_shares s where s.receipt_id = rc.id and s.user_id = ac.added_by_id)))))`);
+          and ac.added_by_id is distinct from rc.paid_by_id and not exists (select 1 from receipt_shares s where s.receipt_id = rc.id and (s.user_id = ac.added_by_id or 'u:' || ac.added_by_id = any(s.covered_by)))))))`);
 
     // What people confirmed teaches the store behind a bank's wording. Private things stay out of it.
     await tx.execute(sql`insert into bank_wordings (key, merchant_id)
