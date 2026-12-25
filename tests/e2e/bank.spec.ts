@@ -281,7 +281,8 @@ test("a receipt made from a charge starts out for everyone the card's holder pay
     from receipts r join "user" p on p.id = r.paid_by_id join "user" o on o.id = r.owner_id where r.uploaded_by_id = (select id from "user" where email = 'tove@example.com')`);
   expect(r).toMatchObject({ mode: "even", payer: "tove@example.com", owner: "tove@example.com", n: 2 });
   await page.goto("/payback");
-  await expect(page.getByText("Nobody owes anything")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Paying back" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "You", exact: true })).toHaveCount(0); // others in the household may owe each other
   await sql("delete from receipts where id = $1", [r!.id]);
   await sql("delete from bank_accounts where name = 'Tove Visa'");
   await sql("delete from contacts where name = 'Arne Lind'");

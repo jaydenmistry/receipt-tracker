@@ -3,7 +3,7 @@ import { expect, joinAs, sql, test } from "./helpers";
 
 /** The narrowest phones in use: a Galaxy S, and the same one with its display set larger. */
 const WIDTHS = [360, 320];
-const PAGES = ["/", "/receipts", "/scan", "/review", "/budgets", "/more", "/insights", "/stores", "/bank", "/payback", "/warranties", "/taxes", "/exports", "/settings", "/settings/account", "/settings/notifications", "/settings/cards", "/settings/rules"];
+const PAGES = ["/", "/receipts", "/scan", "/review", "/budgets", "/more", "/insights", "/stores", "/bank", "/payback", "/payback/people", "/warranties", "/taxes", "/exports", "/settings", "/settings/account", "/settings/notifications", "/settings/cards", "/settings/rules"];
 
 let context: BrowserContext;
 let page: Page;
