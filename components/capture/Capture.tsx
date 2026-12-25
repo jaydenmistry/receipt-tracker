@@ -19,7 +19,7 @@ import { noticeStale } from "@/lib/client/version";
 import { money, plural } from "@/lib/format";
 import type { ReceiptStatus } from "@/lib/receipts/queries";
 import type { PersonOption } from "@/lib/split";
-import { choices, justOne } from "@/lib/split/choices";
+import { choices, justOne, payTogether, sameWho, startsWith } from "@/lib/split/choices";
 import { isContact, userWho, type Who } from "@/lib/split/shares";
 import { bringIn, isReading, justDone, type Recent, startReading, withStatuses } from "./recent";
 
@@ -141,11 +141,16 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
   const [several, setSeveral] = useState(false);
   const [source, setSource] = useState<Source>("camera");
   const me = userWho(userId);
-  const [forWho, setForWho] = useState<Who[]>([me]);
+  const everyone = useMemo(() => choices(people, me), [people, me]);
+  /** Who they said it's for. Until they do, it's also for the people they pay together with, but not when it's private: it may be a present. */
+  const [said, setSaid] = useState<Who[] | null>(null);
   const [splitting, setSplitting] = useState(false);
   const [paidById, setPaidById] = useState(userId);
-  const forMe = forWho.length === 1 && forWho[0] === me;
   const [visibility, setVisibility] = useState<"household" | "private">("household");
+  const usual = startsWith(everyone, me);
+  const forWho = said ?? (visibility === "private" ? [me] : usual);
+  /** Who paid only matters if someone in it doesn't pay together with them. */
+  const owing = paidById !== userId || !forWho.every((w) => payTogether(people, w, me));
   const [note, setNote] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -179,8 +184,8 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
     else scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
 
-  const justMine = () => {
-    setForWho([me]);
+  const asUsual = () => {
+    setSaid(null);
     setSplitting(false);
     setPaidById(userId);
     setVisibility("household");
@@ -197,7 +202,7 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
     if (was === "/scan") {
       // What was about to be printed is on the list next time.
       setList((s) => ({ ...s, fresh: [] }));
-      if (picked.length === 0) justMine();
+      if (picked.length === 0) asUsual();
     }
   }
   const list = useRef(recent);
@@ -287,7 +292,7 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
     // Several files picked at once are usually several receipts; camera shots of one long receipt are pages.
     if (picked.length === 0) {
       // Who the last one was for holds through a pile, not for whatever is bought next week.
-      if (Date.now() - savedAt.current > SAME_PILE) justMine();
+      if (Date.now() - savedAt.current > SAME_PILE) asUsual();
       setSource(from);
       setSeveral(usually.get());
       setMode(from === "upload" && list.length > 1 ? "separate" : "pages");
@@ -326,9 +331,8 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
   const receiptsCount = asPages ? 1 : count;
   const sendMode = cutting ? "split" : asPages ? "pages" : "separate";
 
-  /** Sent only when it isn't simply mine, bought by me. */
-  const bought = (): Record<string, string> => (forMe && paidById === userId ? {} : { forWho: forWho.join(","), paidById });
-  const everyone = useMemo(() => choices(people, me), [people, me]);
+  /** Left out when it's simply mine, bought by me. Someone whose receipts start out for two does say so, and whether that's only how it started. */
+  const bought = (): Record<string, string> => (usual.length === 1 && !owing && sameWho(forWho, usual) ? {} : { forWho: forWho.join(","), ...(owing ? { paidById } : {}), ...(said ? {} : { assumed: "1" }) });
 
   /** No connection: keep it on the phone; components/UploadQueue sends it later. */
   async function saveForLater() {
@@ -730,17 +734,18 @@ export function CaptureProvider({ userId, people, maxMb, forwardTo, onGoing, chi
                     disabled={uploading}
                     onClick={() => {
                       setSplitting(!splitting);
-                      if (splitting) setForWho((l) => justOne(l, everyone));
+                      setSaid(splitting ? justOne(forWho, everyone) : forWho);
                     }}
                   >
                     {splitting ? "Don’t split" : "Split it"}
                   </button>
                 </div>
-                <PeoplePicker aria-labelledby="scan-for" choices={everyone} picked={forWho} splitting={splitting} disabled={uploading} onPick={setForWho} />
+                <PeoplePicker aria-labelledby="scan-for" choices={everyone} picked={forWho} splitting={splitting} disabled={uploading} onPick={setSaid} />
+                {!splitting && everyone.some((c) => c.kind === "everyone" && sameWho(c.who, forWho)) && <p className="mt-2 text-footnote text-ink-2">Split evenly. The others will owe {paidById === userId ? "you" : (people.find((p) => p.who === userWho(paidById))?.short ?? "whoever paid")} their share.</p>}
                 {splitting && <p className="mt-2 text-footnote text-ink-2">{forWho.length > 1 ? `Split evenly between ${forWho.length} people. You can change that on the receipt.` : "Tap everyone who’s in on it."}</p>}
               </div>
             )}
-            {!(forMe && paidById === userId) && (
+            {owing && (
               <FieldRow label="Paid by" htmlFor="scan-payer">
                 <select id="scan-payer" className={`${sheetInput} field`} value={paidById} disabled={uploading} onChange={(e) => setPaidById(e.target.value)}>
                   {people
