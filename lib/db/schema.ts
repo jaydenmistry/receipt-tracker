@@ -646,8 +646,10 @@ export const bankConnections = pgTable(
     bank: text("bank").notNull(),
     /** setup (accounts not picked yet) | ok | login (the bank wants them to sign in again) */
     status: text("status").notNull().default("setup"),
-    /** What the bank offered, until it's been set up. */
+    /** What the bank offered, until it's been set up. After that: cards it shares since, until they've said what to do with them. */
     offered: jsonb("offered").$type<OfferedAccount[]>().notNull().default([]),
+    /** Accounts there that they don't want here. */
+    leftOut: text("left_out").array().notNull().default(sql`'{}'::text[]`),
     /** Where the last sync got to. */
     cursor: text("cursor"),
     /** Plaid has fetched everything it was asked for. */
@@ -700,7 +702,7 @@ export const bankAccounts = pgTable(
     closingDay: smallint("closing_day"),
     createdAt: created(),
   },
-  (t) => [check("bank_accounts_closing_day", sql`${t.closingDay} between 1 and 31`)],
+  (t) => [uniqueIndex("bank_accounts_feed_idx").on(t.connectionId, t.feedId), check("bank_accounts_closing_day", sql`${t.closingDay} between 1 and 31`)],
 );
 
 /** One uploaded file (never kept itself), or everything a connection brought in for an account. */

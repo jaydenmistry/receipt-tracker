@@ -1,0 +1,2 @@
+ALTER TABLE "bank_connections" ADD COLUMN "left_out" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "bank_accounts_feed_idx" ON "bank_accounts" USING btree ("connection_id","feed_id");
