@@ -6,17 +6,28 @@ import { e2eEnv } from "./env.mjs";
 
 export { expect };
 
-/** Every test also fails on an uncaught error or a console error, unless it's this computer's own network that changed (Docker starting something). */
+/**
+ * Every test also fails on an uncaught error or a console error, unless it's
+ * this computer's own network that changed (Docker starting something), or the
+ * photo of somebody else's receipt: their test can make it private while it's
+ * in the list here.
+ */
 export const test = base.extend<{ noErrors: void }>({
   noErrors: [
     async ({ page }, use) => {
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(String(e)));
       page.on("console", (m) => {
-        if (m.type() === "error" && !/Permissions-Policy|ERR_NETWORK_CHANGED/.test(m.text())) errors.push(m.text());
+        if (m.type() === "error" && !/Permissions-Policy|ERR_NETWORK_CHANGED/.test(m.text())) errors.push(`${m.text()} ${m.location().url}`);
       });
       await use();
-      expect(errors).toEqual([]);
+      const counts = await Promise.all(
+        errors.map(async (e) => {
+          const photo = /404 \(Not Found\) \S+\/api\/files\/([0-9a-f-]{36})\//.exec(e)?.[1];
+          return !photo || (await sql(`select 1 from receipt_files f join receipts r on r.id = f.receipt_id join "user" u on u.id = r.uploaded_by_id where f.id = $1 and u.email = 'alex@example.com'`, [photo])).length > 0;
+        }),
+      );
+      expect(errors.filter((_, i) => counts[i])).toEqual([]);
     },
     { auto: true },
   ],
