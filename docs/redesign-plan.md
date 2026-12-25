@@ -282,7 +282,9 @@ Tried on a 360px Galaxy, an iPhone and a computer, with a weak signal, no signal
 - **Swipes:** a flick only ever opens a row. Deleting takes a tap, or dragging the row most of the way across. Recently deleted keeps receipts for 30 days.
 - **Questions:** the paper fills the card's width (`lib/photo/paper.ts`, on the phone), and Tesseract on the server finds the total, which gets a highlighter mark
   (`lib/photo/locate.ts`). Without it the question works the same, only without the mark. A possible copy is shown next to the receipt that's already there.
-- **Who it's for:** one picker everywhere (`components/PeoplePicker.tsx`). A tap picks one person or people who pay together; "Split it" picks several.
+- **Who it's for:** one picker everywhere (`components/PeoplePicker.tsx`). A tap picks one person, people who pay together, or everyone; "Split it" picks several. A receipt starts
+  out for whoever adds it, together with the people they pay together with. That start is kept as open (`Bought.assumed` in `lib/split`): a return still follows its purchase,
+  and making the receipt private leaves it to one person, so a present stays a secret. No payer means no debt, so a card on it never makes someone owe by itself.
 - **Unsaved work:** a sheet with something unsaved in it springs back and asks, instead of closing (`onHold` on `Sheet`, `components/Unsaved.tsx`).
 - **Wording:** everyday screens say "we". Claude is only named in Settings. The list of doubtful receipts is always "To check".
 - **On a computer:** from 1408px the receipts stay beside the open one (`components/desk`). Up and down move through them and `/` searches.
