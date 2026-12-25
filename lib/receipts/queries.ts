@@ -98,7 +98,7 @@ export async function listReceipts(userId: string, f: ReceiptFilters, page = 1, 
       ownerName: owner.name,
       ownerColor: owner.color,
       forPeople: sql<ReceiptRow["forPeople"]>`(select json_agg(json_build_object('name', coalesce(u.name, x.name), 'color', coalesce(u.color, x.color)) order by s.position)
-        from receipt_shares s left join "user" u on u.id = s.user_id left join contacts x on x.id = s.contact_id where s.receipt_id = ${r.id})`,
+        from receipt_shares s left join "user" u on u.id = s.user_id left join contacts x on x.id = s.contact_id where s.receipt_id = ${r.id} and (x.id is null or x.household or x.added_by_id = ${userId}))`,
       thumbId: sql<string | null>`(select f.id from receipt_files f where f.receipt_id = ${r.id} and f.kind = 'page' order by f.page_no limit 1)`,
       returnedCents: sql<number>`coalesce((select sum(greatest(-x.total_cents, 0)) from receipts x where x.return_of_id = ${r.id} and x.deleted_at is null and (x.visibility = 'household' or ${userId} in (x.owner_id, x.uploaded_by_id, x.paid_by_id))), 0)::int`,
     })

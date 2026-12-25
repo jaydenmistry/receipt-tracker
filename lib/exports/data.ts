@@ -3,7 +3,7 @@ import { and, asc, gte, inArray, lte, ne } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { visibleTo } from "@/lib/receipts/access";
 import type { SpendReceipt } from "@/lib/spending/allocate";
-import { loadPeople, loadSplits, payerOf } from "@/lib/split";
+import { loadPeople, loadSplits, payerOf, theirFriend } from "@/lib/split";
 import { outsideCents, outsideFraction, type SplitInput, type SplitMode, userWho, type Who } from "@/lib/split/shares";
 
 const r = schema.receipts;
@@ -52,6 +52,8 @@ export interface ExportReceipt {
   paidBy?: string | null;
   /** Who pays for it in the end, or for someone's part, when that's not whoever it's for. */
   coveredBy?: string | null;
+  /** Someone else's friends were in on it, which isn't mentioned. */
+  quiet?: boolean;
   split?: SpendReceipt["split"];
   private: boolean;
   status: string;
@@ -98,7 +100,8 @@ export async function loadExportReceipts(userId: string, from: string, to: strin
   const ids = rows.map((x) => x.id);
   const splits = await loadSplits(rows.filter((x) => x.splitMode !== null).map((x) => x.id));
   const outside = new Set([...people.values()].filter((p) => !p.household).map((p) => p.who));
-  const names = (who: Who[]) => who.map((w) => people.get(w)?.name).filter(Boolean).join(", ") || null;
+  const toSee = (w: Who) => !theirFriend(people.get(w), userId);
+  const names = (who: Who[]) => who.filter(toSee).map((w) => people.get(w)?.name).filter(Boolean).join(", ") || null;
   const items = new Map<string, ExportItem[]>();
   const files = new Map<string, ExportFile[]>();
   for (let i = 0; i < ids.length; i += 1000) {
@@ -133,7 +136,8 @@ export async function loadExportReceipts(userId: string, from: string, to: strin
       paymentMethod: x.paymentMethod,
       cardBrand: x.cardBrand,
       ownerId: x.ownerId,
-      owner: s ? names(s.people.map((p) => p.who)) : x.ownerId ? names([userWho(x.ownerId)]) : null,
+      owner: (s && names(s.people.map((p) => p.who))) ?? (x.ownerId ? names([userWho(x.ownerId)]) : null),
+      quiet: s?.people.some((p) => !toSee(p.who)),
       paidBy: x.paidById && (s || x.paidById !== x.ownerId) ? names([payerOf(x)]) : null,
       coveredBy: names([...new Set(s?.people.flatMap((p) => p.coveredBy ?? []))]),
       split: s && { payer: payerOf(x), mode: x.splitMode as SplitMode, people: s.people, outside },

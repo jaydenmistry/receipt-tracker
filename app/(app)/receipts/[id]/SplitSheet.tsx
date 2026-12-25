@@ -30,6 +30,8 @@ export interface SplitView {
   open: boolean;
   /** Made private now, it would be only for whoever is looking. */
   alone: boolean;
+  /** Someone else's friends are in on it, who aren't mentioned: only whoever split it can change it. */
+  fixed: boolean;
   /** Who usually covers the things of whoever is looking. */
   cover: Who[] | null;
   /** Everyone who can be picked, and everyone on it already. */

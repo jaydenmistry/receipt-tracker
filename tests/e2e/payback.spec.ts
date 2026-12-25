@@ -153,6 +153,10 @@ test("what a friend owes, and a private receipt, stay with whoever they're for",
   expect((await sam.request.get(`/payback/c-${jo!.id}`)).status()).toBe(404);
   expect((await sam.request.get(`/api/payback/c-${jo!.id}`)).status()).toBe(404);
   expect((await sam.request.get(`/receipts/${ids["Quiet Gift"]}`)).status()).toBe(404);
+  // The dinner's receipt is there for everyone, but not that a friend was in on it.
+  const dinner = await sam.request.get(`/receipts/${ids["Split Dinner"]}`);
+  expect(dinner.status()).toBe(200);
+  expect(await dinner.text()).not.toContain("Jo Park");
   // Splitting it with Sam says what that means, then lets them see it.
   await page.goto(`/receipts/${ids["Quiet Gift"]}`);
   await openSplit(page);

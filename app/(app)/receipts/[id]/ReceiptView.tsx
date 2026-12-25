@@ -285,6 +285,7 @@ export function ReceiptView({
                   <FieldRow label="For" htmlFor="forWho">
                     <select
                       id="forWho"
+                      disabled={split.fixed}
                       className={`${fieldInput} field`}
                       value={chosen?.key ?? "split"}
                       onChange={(e) => {
@@ -304,7 +305,7 @@ export function ReceiptView({
                   </FieldRow>
                   {cover && <SwitchField label={coverText(cover, options, me, cover.of.length === parts.length)} checked={covered} onChange={(on) => say(evenParts(chosen.who, on && cover))} />}
                   <FieldRow label="Paid by" htmlFor="paidBy">
-                    <select id="paidBy" className={`${fieldInput} field`} value={payer} onChange={(e) => set("paidById", e.target.value.slice(2))}>
+                    <select id="paidBy" disabled={split.fixed} className={`${fieldInput} field`} value={payer} onChange={(e) => set("paidById", e.target.value.slice(2))}>
                       {split.everyone
                         .filter((p) => !isContact(p.who))
                         .map((p) => (
@@ -392,7 +393,7 @@ export function ReceiptView({
                       "None"
                     )}
                   </Row>
-                  <ForRow split={split} me={me} called={called} options={options} whole={wholeGroup(split, currentUserId)} onOpen={editable && status !== "processing" && total !== null ? () => setSplitSheet((s) => ({ key: s.key + 1, open: true })) : undefined} />
+                  <ForRow split={split} me={me} called={called} options={options} whole={wholeGroup(split, currentUserId)} onOpen={editable && !split.fixed && status !== "processing" && total !== null ? () => setSplitSheet((s) => ({ key: s.key + 1, open: true })) : undefined} />
                   {split.payerKnown && <Row label="Paid by">{called(split.payer)}</Row>}
                   <Row label="Tax deductible">{v.taxType ? (TAX_TYPES[v.taxType as keyof typeof TAX_TYPES]?.label ?? v.taxType) : "No"}</Row>
                   {(v.paymentMethod || v.cardLast4) && (
@@ -618,6 +619,7 @@ export function ReceiptView({
 
 /** Who it's for: a name, or everyone's share. Opens the sheet that changes it. */
 function ForRow({ split, me, called, options, whole, onOpen }: { split: SplitView; me: Who; called: (who: Who) => string; options: Choice[]; /** It's for all of a group, or everyone. */ whole?: Choice; onOpen?: () => void }) {
+  if (split.people.length === 0) return null;
   // People who pay together owe each other nothing, so there's nothing to add up. Everyone's share does matter.
   const several = split.people.length > 1 && whole?.kind !== "together";
   /** Who covers it, under the name. */

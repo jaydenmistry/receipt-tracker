@@ -55,7 +55,7 @@ export function workbookSheets(receipts: ExportReceipt[], tree: Tree): Sheet[] {
     rows: receipts.map((x) => {
       const { category, subcategory } = categoryLabels(tree, x.categoryId);
       total += x.totalCents ?? 0;
-      const theirs = friendsCents(x);
+      const theirs = x.quiet ? 0 : friendsCents(x);
       friends += theirs;
       return [
         x.date,

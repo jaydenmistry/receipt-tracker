@@ -10,8 +10,8 @@ import { categoryOptions, getReceiptDetail } from "@/lib/receipts/queries";
 import { reasonLabel } from "@/lib/review";
 import { ASKS, purchaseOffers, returnsAround } from "@/lib/returns";
 import { requireUser } from "@/lib/session";
-import { asStarted, canPick, coverOf, loadPeople, loadSplits, payerOf, splitInput, toOption } from "@/lib/split";
-import { shareOut, type SplitMode, userWho } from "@/lib/split/shares";
+import { asStarted, canPick, coverOf, loadPeople, loadSplits, payerOf, splitInput, theirFriend, toOption } from "@/lib/split";
+import { shareOut, type SplitMode, userWho, type Who } from "@/lib/split/shares";
 import { withHistory } from "@/lib/stores";
 import { AutoRefresh } from "./AutoRefresh";
 import { ChargeRow } from "./ChargeRow";
@@ -71,7 +71,8 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   const editable = user.role !== "viewer"; // it was found, so they can see it
   const today = todayIso();
   const split = splits.get(receipt.id);
-  const forWho = split?.people ?? (receipt.ownerId ? [{ who: userWho(receipt.ownerId), cents: null }] : []);
+  const toSee = (who: Who) => !theirFriend(people.get(who), user.id);
+  const forWho = (split?.people ?? (receipt.ownerId ? [{ who: userWho(receipt.ownerId), cents: null }] : [])).filter((p) => toSee(p.who));
   const shares = split && receipt.totalCents !== null ? shareOut(splitInput({ ...receipt, totalCents: receipt.totalCents }, split, items)) : null;
   const payer = payerOf(receipt);
   const on = new Set([payer, ...forWho.flatMap((p) => [p.who, ...(p.coveredBy ?? [])])]);
@@ -150,14 +151,15 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
         suggestedPayer: receipt.paidById || !holder ? payer : userWho(holder),
         mode: (receipt.splitMode ?? "even") as SplitMode,
         people: forWho,
-        shares: shares ? [...shares.parts].map(([who, cents]) => ({ who, cents })) : [],
+        shares: shares ? [...shares.parts].filter(([who]) => toSee(who)).map(([who, cents]) => ({ who, cents })) : [],
+        fixed: split !== undefined && forWho.length < split.people.length,
         off: shares?.off ?? false,
         open,
         alone: open && receipt.uploadedById === user.id,
         cover: coverOf(user.id, people)?.who ?? null,
         everyone: [...people.values()].filter((p) => canPick(p, user.id) || on.has(p.who)).map(toOption),
       }}
-      splitItems={items.map((i) => ({ id: i.id, name: i.normalizedName ?? i.description, cents: i.totalCents, who: split?.lines.get(i.id) ?? [] }))}
+      splitItems={items.map((i) => ({ id: i.id, name: i.normalizedName ?? i.description, cents: i.totalCents, who: (split?.lines.get(i.id) ?? []).filter(toSee) }))}
       pages={pages.map((p) => ({ id: p.id, pageNo: p.pageNo, width: p.width, height: p.height }))}
       pdfId={pdf?.id ?? null}
       canRetake={editable && receipt.status !== "processing" && !pdf && pages.every((p) => p.displayKey !== p.originalKey)}

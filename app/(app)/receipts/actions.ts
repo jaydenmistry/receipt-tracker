@@ -18,7 +18,7 @@ import { buildSearchText, todayIso } from "@/lib/receipts/extract";
 import { listReceipts, type ReceiptRow, type ReceiptStatus, receiptStatuses } from "@/lib/receipts/queries";
 import { ASKS, purchaseChoices, purchaseOffers, setPurchase } from "@/lib/returns";
 import { assertUser, AuthError } from "@/lib/session";
-import { canCover, canPick, followPrivacy, loadPeople, saveSplit } from "@/lib/split";
+import { canCover, canPick, followPrivacy, loadPeople, loadSplits, saveSplit, theirFriend } from "@/lib/split";
 import { MOST_PEOPLE } from "@/lib/split/shares";
 import { resolveStore } from "@/lib/stores";
 import { TAX_TYPES } from "@/lib/taxes";
@@ -116,6 +116,8 @@ export async function saveReceipt(raw: SaveReceiptInput): Promise<ActionResult> 
     const forWho = input.forWho ?? null;
     if (payer || forWho) {
       const everyone = await loadPeople();
+      const on = (await loadSplits([receipt.id])).get(receipt.id)?.people ?? [];
+      if (on.some((x) => theirFriend(everyone.get(x.who), user.id))) return { ok: false, error: "Only whoever split this receipt can change who it's for." };
       const named = [...(payer ? [`u:${payer}`] : []), ...(forWho ?? []).flatMap((x) => [x.who, ...(x.coveredBy ?? [])])];
       if (!named.every((w) => everyone.get(w) && canPick(everyone.get(w)!, user.id)) || !canCover(everyone, forWho ?? []) || new Set(forWho?.map((x) => x.who)).size !== (forWho?.length ?? 0)) return { ok: false, error: "Unknown person." };
     }

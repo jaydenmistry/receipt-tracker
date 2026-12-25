@@ -10,7 +10,7 @@ import { canEdit, findReceipt } from "@/lib/receipts/access";
 import { receiptsChanged } from "@/lib/receipts/changed";
 import { validDate } from "@/lib/receipts/derive";
 import { assertUser, AuthError } from "@/lib/session";
-import { canCover, canPick, loadBalances, loadPeople, type PersonOption, saveSplit, toOption } from "@/lib/split";
+import { canCover, canPick, loadBalances, loadPeople, type PersonOption, saveSplit, theirFriend, toOption } from "@/lib/split";
 import { choices, covers } from "@/lib/split/choices";
 import { contactWho, isContact, MOST_PEOPLE, shortNames, SPLIT_MODES, userWho, type Who } from "@/lib/split/shares";
 
@@ -54,6 +54,7 @@ export async function setSplit(raw: SplitDraft): Promise<Result> {
     const everyone = await loadPeople();
     const rs = schema.receiptShares;
     const already = new Set((await db.select({ id: rs.contactId, by: rs.coveredBy }).from(rs).where(eq(rs.receiptId, receipt.id))).flatMap((x) => [`c:${x.id}`, ...(x.by ?? [])]));
+    if ([...already].some((w) => theirFriend(everyone.get(w), user.id))) throw new AuthError(403, "Only whoever split this receipt can change who it's for.");
     const payer = everyone.get(`u:${v.paidById}`);
     if (!payer || (!payer.active && receipt.paidById !== v.paidById)) return { ok: false, error: "Unknown person." };
     const picked = new Set(v.people.map((p) => p.who));
