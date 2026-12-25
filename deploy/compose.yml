@@ -1,5 +1,5 @@
-# Receipt tracker: mirror of ~/docker/stacks/receipt-tracker/compose.yml on hp-envy
-# (installed by homelab-home-2; keep the two in step).
+# Receipt tracker: mirror of ~/docker/stacks/receipt-tracker/compose.yml on the
+# server (keep the two in step).
 #
 # Host folders (the app and the backup job run as uid 1000):
 #   ${APPDATA}/receipt-tracker/db        Postgres data (owned by the postgres image)
@@ -110,7 +110,7 @@ services:
     stop_grace_period: 200s
     environment:
       <<: *receipts-db
-      # Claude reads receipts on Jayden's subscription. Never ANTHROPIC_API_KEY
+      # Claude reads receipts on a Claude subscription. Never ANTHROPIC_API_KEY
       # here: the entrypoint refuses to start with one.
       AI_PROVIDER: subscription
       CLAUDE_CODE_OAUTH_TOKEN: ${RECEIPT_CLAUDE_OAUTH_TOKEN:-}

@@ -29,7 +29,7 @@ export const env = {
   get databaseUrl() {
     return required("DATABASE_URL");
   },
-  /** Public origin, e.g. https://receipts.jmistry.com (no trailing slash). */
+  /** Public origin, e.g. https://receipts.example.com (no trailing slash). */
   get appUrl() {
     return (read("APP_URL") ?? "http://localhost:3000").replace(/\/+$/, "");
   },
