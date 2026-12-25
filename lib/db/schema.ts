@@ -11,6 +11,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   unique,
@@ -677,24 +678,30 @@ export const bankLinks = pgTable("bank_links", {
   createdAt: created(),
 });
 
-export const bankAccounts = pgTable("bank_accounts", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  /** card | checking */
-  kind: text("kind").notNull().default("card"),
-  name: text("name").notNull(),
-  /** Every number this card shows up as on receipts: its own, and the ones phone wallets print. */
-  last4s: text("last4s").array().notNull().default(sql`'{}'::text[]`),
-  /** Who pays its bill. */
-  holderId: text("holder_id").references(() => user.id, { onDelete: "set null" }),
-  /** household | private: private ones exist only for `addedById`. */
-  visibility: text("visibility").notNull().default("household"),
-  addedById: text("added_by_id").references(() => user.id, { onDelete: "set null" }),
-  /** Its charges arrive by themselves through this connection. */
-  connectionId: uuid("connection_id").references(() => bankConnections.id, { onDelete: "set null" }),
-  /** Which account it is there. */
-  feedId: text("feed_id"),
-  createdAt: created(),
-});
+export const bankAccounts = pgTable(
+  "bank_accounts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** card | checking */
+    kind: text("kind").notNull().default("card"),
+    name: text("name").notNull(),
+    /** Every number this card shows up as on receipts: its own, and the ones phone wallets print. */
+    last4s: text("last4s").array().notNull().default(sql`'{}'::text[]`),
+    /** Who pays its bill. */
+    holderId: text("holder_id").references(() => user.id, { onDelete: "set null" }),
+    /** household | private: private ones exist only for `addedById`. */
+    visibility: text("visibility").notNull().default("household"),
+    addedById: text("added_by_id").references(() => user.id, { onDelete: "set null" }),
+    /** Its charges arrive by themselves through this connection. */
+    connectionId: uuid("connection_id").references(() => bankConnections.id, { onDelete: "set null" }),
+    /** Which account it is there. */
+    feedId: text("feed_id"),
+    /** The day of the month a card's statement closes. Set by its holder, when someone pays them back statement by statement. */
+    closingDay: smallint("closing_day"),
+    createdAt: created(),
+  },
+  (t) => [check("bank_accounts_closing_day", sql`${t.closingDay} between 1 and 31`)],
+);
 
 /** One uploaded file (never kept itself), or everything a connection brought in for an account. */
 export const bankImports = pgTable(
@@ -728,6 +735,8 @@ export const bankCharges = pgTable(
     date: date("date").notNull(),
     /** `date` is the day it was bought, not when it posted. */
     bought: boolean("bought").notNull().default(false),
+    /** The day it posted, which decides the statement it's on. Empty: `date` is all there is. */
+    posted: date("posted"),
     /** As the bank prints it, without account, phone and reference numbers. */
     description: text("description").notNull(),
     /** bankKey(description): the same store charging the same way. */
@@ -739,11 +748,31 @@ export const bankCharges = pgTable(
     ignored: boolean("ignored").notNull().default(false),
     /** Money in that someone said isn't a repayment. */
     notRepayment: boolean("not_repayment").notNull().default(false),
+    /** How much of it the card's holder pays for themselves, once they've said. Only ever theirs to see. */
+    keptCents: integer("kept_cents"),
     /** The same charge in another file has the same one. */
     fingerprint: text("fingerprint").notNull(),
     createdAt: created(),
   },
   (t) => [unique("bank_charges_same").on(t.accountId, t.fingerprint), index("bank_charges_date_idx").on(t.date), index("bank_charges_import_idx").on(t.importId)],
+);
+
+/** A card statement someone paid back to the card's holder. Only the holder sees it. */
+export const statementPayments = pgTable(
+  "statement_payments",
+  {
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => bankAccounts.id, { onDelete: "cascade" }),
+    /** The day the statement closed. */
+    closes: date("closes").notNull(),
+    cents: integer("cents").notNull(),
+    date: date("date").notNull(),
+    /** The money coming in, when it was seen on their checking account. */
+    chargeId: uuid("charge_id").references(() => bankCharges.id, { onDelete: "set null" }),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.closes] })],
 );
 
 export const chargeMatches = pgTable(
