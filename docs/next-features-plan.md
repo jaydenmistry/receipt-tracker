@@ -14,7 +14,7 @@ Status: planned December 22, 2026. All three are built, and [onboarding](onboard
 | Price history | Items bought 3 or more times, compared across stores |
 | Price jumps | Only in the monthly report, no notification |
 | Bank files | Many different cards, so any CSV has to work, not a fixed list of banks |
-| Who sees charges | Cards: the whole household. Checking accounts: only the person who added them, unless they share it |
+| Who sees charges | Cards: the whole household. Checking and savings accounts: only the person who added them, unless they share it |
 | Charge for a private receipt | Others see the charge, not the receipt or its items |
 | Charge with no receipt | You choose: add a photo, create a receipt without one, or ignore it |
 | Uploaded data | Keep the charges, never keep the file |
@@ -139,6 +139,8 @@ For someone whose card is paid back by somebody else, statement by statement, li
 **Connecting a bank** (Plaid's Hosted Link, so there's no outside script and no bank password in the app). Everyone connects their own; only they see the connection. Cards are shared and checking accounts start private, as with files.
 - They pick which accounts to bring in and from which day. An account that's here already carries on, and a charge from a file is taken over rather than doubled.
 - The worker syncs every four hours. A bank that wants a new sign-in shows a banner and sends one notification.
+- An account they allow for Plaid later, on the bank's own website, comes in with the next sync: checking and savings by themselves, only for them to see. A new card is asked about first, because everyone sees its charges. What they left out or removed (`bank_connections.left_out`) isn't brought up again.
+- Money moved between someone's own accounts is never taken for a repayment.
 - Disconnecting ends Plaid's access and keeps the charges.
 - `bank_connections` (token encrypted with a key that's only on the server), `bank_links`, `lib/plaid/`.
 

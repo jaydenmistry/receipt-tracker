@@ -165,7 +165,7 @@ function FileSheet({ name, table, open, onClose, accounts, people, userId, forma
                 </option>
               ))}
               <option value="new-card">New card…</option>
-              <option value="new-checking">New checking account…</option>
+              <option value="new-checking">New checking or savings account…</option>
             </select>
           </FieldRow>
           {isNew && (
@@ -190,7 +190,7 @@ function FileSheet({ name, table, open, onClose, accounts, people, userId, forma
             </>
           )}
         </div>
-        {isNew && <p className="-mt-3 px-4 text-footnote text-ink-2">{kind === "card" ? "Everyone in the household sees a card’s charges." : "Only you see a checking account’s charges, unless you share it later in Settings."}</p>}
+        {isNew && <p className="-mt-3 px-4 text-footnote text-ink-2">{kind === "card" ? "Everyone in the household sees a card’s charges." : "Only you see its charges, unless you share it later in Settings."}</p>}
 
         {rows.length > 0 && (
           <section aria-labelledby={`${id}-first`}>

@@ -78,9 +78,9 @@ export function CardControls({ accounts, numbers, people, userId }: { accounts: 
           ))}
         </Group>
       )}
-      <Group title="Checking accounts" id="g-checking" note="Private to whoever added it, unless they share it.">
+      <Group title="Checking and savings" id="g-checking" note="Private to whoever added it, unless they share it.">
         {list(checking, Landmark)}
-        {add("checking", "Add a checking account")}
+        {add("checking", "Add an account")}
       </Group>
       {sheet && <AccountSheet key={sheet.key} {...sheet.of} cards={cards} open={sheet.open} onClose={() => setSheet((s) => s && { ...s, open: false })} people={people} userId={userId} />}
     </>
@@ -127,7 +127,7 @@ function AccountSheet({ account, kind, seen, cards, open, onClose, people, userI
     <Sheet
       open={open}
       onClose={onClose}
-      title={account ? account.name : seen ? `Card ${dots(seen.last4)}` : kind === "card" ? "New card" : "New checking account"}
+      title={account ? account.name : seen ? `Card ${dots(seen.last4)}` : kind === "card" ? "New card" : "New account"}
       description={account ? plural(account.charges, "charge") : undefined}
       footer={
         <button type="submit" form={`${id}-form`} className="btn-primary h-12 w-full text-body" disabled={pending || !name.trim()}>
