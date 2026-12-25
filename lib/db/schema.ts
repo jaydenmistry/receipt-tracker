@@ -434,7 +434,8 @@ export interface PhotoSplitOptions {
   source: "camera" | "upload" | "share";
   visibility: "household" | "private";
   note: string | null;
-  bought?: { paidById: string; forWho: string[] };
+  /** lib/split: Bought. */
+  bought?: { paidById: string | null; forWho: string[]; assumed?: boolean };
 }
 
 export const lineItems = pgTable(

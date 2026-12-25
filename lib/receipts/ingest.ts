@@ -4,8 +4,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { EXT, MIME, pdfText, pdfToImages, processImage, sha256, sniff, type SniffedType } from "@/lib/images";
 import { enqueue } from "@/lib/jobs";
-import { saveSplit } from "@/lib/split";
-import type { Who } from "@/lib/split/shares";
+import { type Bought, saveSplit, startsFor } from "@/lib/split";
 import { putFile, receiptDir, removeDir } from "@/lib/storage";
 
 export type ReceiptSource = "camera" | "upload" | "share" | "email" | "manual";
@@ -37,8 +36,8 @@ export async function ingestReceipt(input: {
   uploadedById: string | null;
   ownerId?: string | null;
   visibility?: "household" | "private";
-  /** Who paid and who it's for, when that isn't just the uploader. More than one person: evenly. */
-  bought?: { paidById: string; forWho: Who[] };
+  /** Who it's for and who paid, if someone said. Otherwise it's for the uploader, or for them and the people they pay together with. */
+  bought?: Bought;
   source: ReceiptSource;
   note?: string | null;
   emailMessageId?: string | null;
@@ -135,6 +134,8 @@ export async function ingestReceipt(input: {
       }
     }
 
+    // Something private is only theirs until they say otherwise.
+    const bought = input.bought ?? (input.uploadedById && input.visibility !== "private" ? await startsFor(input.uploadedById) : undefined);
     await db.transaction(async (tx) => {
       await tx.insert(schema.receipts).values({
         id,
@@ -150,7 +151,7 @@ export async function ingestReceipt(input: {
         ocrText: text ? `[document text]\n${text.slice(0, 20_000)}` : null,
         searchText: input.note?.trim() ?? "",
       });
-      if (input.bought) await saveSplit(tx, id, { paidById: input.bought.paidById, mode: "even", people: input.bought.forWho.map((who) => ({ who, cents: null })), lines: [] });
+      if (bought) await saveSplit(tx, id, { paidById: bought.paidById, mode: "even", people: bought.forWho.map((who) => ({ who, cents: null })), lines: [] }, { addedById: input.uploadedById, assumed: bought.assumed });
       await tx.insert(schema.receiptFiles).values(fileRows);
       await tx.insert(schema.receiptEvents).values({
         receiptId: id,

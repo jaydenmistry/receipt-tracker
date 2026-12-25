@@ -4,6 +4,7 @@ import { db, schema } from "@/lib/db";
 import { groupBy } from "@/lib/group-by";
 import { canSee, sharedWith } from "@/lib/receipts/access";
 import { type Entry, facing, guessRepayments, type Ledger, ledgers, pairOf, type Party, sinceEven } from "./balances";
+import { choices, startsWith } from "./choices";
 import { contactWho, isContact, shareOut, shortNames, type SplitInput, type SplitMode, userWho, type Who } from "./shares";
 
 const r = schema.receipts;
@@ -194,7 +195,9 @@ async function loadEntries(): Promise<MoneyEntry[]> {
           isNotNull(r.totalCents),
           isNotNull(r.purchaseDate),
           isNotNull(r.ownerId),
-          or(isNotNull(r.splitMode), and(isNotNull(r.paidById), ne(r.paidById, r.ownerId))),
+          // No payer, no debt: between people who pay together nobody has to say, and it stays that way if they ever stop.
+          isNotNull(r.paidById),
+          or(isNotNull(r.splitMode), ne(r.paidById, r.ownerId)),
         ),
       ),
     db.select().from(s),
@@ -387,28 +390,49 @@ export async function repaymentGuesses(userId: string, mine: Balance[], found?: 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export interface NewSplit {
-  /** The user who paid. */
-  paidById: string;
+  /** The user who paid. Null: nobody said, which is fine as long as they all pay together. */
+  paidById: string | null;
   mode: SplitMode;
   people: { who: Who; cents: number | null }[];
   lines: { id: string; who: Who[] }[];
 }
 
+/** Who a receipt is for, as it's said when it's added: evenly between them. */
+export interface Bought {
+  paidById: string | null;
+  forWho: Who[];
+  /** Nobody said so: it's only what a receipt starts with (startsFor). */
+  assumed?: boolean;
+}
+
+/** What a receipt starts with when it isn't simply for whoever adds it: for everyone they pay together with. */
+export async function startsFor(userId: string, people?: Map<Who, Person>): Promise<Bought | undefined> {
+  const me = userWho(userId);
+  const pickable = [...(people ?? (await loadPeople())).values()].filter((p) => canPick(p, userId)).map(toOption);
+  const forWho = startsWith(choices(pickable, me), me);
+  return forWho.length > 1 ? { paidById: null, forWho, assumed: true } : undefined;
+}
+
 /**
  * Saves who paid and who it's for. For one person with an account that's just
  * the receipt's owner; anything else is kept as shares. The owner of a split
- * receipt is the payer if they're in it, else the first person with an account.
+ * receipt is the payer if they're in it (or, if nobody said who that is, who
+ * added it), else the first person with an account.
+ *
+ * `assumed` leaves it open: a return goes on following its purchase, and
+ * nobody's card makes someone owe for it.
  */
-export async function saveSplit(tx: Tx, receiptId: string, x: NewSplit): Promise<void> {
+export async function saveSplit(tx: Tx, receiptId: string, x: NewSplit, opts: { addedById?: string | null; assumed?: boolean } = {}): Promise<void> {
   await tx.delete(rs).where(eq(rs.receiptId, receiptId));
   await tx.delete(ls).where(inArray(ls.lineItemId, tx.select({ id: schema.lineItems.id }).from(schema.lineItems).where(eq(schema.lineItems.receiptId, receiptId))));
   const only = x.people.length === 1 ? x.people[0]!.who : null;
   const simple = only && !isContact(only);
   const users = x.people.filter((p) => !isContact(p.who)).map((p) => p.who.slice(2));
-  const ownerId = users.includes(x.paidById) ? x.paidById : (users[0] ?? x.paidById);
+  const payer = x.paidById ?? opts.addedById ?? null;
+  const ownerId = payer && users.includes(payer) ? payer : (users[0] ?? payer);
   await tx
     .update(r)
-    .set({ paidById: x.paidById, ownerId, splitMode: simple ? null : only ? "even" : x.mode, splitAt: new Date(), updatedAt: new Date() })
+    .set({ paidById: x.paidById, ...(ownerId ? { ownerId } : {}), splitMode: simple ? null : only ? "even" : x.mode, splitAt: opts.assumed ? null : new Date(), updatedAt: new Date() })
     .where(eq(r.id, receiptId));
   if (simple) return;
   const col = (who: Who) => (isContact(who) ? { contactId: who.slice(2) } : { userId: who.slice(2) });
@@ -416,4 +440,26 @@ export async function saveSplit(tx: Tx, receiptId: string, x: NewSplit): Promise
   if (only || x.mode !== "item") return;
   const lines = x.lines.flatMap((l) => l.who.map((who) => ({ lineItemId: l.id, ...col(who) })));
   if (lines.length) await tx.insert(ls).values(lines);
+}
+
+type Unsaid = Pick<typeof r.$inferSelect, "id" | "uploadedById" | "ownerId">;
+
+/** Back to how it started, as if nobody ever said who it's for. `alone`: it's private, so it's only for whoever added it. */
+export async function startOver(tx: Tx, x: Unsaid, alone: boolean): Promise<void> {
+  const by = x.uploadedById ?? x.ownerId;
+  if (!by) return;
+  const start = alone ? undefined : await startsFor(by);
+  const people = (start?.forWho ?? [userWho(by)]).map((who) => ({ who, cents: null }));
+  await saveSplit(tx, x.id, { paidById: null, mode: "even", people, lines: [] }, { addedById: by, assumed: true });
+}
+
+/**
+ * A receipt that's only for "Parents" because that's how theirs start: once one
+ * of them makes it private it's just theirs, so a present stays a secret.
+ * Shared again, it's for both. Never touches one somebody said something about.
+ */
+export async function followPrivacy(tx: Tx, x: Unsaid & Pick<typeof r.$inferSelect, "paidById" | "splitAt" | "splitMode" | "returnOfId">, to: "household" | "private"): Promise<void> {
+  if (x.paidById || x.splitAt || x.returnOfId || !x.uploadedById || x.ownerId !== x.uploadedById) return;
+  if (to === "private" ? x.splitMode === null : x.splitMode !== null || !(await startsFor(x.uploadedById))) return;
+  await startOver(tx, x, to === "private");
 }
