@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Extraction } from "@/lib/ai/schema";
-import { addMonths, deriveExtraction, statusFor, validDate } from "@/lib/receipts/derive";
+import { addMonths, deriveExtraction, payerIsAGuess, statusFor, validDate } from "@/lib/receipts/derive";
 
 const base: Extraction = {
   is_receipt: true,
@@ -106,5 +106,17 @@ describe("dates", () => {
     expect(validDate("2026-13-01")).toBeNull();
     expect(addMonths("2026-01-31", 1)).toBe("2026-02-28");
     expect(addMonths("2026-12-14", 12)).toBe("2027-12-14");
+  });
+});
+
+describe("whose card it is", () => {
+  const added = { extractedAt: null, uploadedById: "mom" };
+  it("says who paid, if that was only assumed", () => {
+    expect(payerIsAGuess({ ...added, paidById: "mom" })).toBe(true); // for someone else, picked without a payer
+    expect(payerIsAGuess({ ...added, paidById: "kid" })).toBe(false); // said
+    expect(payerIsAGuess({ ...added, paidById: "mom", extractedAt: new Date() })).toBe(false); // read before
+  });
+  it("never makes someone owe for a receipt nobody named a payer for", () => {
+    expect(payerIsAGuess({ ...added, paidById: null })).toBe(false);
   });
 });

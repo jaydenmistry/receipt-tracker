@@ -132,7 +132,7 @@ export async function loadExportReceipts(userId: string, from: string, to: strin
       cardBrand: x.cardBrand,
       ownerId: x.ownerId,
       owner: s ? names(s.people.map((p) => p.who)) : x.ownerId ? names([userWho(x.ownerId)]) : null,
-      paidBy: s || (x.paidById && x.paidById !== x.ownerId) ? names([payerOf(x)]) : null,
+      paidBy: x.paidById && (s || x.paidById !== x.ownerId) ? names([payerOf(x)]) : null,
       split: s && { payer: payerOf(x), mode: x.splitMode as SplitMode, people: s.people, outside },
       private: x.visibility !== "household",
       status: x.status,

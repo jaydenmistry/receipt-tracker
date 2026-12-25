@@ -15,7 +15,7 @@ import { ocrImage } from "@/lib/ocr";
 import { parseOcrText } from "@/lib/ocr-parse";
 import { commonProducts, linkItems } from "@/lib/products/link";
 import { receiptsChanged } from "@/lib/receipts/changed";
-import { addMonths, deriveExtraction, statusFor, type Derived, type ReviewReason } from "@/lib/receipts/derive";
+import { addMonths, deriveExtraction, payerIsAGuess, statusFor, type Derived, type ReviewReason } from "@/lib/receipts/derive";
 import { applyRules, type Rule } from "@/lib/rules";
 import { env } from "@/lib/env";
 import { notifySystem } from "@/lib/notify";
@@ -259,9 +259,7 @@ async function saveExtraction(
   const duplicateOfId = await findDuplicate(receipt, d, merchant?.id ?? null);
   if (duplicateOfId) reasons.add("possible_duplicate");
 
-  // Bought for someone else and assumed paid by the uploader, but it's another person's card: they paid.
-  const guessed = !receipt.extractedAt && receipt.paidById !== null && receipt.paidById === receipt.uploadedById;
-  const paidById = (guessed && (await cardHolder(d.cardLast4))) || receipt.paidById;
+  const paidById = (payerIsAGuess(receipt) && (await cardHolder(d.cardLast4))) || receipt.paidById;
 
   const status = statusFor([...reasons]);
   const categoryName = categoryId ? cats.byId.get(categoryId)?.name : null;

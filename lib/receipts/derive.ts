@@ -225,3 +225,11 @@ export function deriveExtraction(
 export function statusFor(reasons: readonly string[]): "filed" | "needs_review" {
   return reasons.length === 0 ? "filed" : "needs_review";
 }
+
+/**
+ * Bought for someone else, and only assumed to be paid by whoever added it:
+ * once it's read, the holder of the card on it paid. With no payer at all it
+ * stays that way. Then it's between people who pay together, and nobody should
+ * owe for it because of a card.
+ */
+export const payerIsAGuess = (x: { extractedAt: Date | null; paidById: string | null; uploadedById: string | null }): boolean => !x.extractedAt && x.paidById !== null && x.paidById === x.uploadedById;
