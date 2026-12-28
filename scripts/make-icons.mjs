@@ -1,9 +1,10 @@
 // Renders the PWA icons from one SVG. Run: node scripts/make-icons.mjs
+// components/Launch.tsx draws the same icon: change both, then run scripts/make-launch-images.mjs.
 import sharp from "sharp";
 
 const glyph = (scale) => `
   <g transform="translate(256 256) scale(${scale}) translate(-256 -256)">
-    <path d="M166 104h180a14 14 0 0 1 14 14v290l-28-18-28 18-28-18-28 18-28-18-28 18-28-18-26 18V118a14 14 0 0 1 14-14z"
+    <path d="M158 104h196a14 14 0 0 1 14 14v290l-28-18-28 18-28-18-28 18-28-18-28 18-28-18-28 18V118a14 14 0 0 1 14-14z"
       fill="#ffffff"/>
     <rect x="198" y="160" width="116" height="16" rx="8" fill="#2b5fd0" opacity="0.85"/>
     <rect x="198" y="204" width="80" height="16" rx="8" fill="#2b5fd0" opacity="0.45"/>
