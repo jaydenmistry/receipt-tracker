@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { LAUNCH_NAVY } from "@/lib/launch";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -10,8 +11,9 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#f6f7f8",
-    theme_color: "#2b5fd0",
+    // Android draws its own launch screen from these and the icon; ours takes over from it (components/Launch).
+    background_color: LAUNCH_NAVY,
+    theme_color: LAUNCH_NAVY,
     categories: ["finance", "productivity"],
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
