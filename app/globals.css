@@ -511,12 +511,115 @@ select.field {
   }
 }
 
+/*
+ * The installed app's launch screen (components/Launch). Sizes in px: it has to
+ * match the picture the phone shows just before, whatever the text size.
+ */
+.launch {
+  --launch: #0c1629; /* LAUNCH_NAVY in lib/launch.ts */
+  --icon: 172px;
+  --start: 40ms;
+  display: none;
+  position: fixed;
+  inset: var(--launch-top, 0px) 0 0;
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--launch);
+  animation: launch-out 220ms calc(var(--start) + 420ms) ease-in-out both;
+}
+[data-launch] .launch {
+  display: flex;
+}
+[data-launch-bar] body {
+  background: #0c1629;
+}
+.launch-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(75% 42% at 50% 50%, #2a56b4, #16305f 45%, var(--launch));
+}
+.launch-icon {
+  position: relative;
+  width: var(--icon);
+  height: var(--icon);
+  animation: launch-lift 260ms calc(var(--start) + 400ms) ease-in both;
+}
+.launch-slot {
+  position: absolute;
+  left: 28.125%;
+  width: 43.75%;
+  top: -60%;
+  height: 139.6875%;
+  --tooth: calc(100% - var(--icon) * 0.03516);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 87.5% var(--tooth), 75% 100%, 62.5% var(--tooth), 50% 100%, 37.5% var(--tooth), 25% 100%, 12.5% var(--tooth), 0 100%);
+}
+.launch-paper {
+  position: absolute;
+  top: calc(var(--icon) * 0.803125);
+  width: 100%;
+  animation: launch-print 420ms var(--start) both;
+}
+.launch-name {
+  position: absolute;
+  top: calc(50% + 112px);
+  color: #fff;
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 36px;
+  letter-spacing: -0.6px;
+}
+/* Android's own launch screen is only the icon on navy: the rest joins it softly. */
+[data-launch="android"] .launch {
+  --start: 140ms;
+}
+[data-launch="android"] :is(.launch-glow, .launch-name) {
+  animation: vt-fade-in 180ms ease-out both;
+}
+@keyframes launch-print {
+  0% {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  33% {
+    transform: translateY(calc(var(--icon) * -0.1641));
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  66% {
+    transform: translateY(calc(var(--icon) * -0.3281));
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  100% {
+    transform: translateY(calc(var(--icon) * -0.4922));
+  }
+}
+@keyframes launch-lift {
+  to {
+    transform: scale(1.06);
+  }
+}
+@keyframes launch-out {
+  to {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* Shortened to nothing, a loop only flickers. */
   .receipt-feed,
   .receipt-step,
   .receipt-torn,
   .link-busy {
+    animation: none;
+  }
+  /* Only the fade. */
+  .launch.launch {
+    animation: launch-out 200ms ease-in-out both !important;
+  }
+  .launch-icon,
+  .launch-paper {
     animation: none;
   }
 }
