@@ -144,6 +144,19 @@ For someone whose card is paid back by somebody else, statement by statement, li
 - Disconnecting ends Plaid's access and keeps the charges.
 - `bank_connections` (token encrypted with a key that's only on the server), `bank_links`, `lib/plaid/`.
 
+## Launch screen
+
+Opening the installed app shows navy with a soft blue glow, the icon and the name; the icon prints its receipt and the
+app shows through. Only as long as loading takes, plus about half a second for the receipt; only when the app starts,
+not on coming back to it or in a browser tab. With reduced motion it only fades.
+
+- While the page loads, an iPhone shows a picture that fits its screen exactly (`lib/launch.ts` lists them). iOS keeps
+  the one from when the app was added, so a new picture may need removing the app and adding it again. The same picture
+  in light and dark: iOS can get stuck on the one it was added in.
+- Android draws its own from the icon and the manifest's colour. The glow and the name join it once the page is there.
+- Changing how it looks: `components/Launch.tsx` and `globals.css`, then `scripts/make-launch-images.mjs`. The icon is
+  drawn in `scripts/make-icons.mjs` too.
+
 ## How each phase gets built
 
 - Migrations only add things, so the server's automatic rollback still works.
