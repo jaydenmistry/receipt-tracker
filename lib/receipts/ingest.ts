@@ -7,7 +7,7 @@ import { enqueue } from "@/lib/jobs";
 import { type Bought, boughtParts, saveSplit, startsFor } from "@/lib/split";
 import { putFile, receiptDir, removeDir } from "@/lib/storage";
 
-export type ReceiptSource = "camera" | "upload" | "share" | "email" | "manual";
+export type ReceiptSource = "camera" | "upload" | "share" | "email" | "shortcut" | "manual";
 
 export interface IncomingFile {
   data: Buffer;
