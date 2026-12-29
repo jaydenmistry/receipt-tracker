@@ -153,6 +153,8 @@ not on coming back to it or in a browser tab. With reduced motion it only fades.
 - While the page loads, an iPhone shows a picture that fits its screen exactly (`lib/launch.ts` lists them). iOS keeps
   the one from when the app was added, so a new picture may need removing the app and adding it again. The same picture
   in light and dark: iOS can get stuck on the one it was added in.
+- iOS lets go of that picture as soon as the page is laid out, before it's drawn, with white behind it. So the launch
+  screen is drawn alone first and the app right after, underneath (`LAUNCH_SCRIPT` in `lib/launch.ts` says how).
 - Android draws its own from the icon and the manifest's colour. The glow and the name join it once the page is there.
 - Changing how it looks: `components/Launch.tsx` and `globals.css`, then `scripts/make-launch-images.mjs`. The icon is
   drawn in `scripts/make-icons.mjs` too.
