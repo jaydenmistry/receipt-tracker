@@ -51,7 +51,7 @@ export async function setRole(userId: string, role: string): Promise<ActionResul
   }
 }
 
-/** Disabling signs them out everywhere and stops their notifications; their receipts stay. */
+/** Disabling signs them out everywhere and stops their notifications and their Shortcut; their receipts stay. */
 export async function setDisabled(userId: string, disabled: boolean): Promise<ActionResult> {
   try {
     const me = await assertUser("admin");
@@ -66,6 +66,7 @@ export async function setDisabled(userId: string, disabled: boolean): Promise<Ac
       if (disabled) {
         await tx.delete(schema.session).where(eq(schema.session.userId, target.id));
         await tx.delete(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.userId, target.id));
+        await tx.delete(schema.uploadKeys).where(eq(schema.uploadKeys.userId, target.id));
       }
     });
     refresh();
@@ -130,6 +131,7 @@ export async function setUpPhone(raw: z.infer<typeof SetUp>): Promise<{ ok: true
       if (v.signOutOthers) {
         await db.delete(schema.session).where(eq(schema.session.userId, found.id));
         await db.delete(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.userId, found.id));
+        await db.delete(schema.uploadKeys).where(eq(schema.uploadKeys.userId, found.id));
       }
     } else {
       const { name, email } = v.who;
