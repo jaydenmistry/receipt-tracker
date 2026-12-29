@@ -199,6 +199,17 @@ export const phoneCodeTries = pgTable(
   (t) => [index("phone_code_tries_idx").on(t.address, t.createdAt)],
 );
 
+/** Lets someone's iPhone Shortcut add receipts for them, and nothing else (app/api/shortcut). One each. */
+export const uploadKeys = pgTable("upload_keys", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** sha256 of the key in their link; the key itself is never stored. */
+  keyHash: text("key_hash").notNull().unique(),
+  lastUsedAt: ts("last_used_at"),
+  createdAt: created(),
+});
+
 /** Extra addresses a person forwards e-receipts from (their own email is implicit). */
 export const userAliases = pgTable("user_aliases", {
   email: text("email").primaryKey(),
@@ -293,7 +304,7 @@ export const receipts = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     /** processing | needs_review | filed | failed */
     status: text("status").notNull().default("processing"),
-    /** camera | upload | share | email | manual */
+    /** camera | upload | share | email | shortcut | manual */
     source: text("source").notNull().default("upload"),
     uploadedById: text("uploaded_by_id").references(() => user.id, { onDelete: "set null" }),
     /** Whose purchase this is (defaults to the uploader). */
