@@ -518,8 +518,9 @@ select.field {
 .launch {
   --launch: #0c1629; /* LAUNCH_NAVY in lib/launch.ts */
   --icon: 172px;
-  --start: 40ms;
+  --start: 200ms; /* an iPhone's own picture is still fading out until then */
   display: none;
+  visibility: visible;
   position: fixed;
   inset: var(--launch-top, 0px) 0 0;
   z-index: 100;
@@ -528,13 +529,23 @@ select.field {
   overflow: hidden;
   pointer-events: none;
   background: var(--launch);
-  animation: launch-out 220ms calc(var(--start) + 420ms) ease-in-out both;
+  animation:
+    launch-here 1ms,
+    launch-out 220ms calc(var(--start) + 420ms) ease-in-out both;
 }
 [data-launch] .launch {
   display: flex;
 }
+[data-launch-bar],
 [data-launch-bar] body {
   background: #0c1629;
+}
+/* The very first frame is the launch screen alone: see LAUNCH_SCRIPT. */
+[data-launch-first] body {
+  visibility: hidden;
+}
+[data-launch-first] body > :not(.launch) {
+  display: none;
 }
 .launch-glow {
   position: absolute;
@@ -595,6 +606,12 @@ select.field {
     transform: translateY(calc(var(--icon) * -0.4922));
   }
 }
+/* Changes nothing: it says when the launch screen is there. */
+@keyframes launch-here {
+  to {
+    visibility: visible;
+  }
+}
 @keyframes launch-lift {
   to {
     transform: scale(1.06);
@@ -616,7 +633,9 @@ select.field {
   }
   /* Only the fade. */
   .launch.launch {
-    animation: launch-out 200ms ease-in-out both !important;
+    animation:
+      launch-here 1ms,
+      launch-out 200ms 200ms ease-in-out both !important;
   }
   .launch-icon,
   .launch-paper {

@@ -39,6 +39,13 @@ export const startupImages = () =>
  * (data-launch-bar) for iOS 26, which looks at that instead. An iPhone's page
  * starts below the status bar while its launch image fills the screen;
  * --launch-top makes up the difference.
+ *
+ * iOS fades its launch image out as soon as Safari says the page has content,
+ * which is when it's laid out: before it's drawn, over plain white. So the
+ * first thing drawn is the launch screen alone (data-launch-first hides the
+ * app, and a hidden body doesn't count as content). Safari only draws such a
+ * page when something asked it to wait with drawing and is done: the "expect"
+ * link. The app comes once that's drawn, still under the launch screen.
  */
 export const LAUNCH_SCRIPT = `(function () {
   try {
@@ -53,6 +60,19 @@ export const LAUNCH_SCRIPT = `(function () {
     document.head.prepend(bar);
     var above = screen.height - innerHeight;
     if (iphone && above > 0 && above < 100) html.style.setProperty("--launch-top", -above + "px");
+    var show = function () { html.removeAttribute("data-launch-first"); };
+    var drawn = function () { requestAnimationFrame(function () { requestAnimationFrame(show); }); };
+    var wait;
+    if (iphone) {
+      wait = document.createElement("link");
+      wait.rel = "expect";
+      wait.href = "#launch";
+      wait.setAttribute("blocking", "render");
+      document.head.append(wait);
+      html.setAttribute("data-launch-first", "");
+      new PerformanceObserver(function (list) { if (list.getEntriesByName("first-contentful-paint").length) drawn(); }).observe({ type: "paint", buffered: true });
+      setTimeout(show, 1000);
+    }
     html.setAttribute("data-launch-bar", "");
     html.setAttribute("data-launch", iphone ? "iphone" : "android");
     var clear = function () {
@@ -61,10 +81,15 @@ export const LAUNCH_SCRIPT = `(function () {
     };
     var end = function () {
       clear();
+      show();
+      if (wait) wait.remove();
       html.removeAttribute("data-launch");
       html.style.removeProperty("--launch-top");
     };
-    addEventListener("animationstart", function (e) { if (e.animationName === "launch-out") clear(); });
+    addEventListener("animationstart", function (e) {
+      if (e.animationName === "launch-here") setTimeout(show, 300); // in case nobody says it's drawn
+      if (e.animationName === "launch-out") clear();
+    });
     addEventListener("animationend", function (e) { if (e.animationName === "launch-out") end(); });
     setTimeout(end, 3000);
   } catch (e) {}
