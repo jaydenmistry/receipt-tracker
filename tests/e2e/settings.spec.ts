@@ -33,6 +33,23 @@ test("add a subcategory, archive it and undo", async ({ page }) => {
   await expect(snacks).toBeVisible();
 });
 
+test("a sheet stays in its place when the browser brings its title into view", async ({ page }) => {
+  await page.goto("/settings/categories");
+  await page.getByRole("button", { name: /^Pets/ }).first().tap();
+  await expect(sheet(page).getByRole("button", { name: "Archive Pets" })).toBeVisible();
+  // iPhones do that just as it starts to slide in from below the screen: put back there, it mustn't move, and nor must the page.
+  const moved = await sheet(page).evaluate((dialog) => {
+    const at = scrollY;
+    const title = dialog.querySelector("h2")!;
+    const panel = dialog.lastElementChild!.firstElementChild as HTMLElement;
+    panel.style.transform = "translateY(100%)";
+    const below = title.getBoundingClientRect().top > innerHeight;
+    title.scrollIntoView({ block: "center" });
+    return { below, sheet: dialog.scrollTop, page: scrollY - at };
+  });
+  expect(moved).toEqual({ below: true, sheet: 0, page: 0 });
+});
+
 test("the System page says when Claude turned the server's sign-in down", async ({ page }) => {
   const put = (key: string, value: unknown) => sql("insert into settings (key, value) values ($1, $2) on conflict (key) do update set value = $2", [key, JSON.stringify(value)]);
   const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();

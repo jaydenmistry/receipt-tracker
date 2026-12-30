@@ -159,7 +159,8 @@ export function Sheet({
       ref={dialog}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 text-left text-ink backdrop:bg-transparent"
+      // Clip, not hidden, which can still be scrolled: iPhones bring the title into view once it has the focus. It's below the screen then, on its way up, and the sheet would shoot past its place.
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-clip bg-transparent p-0 text-left text-ink backdrop:bg-transparent"
     >
       <m.div
         aria-hidden
