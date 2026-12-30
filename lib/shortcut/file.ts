@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { SHORTCUT_FILE, SHORTCUT_NAME } from "./link";
+import { SHORTCUT_NAME } from "./link";
 
 /**
  * The iPhone Shortcut that adds receipts from the share sheet, or with
@@ -126,4 +126,4 @@ function xml(v: Plist, pad = ""): string {
 }
 export const plist = () => `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n${xml(workflow)}\n</plist>\n`;
 
-export const UNSIGNED = `public${SHORTCUT_FILE.replace(/[^/]+$/, "unsigned.shortcut")}`;
+export const UNSIGNED = "public/shortcut/unsigned.shortcut";

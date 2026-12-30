@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Page } from "playwright/test";
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
-import { SHORTCUT_FILE } from "../../lib/shortcut/link";
+import { APPLES_PAGE, INSTALL_LINK } from "../../lib/shortcut/link";
 import { expect, joinAs, sql, test } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -47,7 +47,8 @@ test("she makes a private link on her iPhone", async ({ browser }) => {
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
   await page.screenshot({ path: "data/e2e/shots/shortcut-link.png", fullPage: true });
-  await expect(page.getByRole("link", { name: "Get the Shortcut" })).toHaveAttribute("href", "shortcuts://import-shortcut?url=http%3A%2F%2Flocalhost%3A3200%2Fshortcut%2Fadd-to-receipts.shortcut&name=Add%20to%20Receipts");
+  await expect(page.getByRole("link", { name: "Get the Shortcut" })).toHaveAttribute("href", INSTALL_LINK);
+  await expect(page.getByRole("link", { name: "Nothing opens? Use Apple’s page" })).toHaveAttribute("href", APPLES_PAGE);
   // Only its hash is kept.
   const [kept] = await sql<{ h: string }>(`select key_hash h from upload_keys k join "user" u on u.id = k.user_id where u.email = $1`, [EMAIL]);
   expect(kept!.h).toMatch(/^[0-9a-f]{64}$/);
@@ -89,13 +90,11 @@ test("the link opens nothing but that", async ({ browser }) => {
   // Signed in isn't enough here: another website could ride along on that.
   const signedIn = await page.request.post("/api/shortcut", { multipart: { file: { name: "a.jpg", mimeType: "image/jpeg", buffer: await photo() } } });
   expect(signedIn.status()).toBe(401);
-  // The file itself is for anyone: there's nothing of theirs in it.
+  // The file to sign is for anyone: there's nothing of theirs in it.
   const stranger = await browser.newContext({ baseURL: "http://localhost:3200", storageState: { cookies: [], origins: [] } });
-  for (const path of [SHORTCUT_FILE, "/shortcut/unsigned.shortcut"]) {
-    const file = await stranger.request.get(path);
-    expect(file.status(), path).toBe(200);
-    expect(await file.body(), path).toEqual(readFileSync(`public${path}`));
-  }
+  const file = await stranger.request.get("/shortcut/unsigned.shortcut");
+  expect(file.status()).toBe(200);
+  expect(await file.body()).toEqual(readFileSync("public/shortcut/unsigned.shortcut"));
   await stranger.close();
 });
 

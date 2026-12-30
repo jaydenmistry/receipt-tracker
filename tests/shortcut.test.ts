@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { installLink, keyFrom, SHORTCUT_FILE, uploadLink } from "@/lib/shortcut/link";
+import { APPLES_PAGE, INSTALL_LINK, keyFrom, uploadLink } from "@/lib/shortcut/link";
 import { plist, UNSIGNED, workflow } from "@/lib/shortcut/file";
 
 const KEY = "Zq3_9dKx-Zq3_9dKx-Zq3_9dKx-Zq3_9dKx-Zq3_9dK";
@@ -190,9 +190,13 @@ describe("the iPhone Shortcut", () => {
     expect(readFileSync(UNSIGNED, "utf8")).toBe(plist());
   });
 
+  it("comes from Apple, the only place iPhones add one from", () => {
+    expect(INSTALL_LINK).toMatch(/^workflow:\/\/shortcuts\/[0-9a-f]{32}$/);
+    expect(APPLES_PAGE).toBe(INSTALL_LINK.replace("workflow://", "https://www.icloud.com/"));
+  });
+
   it("is the one that was signed", () => {
-    expect(readFileSync(`public${SHORTCUT_FILE}`).subarray(0, 4).toString()).toBe("AEA1");
-    // iPhones get the signed file, so a change only reaches them once it's signed again. Then this becomes the unsigned one's new hash.
+    // iPhones add Apple's copy, so a change only reaches them once it's signed again. Then this becomes the new one's hash, and lib/shortcut/link.ts gets the new copy.
     expect(createHash("sha256").update(plist()).digest("hex")).toBe("9e2fb5ebbd470581c6761ca49262b9748058c66704682fe610d78e0c5f462f3b");
   });
 });
@@ -204,8 +208,5 @@ describe("the private link", () => {
   });
   it("takes nothing else for one", () => {
     for (const sent of [null, "", "Bearer", "Bearer ", KEY, `Basic ${KEY}`, "Bearer https://receipts.example.com/api/shortcut", "Bearer https://receipts.example.com/api/shortcut#short", `Bearer ${KEY} and more`]) expect(keyFrom(sent), String(sent)).toBeNull();
-  });
-  it("is asked for by Apple's Shortcuts app", () => {
-    expect(installLink("https://receipts.example.com")).toBe("shortcuts://import-shortcut?url=https%3A%2F%2Freceipts.example.com%2Fshortcut%2Fadd-to-receipts.shortcut&name=Add%20to%20Receipts");
   });
 });

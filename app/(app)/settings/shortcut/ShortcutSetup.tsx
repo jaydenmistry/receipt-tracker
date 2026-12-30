@@ -4,7 +4,7 @@ import { Check, Copy, Loader2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { Group, Row } from "@/components/Grouped";
 import { toast } from "@/components/Toaster";
-import { SHORTCUT_FILE, SHORTCUT_NAME } from "@/lib/shortcut/link";
+import { APPLES_PAGE, INSTALL_LINK, SHORTCUT_NAME } from "@/lib/shortcut/link";
 import { newLink, turnOff } from "./actions";
 
 function Step({ n, title, text, children }: { n: number; title: string; text: React.ReactNode; children?: React.ReactNode }) {
@@ -24,7 +24,7 @@ function Step({ n, title, text, children }: { n: number; title: string; text: Re
   );
 }
 
-export function ShortcutSetup({ hasLink, install, host }: { hasLink: boolean; install: string; /** Where the iPhone says it's sending things. */ host: string }) {
+export function ShortcutSetup({ hasLink, host }: { hasLink: boolean; /** Where the iPhone says it's sending things. */ host: string }) {
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,11 +75,11 @@ export function ShortcutSetup({ hasLink, install, host }: { hasLink: boolean; in
         </Step>
         <Step n={2} title="Get the Shortcut" text="Apple’s Shortcuts app opens. Follow its steps, and paste the link when it asks.">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <a href={install} className={link ? "btn-primary" : "btn-secondary"}>
+            <a href={INSTALL_LINK} className={link ? "btn-primary" : "btn-secondary"}>
               Get the Shortcut
             </a>
-            <a href={SHORTCUT_FILE} download={`${SHORTCUT_NAME}.shortcut`} className="hit text-callout text-accent">
-              Nothing opens? Download it
+            <a href={APPLES_PAGE} target="_blank" rel="noreferrer" className="hit text-callout text-accent">
+              Nothing opens? Use Apple’s page
             </a>
           </div>
         </Step>

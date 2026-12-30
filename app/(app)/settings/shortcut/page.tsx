@@ -6,7 +6,6 @@ import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { formatDate } from "@/lib/format";
 import { requireUser } from "@/lib/session";
-import { installLink } from "@/lib/shortcut/link";
 import { ShortcutSetup, TurnOff } from "./ShortcutSetup";
 
 export const metadata = { title: "iPhone Shortcut" };
@@ -42,7 +41,7 @@ export default async function ShortcutPage() {
           </Way>
         </Group>
 
-        <ShortcutSetup hasLink={Boolean(key)} install={installLink(env.appUrl)} host={new URL(env.appUrl).host} />
+        <ShortcutSetup hasLink={Boolean(key)} host={new URL(env.appUrl).host} />
 
         {key && (
           <Group title="Your link" id="g-link" note="Lost your iPhone? Turn it off, so nobody can add receipts as you.">
