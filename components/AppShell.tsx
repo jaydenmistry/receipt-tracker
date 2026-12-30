@@ -223,12 +223,17 @@ export function AppShell({ user, reviewCount, tour, adding, children }: { user: 
 
       <DeskColumn />
 
-      <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-28 outline-none lg:pb-10">
-        {offline !== null && <Trouble retry={() => (navigator.onLine ? router.push(offline) : undefined)} />}
+      <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
+        {offline !== null && (
+          <div className="pb-28 lg:pb-10">
+            <Trouble retry={() => (navigator.onLine ? router.push(offline) : undefined)} />
+          </div>
+        )}
         <div hidden={offline !== null}>
           <PullToRefresh>
             <ViewTransition key={pathname} enter="page" exit="page" default="none">
-              <div>{children}</div>
+              {/* As tall as the screen and not see-through. iPhones sometimes don't play the old page's part of a transition: it stands still until the end, so the new page has to have covered it by then. */}
+              <div className="min-h-dvh bg-bg pb-28 lg:pb-10">{children}</div>
             </ViewTransition>
           </PullToRefresh>
         </div>
