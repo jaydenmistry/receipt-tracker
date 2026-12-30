@@ -144,6 +144,22 @@ For someone whose card is paid back by somebody else, statement by statement, li
 - Disconnecting ends Plaid's access and keeps the charges.
 - `bank_connections` (token encrypted with a key that's only on the server), `bank_links`, `lib/plaid/`.
 
+## iPhone Shortcut
+
+Safari can't put a web app on the share sheet, so an iPhone gets an Apple Shortcut instead: "Add to Receipts" sends
+photos and PDFs from any app, and opens the camera when nothing was shared (from the Action button). Each becomes its own
+receipt, starting out the way that person's receipts do. Settings → iPhone Shortcut sets it up, on Apple's devices only.
+
+- One private link each: where to send, and after the `#` a key. The key only adds receipts (`app/api/shortcut`), up to
+  100 an hour, and stops when it's replaced or turned off, when the person is disabled or made a viewer, and when a lost
+  phone is signed out. Only its hash is stored.
+- The Shortcut is written in `lib/shortcut/file.ts`; `tests/shortcut.test.ts` runs its steps. It holds no address or key:
+  iOS asks for the link when it's added.
+- iPhones only take shortcuts signed by Apple, which takes a Mac: `scripts/make-shortcut.ts` says how. The server decides
+  what the messages say, so most changes don't need a new one. Apple's certificate in the signed file runs until January
+  27, 2028; if iPhones turn it away after that, it has to be signed again.
+- No connection: the Shortcut says so before opening the camera. The app itself keeps photos until there is one.
+
 ## Launch screen
 
 Opening the installed app shows navy with a soft blue glow, the icon and the name; the icon prints its receipt and the

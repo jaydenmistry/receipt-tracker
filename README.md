@@ -3,7 +3,7 @@
 A private receipt tracker for one household. Photograph a receipt (or upload it, share it from another app, or forward an email) and it gets read, filed and tracked. Claude reads each receipt
 down to the line items. Receipts it's sure about file themselves; the rest wait in a short review queue.
 
-- **Capture:** the Add button opens the camera from any page. Also upload (photos, HEIC, PDF, several pages per receipt), the phone's share sheet, email forwarding, and an offline queue that uploads later. Blurry photos are pointed out before they're saved, and each receipt prints itself on screen once it's read.
+- **Capture:** the Add button opens the camera from any page. Also upload (photos, HEIC, PDF, several pages per receipt), the phone's share sheet (on an iPhone through an Apple Shortcut, which also opens the camera from the Action button), email forwarding, and an offline queue that uploads later. Blurry photos are pointed out before they're saved, and each receipt prints itself on screen once it's read.
 - **Reading:** Claude on your Claude subscription (or an API key, switchable in Settings → System), with Tesseract OCR as the fallback. Learned filing rules and duplicate detection.
 - **Tracking:** budgets with alerts, warranties and return windows with reminders, recurring bills and subscriptions, tax-relevant purchases. Deleted receipts can be brought back for 30 days.
 - **Stores:** a page per store, and price history for things bought often.
