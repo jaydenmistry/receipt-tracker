@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { installLink, keyFrom, uploadLink } from "@/lib/shortcut/link";
+import { installLink, keyFrom, SHORTCUT_FILE, uploadLink } from "@/lib/shortcut/link";
 import { plist, UNSIGNED, workflow } from "@/lib/shortcut/file";
 
 const KEY = "Zq3_9dKx-Zq3_9dKx-Zq3_9dKx-Zq3_9dKx-Zq3_9dK";
@@ -187,6 +188,12 @@ describe("the iPhone Shortcut", () => {
     expect(open).toEqual([]);
     // After changing it: npx tsx scripts/make-shortcut.ts, and have it signed again.
     expect(readFileSync(UNSIGNED, "utf8")).toBe(plist());
+  });
+
+  it("is the one that was signed", () => {
+    expect(readFileSync(`public${SHORTCUT_FILE}`).subarray(0, 4).toString()).toBe("AEA1");
+    // iPhones get the signed file, so a change only reaches them once it's signed again. Then this becomes the unsigned one's new hash.
+    expect(createHash("sha256").update(plist()).digest("hex")).toBe("9e2fb5ebbd470581c6761ca49262b9748058c66704682fe610d78e0c5f462f3b");
   });
 });
 
