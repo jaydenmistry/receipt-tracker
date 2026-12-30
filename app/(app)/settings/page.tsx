@@ -1,5 +1,6 @@
 import { and, count, eq, gt, isNull } from "drizzle-orm";
-import { Bell, CreditCard, Cpu, Tags, UserRound, Users, Wand2 } from "lucide-react";
+import { Bell, CreditCard, Cpu, Smartphone, Tags, UserRound, Users, Wand2 } from "lucide-react";
+import { headers } from "next/headers";
 import { Group, NavRow } from "@/components/Grouped";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { signInRejected } from "@/lib/ai/problem";
@@ -24,7 +25,7 @@ async function systemHint(): Promise<{ text: string; tone: "warn" | "bad" | null
 export default async function SettingsPage() {
   const user = await requireUser();
   const admin = user.role === "admin";
-  const [system, household, categories, rules] = await Promise.all([
+  const [system, household, categories, rules, shortcut] = await Promise.all([
     admin ? systemHint() : null,
     admin
       ? Promise.all([
@@ -34,6 +35,8 @@ export default async function SettingsPage() {
       : null,
     admin ? db.select({ n: count() }).from(schema.categories).where(eq(schema.categories.archived, false)).then(([r]) => r?.n ?? 0) : null,
     hasRole(user, "member") ? db.select({ n: count() }).from(schema.categoryRules).then(([r]) => r?.n ?? 0) : null,
+    // Only on Apple's devices, which are the ones that can use it, or to turn it off.
+    hasRole(user, "member") && (/iPhone|iPad|Macintosh/.test((await headers()).get("user-agent") ?? "") || db.$count(schema.uploadKeys, eq(schema.uploadKeys.userId, user.id)).then((n) => n > 0)),
   ]);
 
   return (
@@ -43,6 +46,7 @@ export default async function SettingsPage() {
         <Group title="You" id="g-you">
           <NavRow href="/settings/account" icon={UserRound} tile="blue" label="Your account" detail="Name, text size, password" />
           <NavRow href="/settings/notifications" icon={Bell} tile="pink" label="Notifications" detail="Push alerts on your phone" />
+          {shortcut && <NavRow href="/settings/shortcut" icon={Smartphone} tile="teal" label="iPhone Shortcut" detail="Add receipts from any app’s Share button" />}
         </Group>
 
         {(household || rules !== null) && (
