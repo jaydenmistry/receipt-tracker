@@ -143,15 +143,19 @@ test("she leaves out what's hers: one charge, a part, a whole trip", async () =>
   await toast(p).getByRole("button", { name: "Undo" }).last().tap();
   await expect(total(p)).toContainText("$394.50");
   expect(await late()).toEqual([{ kept_cents: null }]);
-  // The app is closed right after two quick taps, before either was saved.
+  // The app is closed right after two quick taps, before either was saved. A phone hides it first, and its page is still there then.
   const slow = (url: URL) => url.pathname === at();
   await p.route(slow, (route) => (route.request().method() === "POST" ? undefined : route.fallback()));
   await circle(p, /Nordic Air/i).tap();
   await circle(p, /Trip Hostel/i).tap();
   await expect(total(p)).toContainText("$14.50");
+  await p.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(async () => (await sql("select 1 from bank_charges where account_id = $1 and kept_cents = amount_cents", [card])).length).toBe(2);
   await p.goto("about:blank");
   await p.unroute(slow);
-  await expect.poll(async () => (await sql("select 1 from bank_charges where account_id = $1 and kept_cents = amount_cents", [card])).length).toBe(2);
   await p.goto(at());
   await expect(total(p)).toContainText("$14.50");
   // What's left out already isn't asked about again.
