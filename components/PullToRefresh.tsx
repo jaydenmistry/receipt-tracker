@@ -180,7 +180,8 @@ function Printer({ pull, phase, still }: { pull: MotionValue<number>; phase: Pha
   const width = useTransform(pull, [0, 34], [0.35, 1]);
   const lit = phase === "armed" || phase === "printing";
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 flex justify-center pt-[calc(env(safe-area-inset-top)+0.375rem)]">
+    // In front of the page, which isn't see-through and would cut off its shadow.
+    <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center pt-[calc(env(safe-area-inset-top)+0.375rem)]">
       <m.div style={{ opacity: slot }} className="relative w-24">
         <div className="absolute inset-x-0 top-[3px] h-[13.5rem] overflow-hidden">
           <m.div style={still ? { opacity: slot, y } : { y }} className="mx-auto w-[60px]">
