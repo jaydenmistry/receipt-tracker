@@ -155,9 +155,9 @@ receipt, starting out the way that person's receipts do. Settings → iPhone Sho
   phone is signed out. Only its hash is stored.
 - The Shortcut is written in `lib/shortcut/file.ts`; `tests/shortcut.test.ts` runs its steps. It holds no address or key:
   iOS asks for the link when it's added.
-- iPhones only take shortcuts signed by Apple, which takes a Mac: `scripts/make-shortcut.ts` says how. The server decides
-  what the messages say, so most changes don't need a new one. Apple's certificate in the signed file runs until January
-  27, 2028; if iPhones turn it away after that, it has to be signed again.
+- iPhones only add shortcuts from Apple's own servers, whatever Apple's guide says about links to a file. Signing one
+  leaves a copy there, and that's what the button opens (`lib/shortcut/link.ts`). It takes a Mac:
+  `scripts/make-shortcut.ts` says how. The server decides what the messages say, so most changes don't need a new one.
 - No connection: the Shortcut says so before opening the camera. The app itself keeps photos until there is one.
 
 ## Launch screen
