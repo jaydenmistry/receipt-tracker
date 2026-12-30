@@ -60,6 +60,8 @@ const at = () => `/payback/statements/${card}/${closed}`;
 const total = (p: Page) => p.getByRole("region", { name: "What’s to be paid back" });
 const circle = (p: Page, store: RegExp) => p.getByRole("checkbox", { name: store });
 const row = (p: Page, store: RegExp) => p.getByRole("region", { name: /charges?/ }).getByRole("button", { name: store });
+/** What she said about a charge is saved. What's on the screen says so before it is, and a page loaded right then can still be without it. */
+const saved = (charge: string, cents: number | null) => expect.poll(async () => (await sql<{ kept: number | null }>("select kept_cents kept from bank_charges where account_id = $1 and description = $2", [card, charge]))[0]!.kept).toBe(cents);
 async function pdfText(p: Page, cents: number): Promise<string> {
   const res = await p.request.get(`/api/statements/${card}/${closed}?total=${cents}`);
   expect(res.status()).toBe(200);
@@ -174,6 +176,7 @@ test("she leaves out what's hers: one charge, a part, a whole trip", async () =>
   await circle(p, /Dinner House/).tap();
   await circle(p, /Dinner House/).tap();
   await expect(total(p)).toContainText("$14.50");
+  await saved("DINNER HOUSE", null);
 });
 
 test("with everything left out, there's nothing to ask for", async () => {
@@ -185,6 +188,7 @@ test("with everything left out, there's nothing to ask for", async () => {
   await expect(total(p)).toContainText("There’s nothing to pay back.");
   await expect(p.getByRole("button", { name: "Get PDF" })).toHaveCount(0);
   await expect(p.getByRole("button", { name: "Mark as paid" })).toHaveCount(0);
+  await saved("OLDER THINGS", 10000);
   await p.goto("/payback/statements");
   await expect(older).toBeVisible();
   await older.tap();
