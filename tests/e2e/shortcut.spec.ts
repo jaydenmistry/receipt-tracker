@@ -56,11 +56,13 @@ test("she makes a private link on her iPhone", async ({ browser }) => {
 
 test("what her Shortcut sends becomes her receipts", async () => {
   expect(await send(null)).toEqual({ status: 200, ok: true });
-  const [a, b] = [await send(await photo()), await send(await pdf(), "Invoice.pdf")];
-  expect([a.status, b.status]).toEqual([201, 201]);
-  const rows = await sql<{ id: string; source: string; visibility: string; email: string }>(`select r.id, r.source, r.visibility, u.email from receipts r join "user" u on u.id = r.uploaded_by_id and u.id = r.owner_id where r.id = any($1)`, [[a.added, b.added]]);
-  expect(rows).toHaveLength(2);
+  // Shared from Photos, a picture comes in the iPhone's own format (tests/images.test.ts).
+  const [a, b, c] = [await send(await photo(), "Photo.jpg"), await send(await pdf(), "Invoice.pdf"), await send(readFileSync("tests/fixtures/sideways.heic"))];
+  expect([a.status, b.status, c.status]).toEqual([201, 201, 201]);
+  const rows = await sql<{ id: string; source: string; visibility: string; email: string }>(`select r.id, r.source, r.visibility, u.email from receipts r join "user" u on u.id = r.uploaded_by_id and u.id = r.owner_id where r.id = any($1)`, [[a.added, b.added, c.added]]);
+  expect(rows).toHaveLength(3);
   for (const r of rows) expect(r).toMatchObject({ source: "shortcut", visibility: "household", email: EMAIL });
+  expect(await sql(`select mime, width, height from receipt_files where receipt_id = $1`, [c.added])).toEqual([{ mime: "image/heic", width: 600, height: 800 }]);
   await page.goto(`/receipts/${a.added}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.goto("/settings/shortcut");
