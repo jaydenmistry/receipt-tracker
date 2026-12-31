@@ -30,6 +30,22 @@ test("several uploads can be discarded", async ({ page }) => {
   await expect(page.getByText("Not saved yet")).toHaveCount(0);
 });
 
+test("a photo from an iPhone's library is saved, even where the browser can't show it", async ({ page }) => {
+  // With an empty box at the end, so it isn't the same file shortcut.spec.ts sends.
+  const buffer = Buffer.concat([readFileSync("tests/fixtures/sideways.heic"), Buffer.from("\0\0\0\x0cfreescan")]);
+  await page.goto("/scan");
+  await page.locator("input[multiple]").first().setInputFiles({ name: "IMG_0412.HEIC", mimeType: "image/heic", buffer });
+  await expect(sheet(page).getByRole("heading", { name: "New receipt" })).toBeVisible();
+  await page.screenshot({ path: "data/e2e/shots/heic.png" });
+  await page.getByRole("button", { name: "Save receipt" }).tap();
+  await added(page);
+  const [kept] = await sql<{ id: string }>(`select receipt_id id from receipt_files where mime = 'image/heic' and bytes = $1`, [buffer.length]);
+  await page.goto(`/receipts/${kept!.id}`);
+  const shown = page.locator('main img[src*="/api/files/"]').first();
+  await expect.poll(() => shown.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight].join("x"))).toMatch(/^(600x800|480x640)$/);
+  await page.screenshot({ path: "data/e2e/shots/heic-saved.png" });
+});
+
 test("a pasted picture is an upload", async ({ page }) => {
   /** What the browser sends when someone presses Ctrl+V. */
   const paste = (on: string, text?: string) =>
