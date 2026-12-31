@@ -4,7 +4,8 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import sharp from "sharp";
+import { Worker } from "node:worker_threads";
+import sharp, { type Sharp } from "sharp";
 
 const run = promisify(execFile);
 
@@ -20,9 +21,10 @@ export function sniff(buf: Buffer): SniffedType | null {
   if (buf.toString("ascii", 0, 5) === "%PDF-") return "pdf";
   if ((buf[0] === 0x49 && buf[1] === 0x49 && buf[2] === 0x2a) || (buf[0] === 0x4d && buf[1] === 0x4d && buf[3] === 0x2a)) return "tiff";
   if (buf.toString("ascii", 4, 8) === "ftyp") {
-    const brand = buf.toString("ascii", 8, 12);
-    if (["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"].includes(brand)) return "heic";
-    if (brand === "avif" || brand === "avis") return "avif";
+    // What it is, then what else it can be read as: an AVIF may say "mif1" first, like some HEICs.
+    const brands = buf.toString("ascii", 8, 40);
+    if (/avi[fs]/.test(brands)) return "avif";
+    if (["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"].includes(brands.slice(0, 4))) return "heic";
   }
   return null;
 }
@@ -53,18 +55,34 @@ export const EXT: Record<SniffedType, string> = {
   pdf: "pdf",
 };
 
-/** HEIC (iPhone) → JPEG. sharp's prebuilt libheif has no HEVC decoder, so use heic-convert. */
-async function decodeable(buf: Buffer, type: SniffedType): Promise<Buffer> {
-  if (type !== "heic") return buf;
-  try {
-    await sharp(buf).metadata();
-    return buf;
-  } catch {
-    const { default: convert } = (await import("heic-convert")) as unknown as {
-      default: (o: { buffer: Buffer; format: "JPEG"; quality: number }) => Promise<ArrayBuffer>;
-    };
-    return Buffer.from(await convert({ buffer: buf, format: "JPEG", quality: 0.92 }));
-  }
+const SAFE = { failOn: "none", limitInputPixels: 120_000_000 } as const;
+
+/**
+ * Opens an iPhone's photo (HEIC) in a thread of its own: it takes seconds, and
+ * nobody else should have to wait for them. The memory, hundreds of MB for a
+ * big one, goes back when it's done. The build can't see which package this
+ * needs, so next.config.ts says it.
+ */
+const OPEN_HEIC = `const { parentPort, workerData } = require("node:worker_threads");
+require("heic-decode")({ buffer: workerData }).then((p) => parentPort.postMessage(p, [p.data.buffer]));`;
+const openHeic = (buf: Buffer) =>
+  new Promise<{ width: number; height: number; data: Uint8ClampedArray }>((done, fail) => {
+    const thread = new Worker(OPEN_HEIC, { eval: true, workerData: buf });
+    const tooLong = setTimeout(() => void thread.terminate(), 60_000);
+    thread.once("message", done).once("error", fail);
+    thread.once("exit", () => {
+      clearTimeout(tooLong);
+      fail(new Error("no picture came out of it"));
+    });
+  });
+
+/** A photo, ready to work with. sharp can say how big a HEIC is, but has nothing to open one with. */
+async function open(buf: Buffer, type: SniffedType): Promise<Sharp> {
+  if (type !== "heic") return sharp(buf, SAFE);
+  const { width, height } = await sharp(buf).metadata();
+  if (width * height > SAFE.limitInputPixels) throw new Error(`${width} x ${height} is too large`);
+  const p = await openHeic(buf);
+  return sharp(p.data, { ...SAFE, raw: { width: p.width, height: p.height, channels: 4 } });
 }
 
 export interface ProcessedImage {
@@ -83,28 +101,34 @@ export interface ProcessedImage {
  * nor the copy Claude sees carries location data.
  */
 export async function processImage(buf: Buffer, type: SniffedType): Promise<ProcessedImage> {
-  const input = await decodeable(buf, type);
-  const base = sharp(input, { failOn: "none", limitInputPixels: 120_000_000 }).rotate();
-  const display = await base
-    .clone()
-    .resize({ width: 2000, height: 2000, fit: "inside", withoutEnlargement: true })
-    .flatten({ background: "#ffffff" })
-    .jpeg({ quality: 84, mozjpeg: true })
-    .toBuffer({ resolveWithObject: true });
-  const thumb = await sharp(display.data).resize({ width: 480, withoutEnlargement: true }).jpeg({ quality: 76, mozjpeg: true }).toBuffer();
-  return {
-    display: display.data,
-    thumb,
-    width: display.info.width,
-    height: display.info.height,
-    longSide: await sharp(input).metadata().then((m) => Math.max(m.width, m.height)),
-    dhash: await dHash(display.data),
-  };
+  try {
+    const photo = await open(buf, type);
+    const asItCame = await photo.metadata();
+    const display = await photo
+      .rotate()
+      .resize({ width: 2000, height: 2000, fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 84, mozjpeg: true })
+      .toBuffer({ resolveWithObject: true });
+    const thumb = await sharp(display.data).resize({ width: 480, withoutEnlargement: true }).jpeg({ quality: 76, mozjpeg: true }).toBuffer();
+    return {
+      display: display.data,
+      thumb,
+      width: display.info.width,
+      height: display.info.height,
+      longSide: Math.max(asItCame.width, asItCame.height),
+      dhash: await dHash(display.data),
+    };
+  } catch (err) {
+    // People only hear that it couldn't be opened. Why is for the log.
+    console.error(`Couldn't open a ${type} of ${buf.length} bytes:`, err);
+    throw err;
+  }
 }
 
 /** The whole photo the right way up as raw pixels, at most `max` on its long side, so a huge one can't use up the memory. */
 export async function uprightPixels(buf: Buffer, type: SniffedType, max = 6500): Promise<{ data: Buffer; width: number; height: number; channels: number }> {
-  const { data, info } = await sharp(await decodeable(buf, type), { failOn: "none", limitInputPixels: 120_000_000 })
+  const { data, info } = await (await open(buf, type))
     .rotate()
     .resize({ width: max, height: max, fit: "inside", withoutEnlargement: true })
     .flatten({ background: "#ffffff" })

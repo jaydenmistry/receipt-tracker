@@ -15,9 +15,10 @@ const nextConfig: NextConfig = {
     "web-push",
     "imapflow",
     "mailparser",
-    "heic-convert",
     "unpdf",
   ],
+  // Opens iPhone photos. Only a thread asks for it (lib/images.ts), which the build doesn't notice.
+  outputFileTracingIncludes: { "/*": ["node_modules/heic-decode/*.js*", "node_modules/libheif-js/*.js*", "node_modules/libheif-js/libheif-wasm/libheif-bundle.js"] },
   images: { unoptimized: true },
   experimental: {
     // Multi-page receipts arrive as one multipart request through proxy.ts.
