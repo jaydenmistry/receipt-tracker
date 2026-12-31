@@ -1,7 +1,7 @@
 export const SHORTCUT_NAME = "Add to Receipts";
 
 /** Apple's copy of the Shortcut, made when it was signed (scripts/make-shortcut.ts). iPhones only add shortcuts from there: a link to a file anywhere else fails with "The shortcut URL provided was invalid", signed or not. */
-const COPY = "2ba7c8fcdad44e9eac13edb8b2233e32";
+const COPY = "af402f47d41f4ff9b74ca398aeccaf5a";
 /** Opens it in Apple's Shortcuts app, the way the button on Apple's own page does. */
 export const INSTALL_LINK = `workflow://shortcuts/${COPY}`;
 export const APPLES_PAGE = `https://www.icloud.com/shortcuts/${COPY}`;
