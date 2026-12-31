@@ -158,6 +158,8 @@ receipt, starting out the way that person's receipts do. Settings → iPhone Sho
 - iPhones only add shortcuts from Apple's own servers, whatever Apple's guide says about links to a file. Signing one
   leaves a copy there, and that's what the button opens (`lib/shortcut/link.ts`). It takes a Mac:
   `scripts/make-shortcut.ts` says how. The server decides what the messages say, so most changes don't need a new one.
+- Photos come the way the iPhone keeps them (HEIC), not as JPEGs like from the app. Opening one takes the server a few
+  seconds, in a thread of its own so nobody else waits (`lib/images.ts`).
 - No connection: the Shortcut says so before opening the camera. The app itself keeps photos until there is one.
 
 ## Launch screen
