@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronLeft, ChevronRight, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Loader2, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { Avatar, PrivateBadge, RefundBadge, StatusBadge } from "@/components/Badges";
@@ -18,6 +18,7 @@ import { doubtedFields } from "@/lib/review";
 import { called as callAll, type Choice, choices, coversOn, coverText, evenParts, nameOf, sameWho, someoneOwes, willOwe } from "@/lib/split/choices";
 import { isContact, type Share, userWho, type Who } from "@/lib/split/shares";
 import { TAX_TYPES } from "@/lib/taxes";
+import { turnIntoReturn } from "../../returns/actions";
 import { rereadReceipt, saveReceipt, type SaveReceiptInput } from "../actions";
 import { deleteFromPage } from "./delete-from-page";
 import { ItemSheet, type CategoryOption } from "./ItemSheet";
@@ -519,6 +520,22 @@ export function ReceiptView({
                 <button type="button" onClick={() => setConfirm("reread")} className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-body text-accent hover:bg-surface-2">
                   <Sparkles size={19} aria-hidden /> Read the photo again
                 </button>
+                {status !== "filed" && (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() =>
+                      start(async () => {
+                        // It opens there; only a problem comes back here.
+                        const r = await turnIntoReturn(initial.id);
+                        if (r && !r.ok) setError(r.error);
+                      })
+                    }
+                    className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-body text-accent hover:bg-surface-2"
+                  >
+                    <RotateCcw size={19} aria-hidden /> It’s about a return
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={pending}

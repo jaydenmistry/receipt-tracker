@@ -20,6 +20,7 @@ import { doubtedFields, reasonLabel } from "@/lib/review";
 import { type Answer, answered, MAX_QUESTIONS, questionsFor } from "@/lib/questions";
 import type { PurchaseOffer } from "@/lib/returns";
 import { answerQuestion, approveReceipt, cutApart, deleteReceipt, rereadReceipt, restoreReceipt, unapproveReceipt, undoAnswer } from "../receipts/actions";
+import { turnIntoReturn } from "../returns/actions";
 import { type CategoryChoice, QuestionPanel } from "./QuestionPanel";
 
 export interface ReviewItem {
@@ -194,6 +195,14 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
     });
   }
 
+  /** A slip, or what they got for dropping something off: it opens with the returns. */
+  function isReturn(r: ReviewItem) {
+    start(async () => {
+      const res = await turnIntoReturn(r.id);
+      if (res && !res.ok) toast({ message: res.error, tone: "error" });
+    });
+  }
+
   function separate(r: ReviewItem) {
     start(async () => {
       const res = await cutApart(r.id);
@@ -274,7 +283,7 @@ export function ReviewStack({ items, first, today, yesterday, categories }: { it
         {stack.length > 2 && <div aria-hidden className="absolute inset-x-6 -bottom-4 h-12 rounded-3xl bg-surface opacity-50 shadow-[var(--shadow-card)] ring-1 ring-[var(--hairline)]" />}
         {stack.length > 1 && <div aria-hidden className="absolute inset-x-3 -bottom-2 h-12 rounded-3xl bg-surface opacity-80 shadow-[var(--shadow-card)] ring-1 ring-[var(--hairline)]" />}
         <Card key={top.id} r={top} enter={moved} yes={question ? "Yes" : "Looks right"} onApprove={question ? yes && !busy && (() => answer(top, yes)) : canApprove(top) && (() => approve(top))} onLater={question || stack.length > 1 ? () => skip(top) : null}>
-          {question && ((view) => <QuestionPanel key={`${question.kind}-${asked[top.id] ?? 0}`} onView={view} r={top} q={question} today={today} yesterday={yesterday} categories={categories} busy={busy} onAnswer={(a) => answer(top, a)} onDelete={(why) => remove(top, why)} onCut={() => separate(top)} onRetaken={() => retaken(top)} onUnsure={() => skip(top)} />)}
+          {question && ((view) => <QuestionPanel key={`${question.kind}-${asked[top.id] ?? 0}`} onView={view} r={top} q={question} today={today} yesterday={yesterday} categories={categories} busy={busy} onAnswer={(a) => answer(top, a)} onDelete={(why) => remove(top, why)} onReturn={() => isReturn(top)} onCut={() => separate(top)} onRetaken={() => retaken(top)} onUnsure={() => skip(top)} />)}
         </Card>
       </div>
 

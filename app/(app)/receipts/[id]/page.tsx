@@ -9,6 +9,7 @@ import { todayIso } from "@/lib/receipts/extract";
 import { categoryOptions, getReceiptDetail } from "@/lib/receipts/queries";
 import { reasonLabel } from "@/lib/review";
 import { ASKS, purchaseOffers, returnsAround } from "@/lib/returns";
+import { returnOfReceipt } from "@/lib/send-backs";
 import { requireUser } from "@/lib/session";
 import { asStarted, canPick, coverOf, loadPeople, loadSplits, payerOf, splitInput, theirFriend, toOption } from "@/lib/split";
 import { shareOut, type SplitMode, userWho, type Who } from "@/lib/split/shares";
@@ -48,7 +49,12 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   const user = await requireUser();
   const { id } = await params;
   const detail = await getReceiptDetail(user.id, id);
-  if (!detail) notFound();
+  if (!detail) {
+    // It was read as a slip for something going back.
+    const back = await returnOfReceipt(user.id, id);
+    if (back) redirect(`/returns/${back}`);
+    notFound();
+  }
   const { receipt, files, items, events, warranties, duplicateOf } = detail;
   // Something a question can settle: ask it, rather than opening the whole editor. "Edit everything" comes back here.
   const hasPurchases = receipt.reviewReasons.includes(ASKS) && ((await purchaseOffers(user.id, [receipt.id])).get(receipt.id) ?? []).length > 0;

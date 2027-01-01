@@ -23,7 +23,7 @@ export interface CategoryChoice {
 const big = "h-auto min-h-14 w-full py-2 text-headline";
 
 /** One question about the receipt above it, with the likely answers as big buttons. Mount with a fresh key per question. */
-export function QuestionPanel({ r, q, onView, today, yesterday, categories, busy, onAnswer, onDelete, onCut, onRetaken, onUnsure }: { r: ReviewItem; q: Question; /** Opens a photo full screen. */ onView: (photoId: string) => void; today: string; yesterday: string; categories: CategoryChoice[]; busy: boolean; onAnswer: (a: Answer) => void; onDelete: (why: "copy" | "not a receipt") => void; onCut: () => void; onRetaken: () => void; onUnsure: () => void }) {
+export function QuestionPanel({ r, q, onView, today, yesterday, categories, busy, onAnswer, onDelete, onReturn, onCut, onRetaken, onUnsure }: { r: ReviewItem; q: Question; /** Opens a photo full screen. */ onView: (photoId: string) => void; today: string; yesterday: string; categories: CategoryChoice[]; busy: boolean; onAnswer: (a: Answer) => void; onDelete: (why: "copy" | "not a receipt") => void; onReturn: () => void; onCut: () => void; onRetaken: () => void; onUnsure: () => void }) {
   const id = useId();
   const [typing, setTyping] = useState(q.kind === "total" && !q.confirm);
   const [amount, setAmount] = useState("");
@@ -47,6 +47,9 @@ export function QuestionPanel({ r, q, onView, today, yesterday, categories, busy
         {ask("Is this a receipt?")}
         <button type="button" className={`btn-primary ${big}`} disabled={busy} onClick={() => onAnswer({ kind: "receipt" })}>
           Yes
+        </button>
+        <button type="button" className={`btn-secondary ${big}`} disabled={busy} onClick={onReturn}>
+          It’s about a return
         </button>
         <button type="button" className={`btn-secondary ${big}`} disabled={busy} onClick={() => onDelete("not a receipt")}>
           No, delete it
