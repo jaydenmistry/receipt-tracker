@@ -2,7 +2,10 @@ import { handle, jsonError, sameOrigin } from "@/lib/api";
 import { getCharge, linkCharge } from "@/lib/bank";
 import { env } from "@/lib/env";
 import { startSplit } from "@/lib/photo/splits";
+import { validDate } from "@/lib/receipts/derive";
+import { todayIso } from "@/lib/receipts/extract";
 import { ingestReceipt, IngestError } from "@/lib/receipts/ingest";
+import { dropOff } from "@/lib/send-backs";
 import { assertUser } from "@/lib/session";
 import { asBought, type Bought, canCover, canPick, loadPeople, startOf } from "@/lib/split";
 import { partsOf, someoneOwes } from "@/lib/split/choices";
@@ -18,7 +21,10 @@ const MAX_FILES = 20;
  * visibility = household | private, note,
  * forWho (who it's for, comma-separated) and paidById, when it isn't just the uploader; coveredBy (who pays for the uploader's part, comma-separated);
  * assumed = 1 when all of that is only what the app started with,
- * chargeId (the bank charge this one receipt is for)
+ * chargeId (the bank charge this one receipt is for),
+ * slip = 1 when it's for something going back to a store,
+ * dropOffFor (returns, comma-separated: this is what they gave for them at the counter) and droppedOn. It comes here like a
+ * receipt, so a store without a signal is no problem: the phone keeps the photo and sends it later (lib/client/upload-queue).
  */
 export const POST = handle(async (request: Request) => {
   if (!sameOrigin(request)) return jsonError(403, "Cross-site request refused.");
@@ -32,6 +38,18 @@ export const POST = handle(async (request: Request) => {
   if (files.length > MAX_FILES) return jsonError(400, `At most ${MAX_FILES} files at once.`);
   const tooBig = files.find((f) => f.size > env.maxUploadBytes);
   if (tooBig) return jsonError(413, `${tooBig.name} is larger than ${Math.round(env.maxUploadBytes / 1_048_576)} MB.`);
+
+  const dropOffFor = String(form.get("dropOffFor") ?? "").split(",").filter((x) => /^[0-9a-f-]{36}$/.test(x));
+  if (dropOffFor.length) {
+    const day = validDate(String(form.get("droppedOn") ?? ""));
+    try {
+      const ids = await dropOff(user.id, dropOffFor, day && day <= todayIso() ? day : todayIso(), await Promise.all(files.map(async (f) => ({ data: Buffer.from(await f.arrayBuffer()), name: f.name }))));
+      return ids ? Response.json({ receipts: [], returns: ids }, { status: 201, headers: { "cache-control": "no-store" } }) : jsonError(404, "That return isn’t here any more.");
+    } catch (err) {
+      if (err instanceof IngestError) return jsonError(err.status, err.message);
+      throw err;
+    }
+  }
 
   const mode = form.get("mode") === "separate" ? "separate" : form.get("mode") === "split" ? "split" : "pages";
   const source = form.get("source") === "camera" ? "camera" : form.get("source") === "share" ? "share" : "upload";
@@ -79,7 +97,7 @@ export const POST = handle(async (request: Request) => {
   for (const group of groups) {
     try {
       const incoming = await Promise.all(group.map(async (f) => ({ data: Buffer.from(await f.arrayBuffer()), name: f.name })));
-      const r = await ingestReceipt({ files: incoming, uploadedById: user.id, bought, visibility, source, note });
+      const r = await ingestReceipt({ files: incoming, uploadedById: user.id, bought, visibility, source, note, slip: form.get("slip") === "1" });
       results.push(r);
     } catch (err) {
       if (err instanceof IngestError) results.push({ error: err.message, name: group[0]?.name });
