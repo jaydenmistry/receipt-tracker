@@ -4,6 +4,7 @@ import { addMonths, deriveExtraction, payerIsAGuess, statusFor, validDate } from
 
 const base: Extraction = {
   is_receipt: true,
+  return_paper: null,
   several_receipts: false,
   merchant_name: "Trader Joe's",
   merchant_address: null,

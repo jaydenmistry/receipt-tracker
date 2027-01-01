@@ -30,8 +30,32 @@ export const LineItemSchema = z.object({
     .describe("For durable goods (electronics, appliances, tools): typical manufacturer warranty in months, else null"),
 });
 
+/** A paper about sending something back that isn't a receipt for it: a return label, or proof that it was handed over. */
+export const ReturnPaperSchema = z.object({
+  kind: z
+    .enum(["slip", "drop_off"])
+    .describe("slip: made before it's handed over (a return label, return summary card, return authorization, drop-off code). drop_off: made once it was handed over (the receipt from the counter or carrier that took it in, or a message that the return was dropped off)"),
+  store: z.string().nullable().describe("The seller it goes back to, e.g. 'Amazon'. null if the paper only names the shop or carrier that takes it in"),
+  items: z.array(
+    z.object({
+      name: z.string().describe("What it is in 2 to 5 plain words, no brand unless it's well known, e.g. 'Table protector pad'"),
+      printed: z.string().nullable().describe("Its description as printed"),
+      quantity: z.number().nullable(),
+    }),
+  ),
+  send_by: z.string().nullable().describe("YYYY-MM-DD: the last day to send it or drop it off, if printed"),
+  place: z.string().nullable().describe("The shop or carrier that takes it in, as a shopper would say it, e.g. 'Kohl's', 'UPS Store', 'Whole Foods'"),
+  dropped_off_on: z.string().nullable().describe("drop_off only: YYYY-MM-DD it was handed over"),
+  return_number: z.string().nullable().describe("RMA, return ID or return authorization number, exactly as printed"),
+  order_number: z.string().nullable(),
+  tracking_number: z.string().nullable().describe("The carrier's tracking number, if printed"),
+  refund: z.number().nullable().describe("Dollars that will come back, only if printed"),
+});
+export type ReturnPaper = z.infer<typeof ReturnPaperSchema>;
+
 export const ExtractionSchema = z.object({
   is_receipt: z.boolean().describe("false if the image is not a receipt, invoice or order confirmation"),
+  return_paper: ReturnPaperSchema.nullable().describe("Only for a paper about sending something back that isn't a receipt for the refund; otherwise null"),
   several_receipts: z.boolean().describe("true only if the photo shows two or more whole receipts from different purchases"),
   merchant_name: z.string().nullable().describe("Store/brand name as a shopper would say it, e.g. 'Walmart', not 'WAL-MART #1234'"),
   merchant_address: z.string().nullable(),
