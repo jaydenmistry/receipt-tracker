@@ -8,7 +8,7 @@ import { bringIn, isReading, justDone, type Recent } from "@/components/capture/
 import { Slips } from "@/components/capture/Slips";
 import { Group } from "@/components/Grouped";
 import { RetakeButton } from "@/components/RetakeButton";
-import { money, plural } from "@/lib/format";
+import { formatDate, money, plural } from "@/lib/format";
 import type { ReceiptStatus } from "@/lib/receipts/queries";
 import { ShareFromIphone } from "./ShareFromIphone";
 
@@ -203,13 +203,19 @@ function RecentRow({ r, held, landed, onRetaken }: { r: Recent; /** Done, but it
       ? [<Copy key="i" size={20} className="shrink-0 text-warn" aria-hidden />, "Already saved earlier", "Opens the one you have"]
       : reading
         ? [<Loader2 key="i" size={20} className="shrink-0 animate-spin text-accent" aria-hidden />, "Reading receipt…", "Usually takes under a minute"]
+        : s?.back
+          ? [
+              s.back.asksWhich ? <TriangleAlert key="i" size={20} className="shrink-0 text-warn" aria-hidden /> : <CheckCircle2 key="i" size={20} className="shrink-0 text-good" aria-hidden />,
+              s.back.title,
+              s.back.asksWhich ? "Which return is it for?" : s.back.droppedOn ? `Dropped off ${formatDate(s.back.droppedOn, "day")}` : s.back.sendBy ? `Send it back by ${formatDate(s.back.sendBy, "day")}` : "Added to your returns",
+            ]
         : s?.status === "filed"
           ? [<CheckCircle2 key="i" size={20} className="shrink-0 text-good" aria-hidden />, s.merchantName ?? "Receipt", `Filed · ${money(s.totalCents)}`]
           : [<TriangleAlert key="i" size={20} className="shrink-0 text-warn" aria-hidden />, s?.merchantName ?? "Receipt", s?.status === "failed" ? "Couldn’t be read" : s?.retake ? "Hard to read" : "Something to check"];
   const retake = s?.retake && !reading;
-  const glow = landed ? `row-landed ${s?.status === "filed" ? "" : "[--landed:var(--warn)]"}` : "";
+  const glow = landed ? `row-landed ${s?.status === "filed" || (s?.back && !s.back.asksWhich) ? "" : "[--landed:var(--warn)]"}` : "";
   const link = (
-    <Link href={s?.status === "needs_review" && !reading ? `/review?id=${r.id}` : `/receipts/${r.id}`} data-nav="forward" className={`${row} min-w-0 flex-1 hover:bg-surface-2 ${retake ? "" : glow}`}>
+    <Link href={s?.back ? `/returns/${s.back.id}` : s?.status === "needs_review" && !reading ? `/review?id=${r.id}` : `/receipts/${r.id}`} data-nav="forward" className={`${row} min-w-0 flex-1 hover:bg-surface-2 ${retake ? "" : glow}`}>
       {/* Which of the papers on the table this is. */}
       {picture && <img src={picture} alt="" className="h-[min(3.5rem,64px)] w-[min(2.75rem,50px)] shrink-0 rounded-lg border border-line bg-surface-2 object-cover object-top" />}
       <span className="min-w-0 flex-1" aria-live="polite">

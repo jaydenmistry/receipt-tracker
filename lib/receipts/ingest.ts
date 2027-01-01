@@ -128,6 +128,8 @@ export async function ingestReceipt(input: {
   extraText?: string | null;
   /** Cut out of a photo of several, so there's only one in it. */
   cutOut?: boolean;
+  /** Whoever adds it says it's for something going back to a store. */
+  slip?: boolean;
 }): Promise<{ id: string; duplicate: boolean }> {
   const typed = checkFiles(input.files);
 
@@ -187,6 +189,6 @@ export async function ingestReceipt(input: {
     throw err;
   }
 
-  await enqueue("extract", { receiptId: id }, { dedupeKey: `extract:${id}`, maxAttempts: 4 });
+  await enqueue("extract", { receiptId: id, ...(input.slip ? { slip: true } : {}) }, { dedupeKey: `extract:${id}`, maxAttempts: 4 });
   return { id, duplicate: false };
 }

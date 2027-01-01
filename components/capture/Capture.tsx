@@ -56,6 +56,8 @@ interface Capture {
   chooseFiles: () => void;
   openMenu: () => void;
   add: (files: FileList | File[] | null, from: Source) => void;
+  /** The same for a slip of something that's going back to a store. */
+  addSlip: (files: FileList | File[] | null, from: Source) => void;
   /** The bank charge the next receipt is for, until it's saved. */
   charge: Charge | null;
   setCharge: (c: Charge | null) => void;
@@ -139,6 +141,8 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
   const [mode, setMode] = useState<"pages" | "separate">("pages");
   /** Each photo shows several receipts, to be cut apart. */
   const [several, setSeveral] = useState(false);
+  /** It's a slip for something going back (app/(app)/returns), not a receipt. */
+  const [slip, setSlip] = useState(false);
   const [source, setSource] = useState<Source>("camera");
   const me = userWho(userId);
   const everyone = useMemo(() => choices(people, me), [people, me]);
@@ -236,6 +240,7 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
       if (!one || !elsewhere) return;
       const name = one.merchantName ?? "Your receipt";
       if (done.length > 1) toast({ polite: true, message: `${done.length} receipts are in`, action: { label: "Look", run: () => router.push("/scan") } });
+      else if (one.back) toast({ polite: true, message: one.back.asksWhich ? "Which return is that receipt for?" : one.back.droppedOn ? `Dropped off: ${one.back.title}` : `Return added: ${one.back.title}`, action: { label: one.back.asksWhich ? "Say which" : "Open", run: () => router.push(`/returns/${one.back!.id}`) } });
       else if (one.status === "filed") toast({ polite: true, message: `Filed ${name}, ${money(one.totalCents)}`, action: { label: "Open", run: () => router.push(`/receipts/${one.id}`) } });
       else toast({ polite: true, message: `${name} has something to check`, action: { label: "Check", run: () => router.push(`/review?id=${one.id}`) } });
       // The totals and lists in front of them count it now too.
@@ -272,7 +277,7 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
     }
   }
 
-  function add(chosen: FileList | File[] | null, from: Source) {
+  function add(chosen: FileList | File[] | null, from: Source, isSlip = false) {
     if (!chosen || chosen.length === 0) return;
     setMenu(false);
     setError(null);
@@ -300,7 +305,8 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
       // Who the last one was for holds through a pile, not for whatever is bought next week.
       if (Date.now() - savedAt.current > SAME_PILE) asUsual();
       setSource(from);
-      setSeveral(usually.get());
+      setSlip(isSlip);
+      setSeveral(!isSlip && usually.get());
       setMode(from === "upload" && list.length > 1 ? "separate" : "pages");
     }
     if (all.some((x) => isPdf(x.file)) && all.length > 1) setMode("separate");
@@ -323,6 +329,7 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
     setPicked([]);
     setSelected(0);
     setSeveral(false);
+    setSlip(false);
     setProgress(null);
     setNote("");
     setError(null);
@@ -331,7 +338,7 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
   // --- Saving ----------------------------------------------------------------
   const count = picked.length;
   // Not with a bank charge: that's one receipt. A PDF can't be cut up either.
-  const canCut = count > 0 && !charge && !picked.some((p) => isPdf(p.file));
+  const canCut = count > 0 && !charge && !slip && !picked.some((p) => isPdf(p.file));
   const cutting = several && canCut;
   const asPages = !cutting && (count <= 1 || mode === "pages");
   const receiptsCount = asPages ? 1 : count;
@@ -339,6 +346,7 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
 
   /** Left out when it's simply mine, bought by me. Someone whose receipts start out another way does say so, and whether that's only how it started. */
   const bought = (): Record<string, string> => {
+    if (slip) return { slip: "1" };
     if (!usualCover && usual.length === 1 && !owing && sameWho(forWho, usual)) return {};
     return { forWho: forWho.join(","), ...(covered ? { coveredBy: cover.by.join(",") } : {}), ...(owing ? { paidById } : {}), ...(said || coverSaid !== null ? {} : { assumed: "1" }) };
   };
@@ -505,6 +513,7 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
       chooseFiles: () => files.current?.click(),
       openMenu: () => setMenu(true),
       add: (list, from) => latest.current.add(list, from),
+      addSlip: (list, from) => latest.current.add(list, from, true),
       charge,
       setCharge,
       error,
@@ -592,9 +601,9 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
       <Sheet
         open={sheet}
         onClose={() => !uploading && setSheet(false)}
-        title={cutting ? "Several receipts" : count <= 1 ? "New receipt" : asPages ? `One receipt, ${count} pages` : `${count} receipts`}
+        title={cutting ? "Several receipts" : count <= 1 ? (slip ? "Return slip" : "New receipt") : asPages ? `One ${slip ? "slip" : "receipt"}, ${count} pages` : `${count} ${slip ? "slips" : "receipts"}`}
         // Always a line of it, so nothing below moves when a switch is flipped.
-        description={cutting ? "You’ll see each one before it’s saved." : fromCamera ? "A long receipt? Add a page for each part." : "Check the photo, then save."}
+        description={slip ? "We read what it is, and by when it has to go back." : cutting ? "You’ll see each one before it’s saved." : fromCamera ? "A long receipt? Add a page for each part." : "Check the photo, then save."}
         footer={
           <div className="space-y-2">
             {uploading && (
@@ -610,7 +619,7 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
               ) : cutting ? (
                 "Find the receipts"
               ) : (
-                <>Save {receiptsCount === 1 ? "receipt" : plural(receiptsCount, "receipt")}</>
+                <>Save {receiptsCount === 1 ? (slip ? "slip" : "receipt") : plural(receiptsCount, slip ? "slip" : "receipt")}</>
               )}
             </button>
           </div>
@@ -710,8 +719,8 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1 text-callout font-medium" role="radiogroup" aria-label="How to file these">
               {(
                 [
-                  ["pages", `One receipt, ${count} pages`],
-                  ["separate", `${count} separate receipts`],
+                  ["pages", `One ${slip ? "slip" : "receipt"}, ${count} pages`],
+                  ["separate", `${count} separate ${slip ? "slips" : "receipts"}`],
                 ] as const
               ).map(([value, label]) => (
                 <button
@@ -730,7 +739,7 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
           )}
 
           <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
-            {people.length > 1 && (
+            {people.length > 1 && !slip && (
               <div className="px-4 py-3">
                 <div className="mb-2 flex items-center justify-between gap-3">
                   <span id="scan-for" className="text-footnote font-semibold text-ink-2">
@@ -754,7 +763,7 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
                 {splitting && <p className="mt-2 text-footnote text-ink-2">{forWho.length > 1 ? `Split evenly between ${forWho.length} people. You can change that on the receipt.` : "Tap everyone who’s in on it."}</p>}
               </div>
             )}
-            {cover && (
+            {cover && !slip && (
               <SwitchField
                 label={coverText(cover, everyone, me, forWho.length === cover.of.length)}
                 // Always a line of it, so nothing below moves when it's flipped.
@@ -772,7 +781,7 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
                 onChange={setCoverSaid}
               />
             )}
-            {owing && (
+            {owing && !slip && (
               <FieldRow label="Paid by" htmlFor="scan-payer">
                 <select id="scan-payer" className={`${sheetInput} field`} value={paidById} disabled={uploading} onChange={(e) => setPaidById(e.target.value)}>
                   {people
@@ -785,12 +794,12 @@ export function CaptureProvider({ userId, people, cover: usualCover, maxMb, forw
                 </select>
               </FieldRow>
             )}
-            <SwitchField label="Private" detail="Only you and who it’s for see it" checked={visibility === "private"} disabled={uploading} onChange={(on) => setVisibility(on ? "private" : "household")} />
+            <SwitchField label="Private" detail={slip ? "Only you see it" : "Only you and who it’s for see it"} checked={visibility === "private"} disabled={uploading} onChange={(on) => setVisibility(on ? "private" : "household")} />
             <div className="px-4 py-3">
               <label className="mb-1.5 block text-footnote font-semibold text-ink-2" htmlFor="note">
                 Note <span className="font-normal">(optional)</span>
               </label>
-              <input id="note" className="input bg-surface" maxLength={500} placeholder="e.g. Birthday gift for Mom" value={note} disabled={uploading} onChange={(e) => setNote(e.target.value)} />
+              <input id="note" className="input bg-surface" maxLength={500} placeholder={slip ? "e.g. Wrong size" : "e.g. Birthday gift for Mom"} value={note} disabled={uploading} onChange={(e) => setNote(e.target.value)} />
             </div>
           </div>
 

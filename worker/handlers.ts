@@ -20,7 +20,7 @@ function str(v: unknown): string {
 export const handlers: Record<JobType, Handler> = {
   extract: (job) => {
     const p = job.payload as Record<string, unknown>;
-    return runExtraction(str(p.receiptId), { force: p.force === true, asReceipt: p.asReceipt === true, attempts: job.attempts, maxAttempts: job.maxAttempts });
+    return runExtraction(str(p.receiptId), { force: p.force === true, asReceipt: p.asReceipt === true, slip: p.slip === true, attempts: job.attempts, maxAttempts: job.maxAttempts });
   },
   find: async (job) => {
     await runFind(str((job.payload as Record<string, unknown>).splitId));

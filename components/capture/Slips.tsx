@@ -5,7 +5,7 @@ import { AnimatePresence, m } from "motion/react";
 import { useEffect, useRef } from "react";
 import { DrawnCheck } from "@/components/DrawnCheck";
 import { buzz } from "@/lib/client/haptics";
-import { money, plural } from "@/lib/format";
+import { formatDate, money, plural } from "@/lib/format";
 import type { ReceiptStatus } from "@/lib/receipts/queries";
 
 /** The paper comes out in three pushes, like a till's printer. */
@@ -20,7 +20,7 @@ const TEETH = 14;
 const TORN = `polygon(0 0, 100% 0, ${Array.from({ length: TEETH + 1 }, (_, i) => `${100 - (i * 100) / TEETH}% ${i % 2 ? "calc(100% - 7px)" : "100%"}`).join(", ")})`;
 
 /** While they still have the paper in hand, "Hard to read" is the useful thing to know. */
-const outcome = (s: ReceiptStatus) => (s.status === "filed" ? "Filed" : s.status === "failed" ? "Couldn’t be read" : s.retake ? "Hard to read" : "Something to check");
+const outcome = (s: ReceiptStatus) => (s.back ? (s.back.asksWhich ? "Which return is it for?" : s.back.droppedOn ? "Dropped off" : "Added to your returns") : s.status === "filed" ? "Filed" : s.status === "failed" ? "Couldn’t be read" : s.retake ? "Hard to read" : "Something to check");
 
 /**
  * The moment a receipt files itself. While any are being read, paper feeds
@@ -36,7 +36,9 @@ export function Slips({ reading, fresh, onPrinted }: { reading: number; fresh: R
     done.current = onPrinted;
   });
   const id = now?.id;
-  const fine = now?.status === "filed";
+  const fine = now?.status === "filed" || (now?.back !== undefined && !now.back.asksWhich);
+  /** What's printed large: the total, or for a return the day that matters. */
+  const [label, figure] = now?.back ? (now.back.droppedOn ? ["Dropped off", formatDate(now.back.droppedOn, "day")] : ["Send back by", now.back.sendBy ? formatDate(now.back.sendBy, "day") : "—"]) : ["Total", money(now?.totalCents)];
   useEffect(() => {
     if (!id) return;
     // Felt as the check mark lands, not before.
@@ -62,7 +64,7 @@ export function Slips({ reading, fresh, onPrinted }: { reading: number; fresh: R
                       <p className="truncate text-headline">{now.merchantName ?? "Receipt"}</p>
                       <div className="my-2.5 border-t border-dashed border-ink-3/50" />
                       <p className="flex items-baseline justify-between text-callout text-ink-2">
-                        Total <span className="tnum text-title text-ink">{money(now.totalCents)}</span>
+                        {label} <span className="tnum text-title text-ink">{figure}</span>
                       </p>
                       <p className={`mt-2 flex items-center justify-center gap-1.5 text-callout font-medium ${fine ? "text-good" : now.status === "failed" ? "text-bad" : "text-warn"}`}>
                         {fine ? (
@@ -98,7 +100,7 @@ export function Slips({ reading, fresh, onPrinted }: { reading: number; fresh: R
           <p className="pb-1 text-center text-callout text-ink-2" role="status">
             {now ? (
               <span className="sr-only">
-                {now.merchantName ?? "Receipt"}, {money(now.totalCents)}. {outcome(now)}
+                {now.merchantName ?? "Receipt"}, {now.back ? `${label} ${figure}` : figure}. {outcome(now)}
               </span>
             ) : (
               <>
