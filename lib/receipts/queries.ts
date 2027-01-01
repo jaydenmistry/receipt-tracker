@@ -251,7 +251,15 @@ export interface ReceiptStatus {
   back?: { id: string; title: string; sendBy: string | null; droppedOn: string | null; asksWhich: boolean };
 }
 
-const asStatus = (x: Awaited<ReturnType<typeof returnsAddedAs>>[number]): ReceiptStatus => ({
+type AddedAs = Awaited<ReturnType<typeof returnsAddedAs>>;
+
+/** The last one added first. What's a return by now isn't a receipt any more. */
+function latest(receipts: { at: Date; status: ReceiptStatus }[], returns: AddedAs): ReceiptStatus[] {
+  const gone = new Set(returns.map((x) => x.id));
+  return [...receipts.filter((x) => !gone.has(x.status.id)), ...returns.map((x) => ({ at: x.at, status: asStatus(x) }))].sort((x, y) => y.at.getTime() - x.at.getTime()).map((x) => x.status);
+}
+
+const asStatus = (x: AddedAs[number]): ReceiptStatus => ({
   id: x.id,
   status: "return",
   merchantName: x.title,
@@ -264,8 +272,9 @@ const asStatus = (x: Awaited<ReturnType<typeof returnsAddedAs>>[number]): Receip
 /** Where receipts just added stand. Ones that are gone, or aren't theirs to see, are left out. */
 export async function receiptStatuses(userId: string, ids: string[]): Promise<ReceiptStatus[]> {
   if (ids.length === 0) return [];
-  const [receipts, returns] = await Promise.all([statusesWhere(and(inArray(r.id, ids), visibleTo(userId))!), returnsAddedAs(userId, { receiptIds: ids })]);
-  return [...receipts.map((x) => x.status), ...returns.map(asStatus)];
+  const receipts = await statusesWhere(and(inArray(r.id, ids), visibleTo(userId))!);
+  // After that, not at the same time: one that becomes a return in between would be in neither, and drop off their list.
+  return latest(receipts, await returnsAddedAs(userId, { receiptIds: ids }));
 }
 
 async function statusesWhere(where: SQL): Promise<{ at: Date; status: ReceiptStatus }[]> {
@@ -278,9 +287,8 @@ async function statusesWhere(where: SQL): Promise<{ at: Date; status: ReceiptSta
 /** What this person added today, the last one first. Just after midnight, the last few hours too. Not ones typed in or made from a bank charge: there's no paper to put away. */
 export async function addedToday(userId: string, tz: string): Promise<{ /** When this was: "today" doesn't stay true. */ at: number; list: ReceiptStatus[] }> {
   const since = sql`least(date_trunc('day', now() at time zone ${tz}) at time zone ${tz}, now() - interval '3 hours')`;
-  const [receipts, returns] = await Promise.all([statusesWhere(and(eq(r.uploadedById, userId), visibleTo(userId), ne(r.source, "manual"), gte(r.createdAt, since))!), returnsAddedAs(userId, { since })]);
-  const all = [...receipts, ...returns.map((x) => ({ at: x.at, status: asStatus(x) }))].sort((x, y) => y.at.getTime() - x.at.getTime());
-  return { at: Date.now(), list: all.map((x) => x.status) };
+  const receipts = await statusesWhere(and(eq(r.uploadedById, userId), visibleTo(userId), ne(r.source, "manual"), gte(r.createdAt, since))!);
+  return { at: Date.now(), list: latest(receipts, await returnsAddedAs(userId, { since })) };
 }
 
 export async function reviewCount(userId: string): Promise<number> {
