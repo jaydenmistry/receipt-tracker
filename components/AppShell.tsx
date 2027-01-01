@@ -11,6 +11,7 @@ import {
   Menu,
   PiggyBank,
   Receipt,
+  RotateCcw,
   Settings,
   ShieldCheck,
   Store,
@@ -83,7 +84,8 @@ export function AppShell({ user, reviewCount, tour, adding, children }: { user: 
     { href: "/review", label: "To check", icon: ClipboardCheck, badge: reviewCount },
     { href: "/payback", label: "Paying back", icon: HandCoins },
     { href: "/budgets", label: "Budgets", icon: PiggyBank },
-    { href: "/warranties", label: "Warranties & returns", icon: ShieldCheck },
+    { href: "/returns", label: "Returns", icon: RotateCcw },
+    { href: "/warranties", label: "Warranties", icon: ShieldCheck },
   ];
   const records: NavItem[] = [
     { href: "/insights", label: "Insights", icon: BarChart3 },

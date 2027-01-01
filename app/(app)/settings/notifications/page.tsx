@@ -15,7 +15,7 @@ const PREF_ROWS: { key: PrefKey; label: string; description: string; adminOnly?:
   { key: "reviewNeeded", label: "A receipt to check", description: "When we aren't sure about one you added." },
   { key: "receiptFiled", label: "Receipt filed", description: "Every time one you added is filed. Off unless you want the confirmation." },
   { key: "budgetAlerts", label: "Budget alerts", description: "At 80% and 100% of a monthly budget." },
-  { key: "returnReminders", label: "Return windows", description: "A week and two days before a return window closes." },
+  { key: "returnReminders", label: "Returns", description: "Before the last day to send something back, and when its refund is late." },
   { key: "warrantyReminders", label: "Warranties", description: "A month before a warranty ends." },
   { key: "monthlyReport", label: "Monthly report", description: "When last month's summary is ready." },
   { key: "systemAlerts", label: "System alerts", description: "Claude sign-in problems, usage limits, failed backups.", adminOnly: true },

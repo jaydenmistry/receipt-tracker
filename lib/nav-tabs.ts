@@ -5,7 +5,7 @@ const UNDER: Record<string, string[]> = {
   "/receipts": ["/review"],
   "/scan": [],
   "/payback": [],
-  "/more": ["/budgets", "/warranties", "/insights", "/stores", "/items", "/bank", "/taxes", "/exports", "/settings"],
+  "/more": ["/budgets", "/returns", "/warranties", "/insights", "/stores", "/items", "/bank", "/taxes", "/exports", "/settings"],
 };
 
 const within = (path: string, root: string) => (root === "/" ? path === "/" : path === root || path.startsWith(`${root}/`));

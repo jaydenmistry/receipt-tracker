@@ -9,7 +9,7 @@ describe("tabFor", () => {
     expect(tabFor("/review")).toBe("/receipts");
     expect(tabFor("/scan/split/abc")).toBe("/scan");
     expect(tabFor("/payback/people")).toBe("/payback");
-    for (const p of ["/more", "/budgets", "/stores/abc", "/items/abc", "/bank/connect", "/settings/account", "/taxes", "/exports", "/insights", "/warranties"]) expect(tabFor(p)).toBe("/more");
+    for (const p of ["/more", "/budgets", "/stores/abc", "/items/abc", "/bank/connect", "/settings/account", "/taxes", "/exports", "/insights", "/returns/abc", "/warranties"]) expect(tabFor(p)).toBe("/more");
   });
   it("doesn't mistake a longer name for a page", () => {
     expect(tabFor("/reviewer")).toBe("/more");

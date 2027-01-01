@@ -14,6 +14,7 @@ import { requireUser } from "@/lib/session";
 import { loadBalances, spenders } from "@/lib/split";
 import { owesText } from "@/lib/split/statement";
 import { monthEnd, shiftMonth } from "@/lib/spending/allocate";
+import { standing } from "./returns/ReturnItem";
 
 type SP = Record<string, string | string[] | undefined>;
 /** Categories shown here; Budgets has them all. */
@@ -114,6 +115,21 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </Link>
         )}
 
+        {user.role !== "viewer" && soon.asking.length > 0 && (
+          <Link href={soon.asking.length === 1 ? `/returns/${soon.asking[0]!.id}` : "/returns"} data-nav="forward" className="flex min-h-12 items-center gap-3 rounded-2xl bg-warn-soft px-4 py-3 text-callout text-warn hover:brightness-[0.98]">
+            <RotateCcw size={18} className="shrink-0" aria-hidden />
+            {soon.asking.length === 1 ? (
+              <span className="min-w-0 flex-1">
+                <span className="block">{standing(soon.asking[0]!, d.today).text}</span>
+                <span className="block truncate text-footnote">{soon.asking[0]!.title}</span>
+              </span>
+            ) : (
+              <span className="flex-1">{soon.asking.length} returns have a question</span>
+            )}
+            <ChevronRight size={18} className="shrink-0" aria-hidden />
+          </Link>
+        )}
+
         {owing.length > 0 && (
           <Link href="/payback" data-nav="forward" className="card flex min-h-12 items-center gap-3 px-4 py-3 text-callout hover:bg-surface-2">
             <HandCoins size={18} className="shrink-0 text-accent" aria-hidden />
@@ -178,21 +194,23 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               ) : (
                 <ul className="divide-y divide-line">
                   {soon.items.map((x) => {
-                    const days = relativeDays(d.today, x.date);
+                    const days = x.date && relativeDays(d.today, x.date);
                     return (
                       <li key={x.key}>
-                        <Link href={`/receipts/${x.receiptId}`} className="flex items-center gap-3 py-2.5">
-                          <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${x.kind === "return" ? "bg-warn-soft text-warn" : "bg-accent-soft text-accent"}`}>
-                            {x.kind === "return" ? <RotateCcw size={16} /> : <ShieldCheck size={16} />}
+                        <Link href={x.href} className="flex items-center gap-3 py-2.5">
+                          <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${x.kind === "warranty" ? "bg-accent-soft text-accent" : "bg-warn-soft text-warn"}`}>
+                            {x.kind === "warranty" ? <ShieldCheck size={16} /> : <RotateCcw size={16} />}
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-callout">{x.title}</span>
                             <span className="block text-footnote text-ink-2">{x.detail}</span>
                           </span>
-                          <span className="shrink-0 text-right text-callout">
-                            <span className="block font-medium">{days === 0 ? "Today" : days === 1 ? "Tomorrow" : `${days} days`}</span>
-                            <span className="block text-footnote text-ink-3">{formatDate(x.date)}</span>
-                          </span>
+                          {x.date && (
+                            <span className="shrink-0 text-right text-callout">
+                              <span className="block font-medium">{days === 0 ? "Today" : days === 1 ? "Tomorrow" : `${days} days`}</span>
+                              <span className="block text-footnote text-ink-3">{formatDate(x.date)}</span>
+                            </span>
+                          )}
                         </Link>
                       </li>
                     );

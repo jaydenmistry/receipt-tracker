@@ -5,6 +5,7 @@ import { addDays } from "@/lib/receipts/derive";
 import { todayIso } from "@/lib/receipts/extract";
 import { wentBack } from "@/lib/returns";
 import { visibleTo } from "@/lib/receipts/access";
+import { openReturns } from "@/lib/send-backs";
 import { loadAllocations, loadCategoryTree, monthEnd, monthsBetween, shiftMonth, spentInCategory, sumBy } from "@/lib/spending";
 import { monthlyCost, type Cadence } from "@/lib/spending/recurring";
 
@@ -80,14 +81,20 @@ export async function upcoming(userId: string) {
     .innerJoin(r, eq(r.id, w.receiptId))
     .where(and(eq(w.status, "active"), visibleTo(userId), not(wentBack)));
 
-  const items: { key: string; receiptId: string; title: string; detail: string; date: string; kind: "return" | "warranty" | "charge" }[] = [];
+  const items: { key: string; href: string; title: string; detail: string; /** Empty: the slip doesn't say. */ date: string | null; kind: "return" | "warranty" | "send" }[] = [];
   for (const x of rows) {
     if (x.returnBy && !x.returnClosedAt && x.returnBy >= today && x.returnBy <= addDays(today, 14)) {
-      items.push({ key: `r-${x.id}`, receiptId: x.receiptId, title: x.itemName, detail: `Return to ${x.merchant ?? "store"}`, date: x.returnBy, kind: "return" });
+      items.push({ key: `r-${x.id}`, href: `/receipts/${x.receiptId}`, title: x.itemName, detail: `Return to ${x.merchant ?? "store"}`, date: x.returnBy, kind: "return" });
     }
     if (x.warrantyUntil && x.warrantyUntil >= today && x.warrantyUntil <= addDays(today, 60)) {
-      items.push({ key: `w-${x.id}`, receiptId: x.receiptId, title: x.itemName, detail: "Warranty ends", date: x.warrantyUntil, kind: "warranty" });
+      items.push({ key: `w-${x.id}`, href: `/receipts/${x.receiptId}`, title: x.itemName, detail: "Warranty ends", date: x.warrantyUntil, kind: "warranty" });
     }
+  }
+
+  // Packed and waiting by the door, however far off the last day is.
+  const returns = await openReturns(userId);
+  for (const x of returns) {
+    if (x.stage === "to_drop" && !x.asks) items.push({ key: `s-${x.id}`, href: `/returns/${x.id}`, title: x.title, detail: x.takeTo ? `Take it to ${x.takeTo}` : `Send it back${x.store ? ` to ${x.store}` : ""}`, date: x.sendBy, kind: "send" });
   }
 
   const series = await db
@@ -96,7 +103,9 @@ export async function upcoming(userId: string) {
     .where(and(eq(schema.recurringSeries.dismissed, false), gte(schema.recurringSeries.nextExpected, today), lte(schema.recurringSeries.nextExpected, addDays(today, 10))))
     .orderBy(asc(schema.recurringSeries.nextExpected));
   return {
-    items: items.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6),
+    items: items.sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999")).slice(0, 6),
+    /** Returns with something to answer: has the refund come? */
+    asking: returns.filter((x) => x.asks),
     charges: series.map((s) => ({ id: s.id, name: s.merchantName, date: s.nextExpected!, cents: s.avgAmountCents, subscription: s.isSubscription })),
   };
 }

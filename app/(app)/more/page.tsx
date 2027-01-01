@@ -1,16 +1,17 @@
-import { BarChart3, Camera, ChevronRight, ClipboardCheck, CreditCard, Download, Landmark, PiggyBank, Settings, ShieldCheck, Store, Trash2 } from "lucide-react";
+import { BarChart3, Camera, ChevronRight, ClipboardCheck, CreditCard, Download, Landmark, PiggyBank, RotateCcw, Settings, ShieldCheck, Store, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { Avatar } from "@/components/Badges";
 import { Group, NavRow } from "@/components/Grouped";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { reviewCount } from "@/lib/receipts/queries";
+import { openReturns } from "@/lib/send-backs";
 import { requireUser } from "@/lib/session";
 
 export const metadata = { title: "More" };
 
 export default async function MorePage() {
   const user = await requireUser();
-  const n = user.role === "viewer" ? 0 : await reviewCount(user.id);
+  const [n, returns] = user.role === "viewer" ? [0, []] : await Promise.all([reviewCount(user.id), openReturns(user.id)]);
   const role = user.role[0]!.toUpperCase() + user.role.slice(1);
   return (
     <>
@@ -31,7 +32,8 @@ export default async function MorePage() {
           {user.role !== "viewer" && <NavRow href="/scan" icon={Camera} tile="indigo" label="Added today" detail="Add photos or a PDF here too" />}
           {user.role !== "viewer" && <NavRow href="/review" icon={ClipboardCheck} tile="orange" label="To check" badge={n} />}
           <NavRow href="/budgets" icon={PiggyBank} tile="blue" label="Budgets" />
-          <NavRow href="/warranties" icon={ShieldCheck} tile="teal" label="Warranties & returns" />
+          <NavRow href="/returns" icon={RotateCcw} tile="teal" label="Returns" badge={returns.filter((x) => x.asks).length} />
+          <NavRow href="/warranties" icon={ShieldCheck} tile="green" label="Warranties" />
         </Group>
 
         <Group title="Records" id="g-records">
