@@ -11,6 +11,7 @@ export function standing(x: ReturnRow, today: string): { text: string; chip: str
   const amount = x.expectedCents ? money(x.expectedCents) : null;
   if (x.asks === "again") return { text: `${x.store ?? "The store"} charged ${x.refundedCents ? money(x.refundedCents) : "it"} again`, chip: null, tone: "warn" };
   if (x.outcome) return { text: [DONE[x.outcome], x.outcome === "refunded" && x.refundedCents && money(x.refundedCents), x.closedOn && formatDate(x.closedOn, "day")].filter(Boolean).join(" · "), chip: null, tone: x.outcome === "refunded" ? "good" : "plain" };
+  if (x.asks === "found") return { text: `${x.store ?? "The store"} gave back ${x.foundCents ? money(x.foundCents) : "money"}. For this?`, chip: null, tone: "warn" };
   if (x.asks === "which") return { text: "Which return is this receipt for?", chip: null, tone: "warn" };
   if (x.stage === "waiting") {
     const waited = relativeDays(x.droppedOn!, today);

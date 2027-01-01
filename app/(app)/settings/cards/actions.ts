@@ -5,6 +5,8 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { getAccount, rematch, whileNotMatching } from "@/lib/bank";
 import { db, schema } from "@/lib/db";
+import { bringInAll } from "@/lib/plaid/accounts";
+import { syncSoon } from "@/lib/plaid/sync";
 import { cardsChanged } from "@/lib/receipts/changed";
 import { assertUser, AuthError } from "@/lib/session";
 
@@ -42,7 +44,7 @@ export async function saveAccount(raw: AccountInput): Promise<ActionResult> {
     // What it is doesn't change later: a checking account can't turn into a card everyone sees.
     const kind = was?.kind ?? v.kind;
     const mine = !was || was.addedById === user.id;
-    const visibility = kind === "card" ? "household" : mine ? (v.shared ? "household" : "private") : was!.visibility;
+    const visibility = was?.onlyRefunds ? "private" : kind === "card" ? "household" : mine ? (v.shared ? "household" : "private") : was!.visibility;
     const last4s = [...new Set(v.last4s)];
     const values = { name: v.name, last4s, holderId: holder?.id ?? null, visibility };
     await db.transaction(async (tx) => {
@@ -54,6 +56,21 @@ export async function saveAccount(raw: AccountInput): Promise<ActionResult> {
         if (visibility === "household" && left.length !== other.last4s.length) await tx.update(a).set({ last4s: left }).where(eq(a.id, other.id));
       }
     });
+    await cardsChanged();
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** One that only noticed refunds: from now on with all its charges. */
+export async function bringIn(id: string): Promise<ActionResult> {
+  try {
+    const user = await assertUser("member");
+    const connectionId = await bringInAll(user.id, uuid.parse(id));
+    if (!connectionId) return { ok: false, error: "That card isn’t connected any more." };
+    await syncSoon(connectionId);
     await cardsChanged();
     refresh();
     return { ok: true };

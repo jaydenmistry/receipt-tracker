@@ -6,7 +6,7 @@ import { toast } from "@/components/Toaster";
 import { goToBank } from "./actions";
 
 /** Leaves for Plaid's page. With `again`, to sign in once more at a bank that's here already. */
-export function ConnectButton({ again, label = "Continue to Plaid", className = "btn-primary h-auto min-h-12 w-full py-2 text-body" }: { again?: string; label?: string; className?: string }) {
+export function ConnectButton({ again, forRefunds = false, label = "Continue to Plaid", className = "btn-primary h-auto min-h-12 w-full py-2 text-body" }: { again?: string; /** They only want refunds noticed. */ forRefunds?: boolean; label?: string; className?: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <button
@@ -15,7 +15,7 @@ export function ConnectButton({ again, label = "Continue to Plaid", className = 
       disabled={busy}
       onClick={async () => {
         setBusy(true);
-        const r = await goToBank(again).catch(() => ({ ok: false as const, error: "No connection. Try again." }));
+        const r = await goToBank(again, forRefunds).catch(() => ({ ok: false as const, error: "No connection. Try again." }));
         if (r.ok) return window.location.assign(r.url); // stays busy until the page is gone
         setBusy(false);
         toast({ message: r.error, tone: "error" });

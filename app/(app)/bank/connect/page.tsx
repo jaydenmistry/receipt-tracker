@@ -1,4 +1,4 @@
-import { Building2, Check, EyeOff, KeyRound, Loader2 } from "lucide-react";
+import { Building2, Check, EyeOff, KeyRound, Loader2, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/PageHeader";
@@ -12,10 +12,12 @@ import { SetupForm } from "./SetupForm";
 export const metadata = { title: "Connect a bank" };
 
 /** Before leaving for the bank, and where Plaid sends people back to. */
-export default async function ConnectPage({ searchParams }: { searchParams: Promise<{ back?: string }> }) {
+export default async function ConnectPage({ searchParams }: { searchParams: Promise<{ back?: string; for?: string }> }) {
   const user = await requireUser("member");
   if (!env.plaid) notFound();
-  const { back } = await searchParams;
+  const { back, for: what } = await searchParams;
+  /** From Returns: to have refunds noticed, and nothing else. */
+  const refunds = what === "refunds";
   let done: Awaited<ReturnType<typeof finishLinks>> | null = null;
   let setup: Awaited<ReturnType<typeof toSetUp>> = null;
   let trouble = false;
@@ -26,14 +28,14 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
     console.error(err);
     trouble = true;
   }
-  const head = (title: string, subtitle?: string) => <PageHeader title={title} subtitle={subtitle} back={{ href: "/bank", label: "Bank charges" }} />;
+  const head = (title: string, subtitle?: string) => <PageHeader title={title} subtitle={subtitle} back={refunds || setup?.forRefunds ? { href: "/returns", label: "Returns" } : { href: "/bank", label: "Bank charges" }} />;
 
   if (setup)
     return (
       <>
-        {head(setup.bank, setup.more ? "There’s something new here. Bring in its charges?" : "Connected. Choose what to bring in.")}
+        {head(setup.bank, setup.more ? "There’s something new here. Bring it in?" : setup.forRefunds ? "Connected. Choose where your refunds go." : "Connected. Choose what to bring in.")}
         <PageBody narrow>
-          <SetupForm key={setup.id} id={setup.id} more={setup.more} accounts={setup.accounts} />
+          <SetupForm key={setup.id} id={setup.id} more={setup.more} forRefunds={setup.forRefunds} accounts={setup.accounts} />
         </PageBody>
       </>
     );
@@ -74,11 +76,16 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
   const points = [
     [KeyRound, "You sign in on Plaid, a service most money apps use. Receipts never sees your bank password."],
     [Building2, "Plaid can then read your accounts and charges there. It can’t move money for this app."],
-    [EyeOff, "Card charges are shown to the household. Checking and savings accounts stay private to you unless you share them."],
+    ...(refunds
+      ? ([
+          [EyeOff, "We keep refunds and nothing else. What you buy is dropped as it comes in, and nobody here sees it."],
+          [RotateCcw, "When a store pays for something that was sent back, that return is done. If we aren’t sure what a refund is for, the family is asked."],
+        ] as const)
+      : ([[EyeOff, "Card charges are shown to the household. Checking and savings accounts stay private to you unless you share them."]] as const)),
   ] as const;
   return (
     <>
-      {head("Connect a bank", "New charges come in by themselves and find their receipts.")}
+      {refunds ? head("Notice refunds", "Connect the card your refunds go to, and nobody has to keep looking.") : head("Connect a bank", "New charges come in by themselves and find their receipts.")}
       <PageBody narrow>
         <div className="space-y-5">
           {back && done?.cancelled && <p className="rounded-2xl bg-warn-soft px-4 py-3 text-callout text-warn">Nothing was connected. You can try again.</p>}
@@ -94,7 +101,7 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
               Connected already: {banks.map((b) => b.bank).join(", ")}. One sign-in covers every card and account you have at a bank. If one is missing, allow it for Plaid on the bank’s own website, and it comes in here by itself.
             </p>
           )}
-          <ConnectButton />
+          <ConnectButton forRefunds={refunds} />
         </div>
       </PageBody>
     </>

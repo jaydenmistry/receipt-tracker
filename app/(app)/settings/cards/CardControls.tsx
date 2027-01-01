@@ -9,7 +9,7 @@ import { SwitchField } from "@/components/Switch";
 import { toast } from "@/components/Toaster";
 import { plural } from "@/lib/format";
 import { removeUpload } from "../../bank/actions";
-import { type AccountInput, type ActionResult, removeAccount, saveAccount } from "./actions";
+import { type AccountInput, type ActionResult, bringIn, removeAccount, saveAccount } from "./actions";
 
 interface Account {
   id: string;
@@ -22,6 +22,7 @@ interface Account {
   mine: boolean;
   charges: number;
   connected: boolean;
+  onlyRefunds: boolean;
   uploads: { id: string; added: number; days: string }[];
 }
 interface Seen {
@@ -49,7 +50,7 @@ export function CardControls({ accounts, numbers, people, userId }: { accounts: 
             <span className="truncate">{a.name}</span>
             {a.visibility === "private" && <PrivateBadge />}
           </span>
-          <span className="block truncate text-footnote text-ink-2">{[a.last4s[0] && dots(a.last4s[0]), a.holderName, plural(a.charges, "charge"), a.connected && "connected"].filter(Boolean).join(" · ")}</span>
+          <span className="block truncate text-footnote text-ink-2">{[a.last4s[0] && dots(a.last4s[0]), a.holderName, a.onlyRefunds ? "only notices refunds" : plural(a.charges, "charge"), a.connected && "connected"].filter(Boolean).join(" · ")}</span>
         </span>
         <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
       </button>
@@ -95,6 +96,7 @@ function AccountSheet({ account, kind, seen, cards, open, onClose, people, userI
   const [holderId, setHolderId] = useState(account ? (account.holderId ?? "") : userId);
   const [shared, setShared] = useState(account?.visibility === "household");
   const [removing, setRemoving] = useState<"account" | string | null>(null);
+  const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const run = (job: () => Promise<ActionResult>, message: string, close = true) =>
@@ -128,7 +130,7 @@ function AccountSheet({ account, kind, seen, cards, open, onClose, people, userI
       open={open}
       onClose={onClose}
       title={account ? account.name : seen ? `Card ${dots(seen.last4)}` : kind === "card" ? "New card" : "New account"}
-      description={account ? plural(account.charges, "charge") : undefined}
+      description={account ? (account.onlyRefunds ? "Only here to notice refunds. Nobody sees what else is on it." : plural(account.charges, "charge")) : undefined}
       footer={
         <button type="submit" form={`${id}-form`} className="btn-primary h-12 w-full text-body" disabled={pending || !name.trim()}>
           {pending && <Loader2 size={16} className="animate-spin" aria-hidden />} Save
@@ -208,7 +210,7 @@ function AccountSheet({ account, kind, seen, cards, open, onClose, people, userI
                 </button>
               </div>
             </div>
-            {kind === "checking" && (!account || account.mine) && (
+            {kind === "checking" && (!account || account.mine) && !account?.onlyRefunds && (
               <SwitchField label="Share with the household" detail="Off: only you see its charges" checked={shared} onChange={setShared} />
             )}
           </div>
@@ -231,6 +233,24 @@ function AccountSheet({ account, kind, seen, cards, open, onClose, people, userI
               ))}
             </ul>
           </section>
+        )}
+        {account?.onlyRefunds && account.connected && !opening && (
+          <button type="button" className="btn-secondary w-full" onClick={() => setOpening(true)}>
+            Bring in all its charges
+          </button>
+        )}
+        {account && opening && (
+          <div role="alertdialog" aria-label="Bring in all its charges?" className="space-y-3 rounded-2xl bg-surface-2 px-4 py-3">
+            <p className="text-callout">{kind === "card" ? "Everyone in the household will see what’s bought with it, from the last 30 days on." : "Its charges from the last 30 days on come in. Only you see them, unless you share it."}</p>
+            <div className="flex gap-2">
+              <button type="button" className="btn-secondary flex-1" onClick={() => setOpening(false)}>
+                Keep it as it is
+              </button>
+              <button type="button" className="btn-primary flex-1" disabled={pending} onClick={() => run(() => bringIn(account.id), "Its charges come in within a minute or two")}>
+                Bring them in
+              </button>
+            </div>
+          </div>
         )}
         {account && (
           <button type="button" className="btn-secondary w-full text-bad" onClick={() => setRemoving("account")}>

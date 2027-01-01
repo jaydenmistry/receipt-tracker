@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
-import { BadgeDollarSign, BellRing, Camera, PackageCheck } from "lucide-react";
+import { BadgeDollarSign, BellRing, Camera, CreditCard, PackageCheck } from "lucide-react";
 import { Group, NavRow } from "@/components/Grouped";
 import { PageBody, PageHeader } from "@/components/PageHeader";
 import { db, schema } from "@/lib/db";
+import { env } from "@/lib/env";
 import { formatDate, plural } from "@/lib/format";
 import { addDays } from "@/lib/receipts/derive";
 import { todayIso } from "@/lib/receipts/extract";
@@ -28,14 +29,20 @@ const STEPS = [
 export default async function ReturnsPage() {
   const user = await requireUser();
   const today = todayIso();
-  const [all, tracked, phones] = await Promise.all([listReturns(user.id), trackedItems(user.id, today), db.$count(schema.pushSubscriptions, eq(schema.pushSubscriptions.userId, user.id))]);
   const editable = user.role !== "viewer";
+  const [all, tracked, phones, banks] = await Promise.all([
+    listReturns(user.id),
+    trackedItems(user.id, today),
+    db.$count(schema.pushSubscriptions, eq(schema.pushSubscriptions.userId, user.id)),
+    db.$count(schema.bankConnections, eq(schema.bankConnections.userId, user.id)),
+  ]);
+  /** What would save them from having to look: reminders, and their card being watched. */
+  const offers = all.some((x) => x.stage !== "done") ? { reminders: phones === 0, refunds: editable && env.plaid !== null && banks === 0 } : { reminders: false, refunds: false };
   const asking = all.filter((x) => x.asks);
   const rest = all.filter((x) => !x.asks);
   const toDrop = rest.filter((x) => x.stage === "to_drop");
   const waiting = rest.filter((x) => x.stage === "waiting");
   const done = rest.filter((x) => x.stage === "done");
-  const open = asking.length + toDrop.length + waiting.length;
   // Also the ones whose day has passed: they may well be in the car.
   const canDrop = all.filter((x) => x.stage === "to_drop").map((x) => ({ id: x.id, title: x.title, thumbId: x.thumbId, detail: [x.store, x.sendBy && `by ${formatDate(x.sendBy, "day")}`].filter(Boolean).join(" · ") }));
   const item = (x: ReturnRow) => <ReturnItem key={x.id} x={x} today={today} />;
@@ -86,9 +93,10 @@ export default async function ReturnsPage() {
           </Group>
         )}
 
-        {open > 0 && phones === 0 && (
+        {(offers.reminders || offers.refunds) && (
           <Group>
-            <NavRow href="/settings/notifications" icon={BellRing} tile="orange" label="Get reminders on your phone" detail="Before the last day, and when a refund is late" />
+            {offers.reminders && <NavRow href="/settings/notifications" icon={BellRing} tile="orange" label="Get reminders on your phone" detail="Before the last day, and when a refund is late" />}
+            {offers.refunds && <NavRow href="/bank/connect?for=refunds" icon={CreditCard} tile="blue" label="Notice refunds on your card" detail="Nobody sees what else is on it" />}
           </Group>
         )}
 

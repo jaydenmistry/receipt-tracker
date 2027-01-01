@@ -19,7 +19,7 @@ function detail(b: ConnectionView): string {
 
 export default async function CardsPage() {
   const user = await requireUser("member");
-  const [accounts, numbers, people, banks] = await Promise.all([listAccounts(user.id), unclaimedNumbers(user.id), householdPeople(), env.plaid ? listConnections(user.id) : null]);
+  const [accounts, numbers, people, banks] = await Promise.all([listAccounts(user.id, true), unclaimedNumbers(user.id), householdPeople(), env.plaid ? listConnections(user.id) : null]);
   return (
     <>
       <PageHeader title="Cards and accounts" back={{ href: "/settings", label: "Settings" }} />

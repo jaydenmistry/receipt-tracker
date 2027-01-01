@@ -12,7 +12,7 @@ import { centsToInput, formatDate, money, parseMoney, plural, relativeDays } fro
 import type { ReturnView } from "@/lib/send-backs";
 import { linksFor } from "@/lib/send-backs/links";
 import { ASK_AFTER } from "@/lib/send-backs/logic";
-import { chargeIsFine, chooseWhich, endReturn, refundCame, refundIs, reopen, type Result, waitMore } from "../actions";
+import { chargeIsFine, chooseWhich, endReturn, refundCame, refundIs, refundIsnt, reopen, type Result, waitMore } from "../actions";
 import { DropOffButton } from "../DropOffButton";
 import type { ToDrop } from "../DropOffSheet";
 
@@ -80,7 +80,7 @@ export function NextStep({ x, items, file, userId, today, yesterday }: { x: Retu
   );
   const money_ = sheet.key > 0 && <RefundSheet key={sheet.key} id={x.id} expected={x.expectedCents} today={today} open={sheet.open} onClose={() => setSheet((s) => ({ ...s, open: false }))} />;
   const found = x.maybe.length > 0 && (
-    <Ask tone="accent" title={x.maybe.length > 1 ? "Is one of these the refund?" : "Is this the refund?"} text={x.expectedCents ? `It isn’t exactly ${amount}.` : undefined}>
+    <Ask tone="accent" title={x.maybe.length > 1 ? "Is one of these the refund?" : "Is this the refund?"} text={x.expectedCents ? `${Store} gave this back. It should be ${amount}.` : `${Store} gave this back after it was dropped off.`}>
       <div className="space-y-2">
         {x.maybe.map((y) => (
           <button key={y.id} type="button" className="btn-secondary h-auto min-h-14 w-full justify-between gap-3 px-4 py-2 text-left" disabled={pending} onClick={() => (buzz("done"), run(() => refundIs(x.id, y.id), `${money(y.cents)} is back`, undo))}>
@@ -90,9 +90,12 @@ export function NextStep({ x, items, file, userId, today, yesterday }: { x: Retu
                 {formatDate(y.date, "day")} · {y.on}
               </span>
             </span>
-            <span className="shrink-0 text-accent">It’s this one</span>
+            <span className="shrink-0 text-accent">{x.maybe.length > 1 ? "It’s this one" : "Yes"}</span>
           </button>
         ))}
+        <button type="button" className="btn-ghost w-full text-accent" disabled={pending} onClick={() => run(() => refundIsnt(x.id, x.maybe.map((y) => y.id)), "OK. We keep looking.")}>
+          No, that’s for something else
+        </button>
       </div>
     </Ask>
   );
@@ -132,6 +135,9 @@ export function NextStep({ x, items, file, userId, today, yesterday }: { x: Retu
       buttons
     );
   }
+
+  // Something came in: that's the question now, not whether it's late.
+  if (x.asks === "found" && found) return found;
 
   if (x.asks === "late")
     return (

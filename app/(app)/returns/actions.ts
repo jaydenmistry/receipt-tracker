@@ -7,7 +7,7 @@ import { parseMoney } from "@/lib/format";
 import { canEdit, findReceipt } from "@/lib/receipts/access";
 import { validDate } from "@/lib/receipts/derive";
 import { todayIso } from "@/lib/receipts/extract";
-import { addReturn, closeReturn, deleteReturn, dropOff, expect, filePaper, makeReceipt, notYet, type ReturnFields, reopenReturn, restoreReturn, saveReturn, sayWhich, setReturnPrivate, settleAgain, takeRefund, undoDropOff } from "@/lib/send-backs";
+import { addReturn, closeReturn, deleteReturn, dropOff, expect, filePaper, makeReceipt, notThis, notYet, type ReturnFields, reopenReturn, restoreReturn, saveReturn, sayWhich, setReturnPrivate, settleAgain, takeRefund, undoDropOff } from "@/lib/send-backs";
 import { OUTCOMES } from "@/lib/send-backs/logic";
 import { lookForRefunds } from "@/lib/send-backs/money";
 import { BLANK } from "@/lib/send-backs/paper";
@@ -113,6 +113,11 @@ export async function refundCame(id: string, amount: string, on: string): Promis
 /** One of the refunds the page found. */
 export async function refundIs(id: string, moneyId: string): Promise<Result> {
   return act((userId) => takeRefund(userId, uuid.parse(id), uuid.parse(moneyId)));
+}
+
+/** None of the ones it found. */
+export async function refundIsnt(id: string, moneyIds: string[]): Promise<Result> {
+  return act((userId) => notThis(userId, uuid.parse(id), z.array(uuid).min(1).max(20).parse(moneyIds)));
 }
 
 /** Over without money: kept, or they sent another one. */

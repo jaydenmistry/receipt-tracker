@@ -70,7 +70,7 @@ export default async function ReturnPage({ params }: { params: Promise<{ id: str
         back={{ href: "/returns", label: "Returns" }}
       />
       <PageBody narrow className="space-y-6">
-        {editable && (x.asks === "ask" || x.asks === "late" || x.asks === "which" || x.asks === "again" || x.asks === "overdue") && <NextStep x={x} items={items} file={file} userId={user.id} today={today} yesterday={addDays(today, -1)} />}
+        {editable && x.asks && <NextStep x={x} items={items} file={file} userId={user.id} today={today} yesterday={addDays(today, -1)} />}
         <Steps steps={stepsOf(x, today)} />
         {editable && !x.asks && <NextStep x={x} items={items} file={file} userId={user.id} today={today} yesterday={addDays(today, -1)} />}
         <ReturnPhotos id={x.id} slip={x.slip} proof={x.proof} went={x.droppedOn !== null} editable={editable} />
