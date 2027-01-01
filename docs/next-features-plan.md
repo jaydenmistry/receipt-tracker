@@ -159,8 +159,16 @@ waiting for the refund, done. They're no receipts: nothing in `send_backs` count
   when it could be for any of several, it asks.
 - **The refund:** the slip has no price and no order number. They say what should come back, or pick the charge it was
   paid with. Then the same amount from the same store on a card that's here settles it (`lib/send-backs/money.ts`), or a
-  refund receipt does. Most of their refunds go to cards that aren't here: those are asked about after 14 days, and after
+  refund receipt does. Refunds on cards that aren't here are asked about after 14 days, and after
   30, Amazon's own limit, the page has the proof as a PDF and where to contact them.
+- **A likely refund** is asked about right away: money from the same store, after it was dropped off, when nobody said how
+  much it should be or it's somewhat less. Each is offered to one return. Nothing from a private account is.
+- **A card only for refunds:** most refunds go to their parents' cards, and a connected card shows everyone what's bought
+  with it. So a card or account can be connected just to notice refunds (Returns → Notice refunds on your card, or a
+  switch while connecting). `bank_accounts.only_refunds`: `lib/plaid/sync.ts` keeps its refunds and a charge that takes
+  one back, and drops the rest as it comes in. It's for everyone's returns, which then say "on Ingrid's card", and it's
+  nowhere among the bank charges. Settings → Cards and accounts can open it up later. Each bank takes one of the 10
+  connections on Plaid's free plan.
 - **Afterwards:** Amazon can refund as soon as the thing is scanned and charge it again if it never arrives. A second
   charge of the same amount within 60 days is pointed out.
 - **Reminders** go to everyone at home, for a private one only to whoever added it: a week and two days before the last
