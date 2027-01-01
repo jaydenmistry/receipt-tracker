@@ -75,6 +75,7 @@ it("is called by what's in it", () => {
   expect(titleOf({ store: "Amazon", items: [item("Desk lamp"), item("Mug"), item("Rug")] })).toBe("Desk lamp and 2 more");
   expect(titleOf({ store: "Amazon", items: [] })).toBe("Return to Amazon");
   expect(titleOf({ store: null, items: [] })).toBe("Return");
+  expect(titleOf({ store: null, items: [], asksWhich: true })).toBe("Drop-off receipt");
 });
 
 describe("which return a paper is about", () => {
@@ -114,6 +115,9 @@ describe("which return a paper is about", () => {
   it("one drop-off receipt can name several", () => {
     const list = [known("a", { items: [item("Desk lamp")] }), known("b", { items: [item("Bath towels", "QUICK DRY BATH TOWELS 4 PK")] }), known("c", { items: [item("Garden hose")] })];
     expect(aboutWhich(paper("drop_off", { items: [item("DESK LAMP BRASS"), item("BATH TOWELS")] }), list)).toEqual({ sure: ["a", "b"], maybe: [] });
+    // With the number of only one of them.
+    const numbered = [known("a", { returnNumber: "111" }), known("b", { returnNumber: "222", items: [item("Bath towels")] }), known("c", { returnNumber: "333" })];
+    expect(aboutWhich(paper("drop_off", { returnNumber: "111", items: [item("DESK LAMP"), item("BATH TOWELS")] }), numbered)).toEqual({ sure: ["a", "b"], maybe: [] });
     // It says what's in it, and that isn't here.
     expect(aboutWhich(paper("drop_off", { items: [item("Running shoes")] }), list)).toEqual(NONE);
   });

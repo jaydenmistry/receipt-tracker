@@ -1,7 +1,7 @@
 import type { BrowserContext, Page } from "playwright/test";
 import pg from "pg";
 import sharp from "sharp";
-import { e2eEnv } from "./env.mjs";
+import { e2eEnv, ORIGIN } from "./env.mjs";
 import { added, expect, joinAs, sheet, sql, swipe, test, toast } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -36,7 +36,7 @@ async function receipt(store: string, daysAgo: number, total: number, lines: Lin
 }
 /** Gives a made-up receipt a photo: one that's uploaded like any other, then moved over. */
 async function withPhoto(id: string, shade: number) {
-  const res = await context.request.post("/api/receipts", { headers: { origin: "http://localhost:3200" }, multipart: { files: { name: "p.jpg", mimeType: "image/jpeg", buffer: await photo(shade) }, visibility: "private" } });
+  const res = await context.request.post("/api/receipts", { headers: { origin: ORIGIN }, multipart: { files: { name: "p.jpg", mimeType: "image/jpeg", buffer: await photo(shade) }, visibility: "private" } });
   const made = ((await res.json()) as { receipts: { id: string }[] }).receipts[0]!.id;
   const [f] = await sql<{ id: string }>("update receipt_files set receipt_id = $1 where receipt_id = $2 returning id", [id, made]);
   await sql("delete from receipts where id = $1", [made]);
@@ -50,8 +50,8 @@ test("a return finds its purchase, and the money goes back to whoever it was for
   await sql(`update receipts set split_mode = 'even', split_at = now(), paid_by_id = owner_id where id = $1`, [bought.id]);
   await sql(`insert into receipt_shares (receipt_id, contact_id, position) select $1, id, 0 from contacts where name = 'Hazel Park'`, [bought.id]);
   await sql(`insert into warranties (receipt_id, line_item_id, item_name, return_by) values ($1, $2, 'Toaster', current_date + 5)`, [bought.id, bought.lines[0]]);
-  await page.goto("/warranties");
-  const open = page.locator("section", { has: page.getByRole("heading", { name: /^Return windows/ }) }).getByText("Toaster");
+  await page.goto("/returns");
+  const open = page.locator("section", { has: page.getByRole("heading", { name: "You can still return" }) }).getByText("Toaster");
   await expect(open).toBeVisible();
 
   const back = await receipt("Juniper Goods", 2, -2675, [["TOASTER 2 SLICE", -2488, true]], unsure);
@@ -71,8 +71,8 @@ test("a return finds its purchase, and the money goes back to whoever it was for
   await expect(page.locator("#g-items").locator("..").getByText("Returned")).toHaveCount(1);
   await shot(page, "returned-purchase");
 
-  await page.goto("/warranties");
-  await expect(page.getByText(/^Past and done/)).toBeVisible();
+  await page.goto("/returns");
+  await expect(page.locator("section", { has: page.getByRole("heading", { name: "Done", exact: true }) })).toContainText("Toaster");
   await expect(open).toHaveCount(0);
   await page.goto("/payback");
   await expect(page.getByRole("link", { name: /Hazel owes you/ })).toContainText("$5.34");
@@ -272,25 +272,25 @@ test("kept it, returned it, and changed their mind", async () => {
   const { id } = await receipt("Birch Audio", 10, 9900, [["OVER EAR HDPH", 9900]]);
   await sql("insert into warranties (receipt_id, item_name, return_by, warranty_until) values ($1, 'Birch earbuds', current_date + 4, current_date + 900)", [id]);
   const kept = async () => (await sql<{ status: string; settled: boolean }>("select status, return_closed_at is not null settled from warranties where receipt_id = $1", [id]))[0]!;
-  await page.goto("/warranties");
+  await page.goto("/returns");
   const section = (name: RegExp) => page.locator("section", { has: page.getByRole("heading", { name }) });
-  const open = section(/^Return windows/).getByRole("listitem").filter({ hasText: "Birch earbuds" });
+  const open = section(/^You can still return/).getByRole("listitem").filter({ hasText: "Birch earbuds" });
   const covered = section(/^Under warranty/).getByRole("listitem").filter({ hasText: "Birch earbuds" });
   await expect(open).toContainText("4 days left");
-  await expect(covered).not.toContainText("days left"); // years away: the date says enough
   await shot(page, "returns-open");
   await open.getByRole("button", { name: "I returned it" }).tap();
   await expect(toast(page)).toContainText("Add the refund receipt too");
   await expect(open).toHaveCount(0);
-  await expect(covered).toHaveCount(0);
-  expect((await kept()).status).toBe("returned");
+  await expect.poll(async () => (await kept()).status).toBe("returned");
   await toast(page).getByRole("button", { name: "Undo" }).tap();
   await expect(open).toBeVisible();
 
   await open.getByRole("button", { name: "I kept it" }).tap();
   await expect(open).toHaveCount(0);
-  await expect(covered).toBeVisible();
   await expect.poll(kept).toEqual({ status: "active", settled: true });
+  await page.goto("/warranties");
+  await expect(covered).toBeVisible();
+  await expect(covered).not.toContainText("days left"); // years away: the date says enough
   await page.goto(`/receipts/${id}`);
   await expect(page.getByRole("button", { name: "I kept it" })).toHaveCount(0);
   await page.getByRole("button", { name: "Stop tracking" }).tap();

@@ -21,7 +21,7 @@ function older() {
 test("the app works on phones a few years behind", async ({ page }) => {
   test.setTimeout(60_000);
   await (page.context() as BrowserContext).addInitScript(older);
-  const pages = ["/", "/receipts", "/receipts?q=milk", "/review", "/scan", "/payback", "/budgets", "/insights", "/stores", "/bank", "/warranties", "/taxes", "/exports", "/more", "/settings", "/settings/account"];
+  const pages = ["/", "/receipts", "/receipts?q=milk", "/review", "/scan", "/payback", "/budgets", "/insights", "/stores", "/bank", "/returns", "/warranties", "/taxes", "/exports", "/more", "/settings", "/settings/account"];
   for (const path of pages) {
     await page.goto(path);
     expect(await page.evaluate(() => "groupBy" in Map), path).toBe(false);
