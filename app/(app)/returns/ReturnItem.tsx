@@ -23,7 +23,7 @@ export function standing(x: ReturnRow, today: string): { text: string; chip: str
   if (!x.sendBy) return { text: place, chip: null, tone: "plain" };
   const left = relativeDays(today, x.sendBy);
   if (left < 0) return { text: `Did it go back? The last day was ${formatDate(x.sendBy, "day")}`, chip: null, tone: "warn" };
-  return { text: `${place} by ${formatDate(x.sendBy, "day")}`, chip: left === 0 ? "Today" : left === 1 ? "Tomorrow" : `${left} days left`, tone: left <= 7 ? "warn" : "plain" };
+  return { text: `${place} by ${formatDate(x.sendBy, "day")}`, chip: left === 0 ? "Today" : left === 1 ? "Tomorrow" : `${left} days`, tone: left <= 7 ? "warn" : "plain" };
 }
 
 /** One return in a list: its slip, what it is, and where it stands. */
@@ -42,13 +42,18 @@ export function ReturnItem({ x, today }: { x: ReturnRow; today: string }) {
       )}
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
         <span className="min-w-0 flex-[1_1_9rem]">
-          <span className="line-clamp-2 text-body">
-            {x.title}
-            {x.isPrivate && <Lock size={13} className="mb-0.5 ml-1.5 inline text-ink-3" aria-label="Private" />}
+          <span className="line-clamp-2 text-body">{x.title}</span>
+          <span className={`block text-footnote ${tone === "warn" && !chip ? "font-medium text-warn" : tone === "good" ? "text-good" : "text-ink-2"}`}>
+            {x.isPrivate && <Lock size={12} className="mr-1 mb-0.5 inline" aria-label="Private" />}
+            {text}
           </span>
-          <span className={`block text-footnote ${tone === "warn" && !chip ? "font-medium text-warn" : tone === "good" ? "text-good" : "text-ink-2"}`}>{text}</span>
         </span>
-        {chip && <span className={`chip shrink-0 ${tone === "warn" ? "bg-warn-soft text-warn" : "bg-surface-2 text-ink-2"}`}>{chip}</span>}
+        {chip && (
+          <span className={`chip shrink-0 ${tone === "warn" ? "bg-warn-soft text-warn" : "bg-surface-2 text-ink-2"}`}>
+            {chip}
+            {x.stage === "to_drop" && chip.endsWith("days") && <span className="sr-only"> left</span>}
+          </span>
+        )}
       </span>
       <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
     </Link>

@@ -77,8 +77,9 @@ export function reminderDue(x: Progress, today: string): { stage: string; about:
 }
 
 /** What to call it: what's going back, or failing that where to. */
-export function titleOf(x: { store: string | null; items: readonly SentItem[] }): string {
+export function titleOf(x: { store: string | null; items: readonly SentItem[]; asksWhich?: boolean }): string {
   const [first, ...rest] = x.items;
+  if (!first && x.asksWhich) return "Drop-off receipt";
   if (!first) return x.store ? `Return to ${x.store}` : "Return";
   return rest.length ? `${first.name} and ${rest.length} more` : first.name;
 }
@@ -147,9 +148,14 @@ export function aboutWhich(paper: Paper, known: readonly Known[]): { sure: strin
   const ids = (list: readonly Known[]) => list.map((x) => x.id);
   const none = { sure: [], maybe: [] };
   const numbered = known.filter((x) => sameNumber(x.returnNumber, paper.returnNumber) || sameNumber(x.trackingNumber, paper.trackingNumber));
-  if (numbered.length) return { sure: ids(numbered), maybe: [] };
+  const fits = known.filter((x) => !x.over && !x.asksWhich && (x.store === null || paper.store === null || sameStore(x.store, paper.store)));
+  if (numbered.length) {
+    // One receipt from the counter can have the number of one return, and the things of two.
+    const rest = paper.kind === "slip" ? [] : paper.items.filter((i) => !numbered.some((x) => sameThing(x.items, [i])));
+    return { sure: ids([...numbered, ...fits.filter((x) => !x.droppedOn && !numbered.includes(x) && sameThing(x.items, rest))]), maybe: [] };
+  }
   // Another number is another return, whatever's in it.
-  const open = known.filter((x) => !x.over && !x.asksWhich && !(bare(x.returnNumber) && bare(paper.returnNumber)) && (x.store === null || paper.store === null || sameStore(x.store, paper.store)));
+  const open = fits.filter((x) => !(bare(x.returnNumber) && bare(paper.returnNumber)));
   const alike = open.filter((x) => sameNumber(x.orderNumber, paper.orderNumber) || sameThing(x.items, paper.items));
 
   if (paper.kind === "slip") {

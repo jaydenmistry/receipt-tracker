@@ -522,6 +522,8 @@ export async function makeReceipt(userId: string, id: string): Promise<string | 
     await tx.insert(rf).values(files.map((y) => ({ ...copied(y), receiptId: id, kind: y.displayKey ? "page" : "pdf" })));
     await tx.insert(schema.receiptEvents).values({ receiptId: id, userId, type: "created", data: { pages: files.filter((y) => y.displayKey).length } });
     await tx.delete(s).where(eq(s.id, id));
+    // One still waiting its turn doesn't know it's a receipt.
+    await tx.delete(schema.jobs).where(and(eq(schema.jobs.type, "extract"), eq(schema.jobs.status, "pending"), sql`${schema.jobs.payload}->>'receiptId' = ${id}`));
     return id;
   });
   if (receiptId) await enqueue("extract", { receiptId, asReceipt: true }, { dedupeKey: `extract:${receiptId}`, maxAttempts: 4 });

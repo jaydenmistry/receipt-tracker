@@ -6,7 +6,12 @@ import { type Paper, sameStore } from "./logic";
 /** What Claude read on a return slip or a drop-off receipt, checked and tidied. Pure. */
 
 const line = (s: string | null | undefined, max = 120) => s?.replace(/\s+/g, " ").trim().slice(0, max) || null;
-const store = (s: string | null) => (line(s) ? tidyMerchantName(line(s)!) : null);
+/** "Amazon.com" is where it was bought, and "Amazon" what everyone calls it. */
+const store = (s: string | null) => {
+  const name = line(s)?.replace(/\.(com|net|org)$/i, "");
+  // USPS, CVS, REI: those are their names.
+  return name ? (/^[A-Z&]{2,4}$/.test(name) ? name : tidyMerchantName(name)) : null;
+};
 
 /** Nothing but the photo is known about it. */
 export const BLANK: Paper = { kind: "slip", store: null, items: [], sendBy: null, place: null, droppedOn: null, returnNumber: null, orderNumber: null, trackingNumber: null, cents: null };

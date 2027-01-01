@@ -65,7 +65,7 @@ export function Details({ x, file, editable }: { x: ReturnView; file: string; ed
           )
         )}
         {x.sendBy && <Row label="Last day">{formatDate(x.sendBy, "long")}</Row>}
-        {x.takeTo && <Row label="Take it to">{x.takeTo}</Row>}
+        {x.takeTo && <Row label={x.droppedOn ? "Dropped off at" : "Take it to"}>{x.takeTo}</Row>}
         {x.returnNumber && <CopyRow label="Return number" value={x.returnNumber} />}
         {x.orderNumber && <CopyRow label="Order number" value={x.orderNumber} />}
         {x.trackingNumber && <CopyRow label="Tracking number" value={x.trackingNumber} />}
@@ -264,7 +264,7 @@ function EditSheet({ x, open, onClose }: { x: ReturnView; open: boolean; onClose
           {field("orderNumber", "Order number", 60)}
           {field("trackingNumber", "Tracking", 60)}
         </div>
-        <div className={`${block} px-4 py-3`}>
+        <div className="rounded-2xl bg-surface-2 px-4 py-3">
           <label className="mb-1.5 block text-footnote font-semibold text-ink-2" htmlFor={`${id}-notes`}>
             Notes
           </label>

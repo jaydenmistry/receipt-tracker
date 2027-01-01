@@ -63,7 +63,7 @@ export default async function ReturnPage({ params }: { params: Promise<{ id: str
         title={x.title}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
-            {x.store ? `Back to ${x.store}` : "On its way back"}
+            {x.store ? `Back to ${x.store}` : x.asks === "which" && x.takeTo ? `From ${x.takeTo}` : "Going back to a store"}
             {x.isPrivate && <PrivateBadge />}
           </span>
         }
