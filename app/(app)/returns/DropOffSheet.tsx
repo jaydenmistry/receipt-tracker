@@ -63,9 +63,9 @@ export function DropOffSheet({ open, onClose, items, chosen, userId, today, yest
       } catch {
         return wrong("No connection, and this phone couldn’t keep the photo. Try again when you’re online.");
       }
+      // That it's waiting on the phone stays on screen until it's sent (components/UploadQueue).
       buzz("done");
-      onClose();
-      return void toast({ message: "No connection. The photo is kept on this phone, and goes up when you’re back online." });
+      return onClose();
     }
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;

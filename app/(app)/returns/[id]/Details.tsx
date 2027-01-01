@@ -10,7 +10,7 @@ import { toast } from "@/components/Toaster";
 import { centsToInput, formatDate, money, parseMoney } from "@/lib/format";
 import type { ReturnView } from "@/lib/send-backs";
 import { bringBack, endReturn, removeReturn, reopen, setExpected, setPrivate, turnIntoReceipt, updateReturn } from "../actions";
-import { useSaving } from "./NextStep";
+import { offline, useSaving } from "./NextStep";
 
 const row = "flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left text-body hover:bg-surface-2 active:bg-surface-2 disabled:opacity-60";
 const block = "divide-y divide-line overflow-hidden rounded-2xl bg-surface-2";
@@ -141,10 +141,16 @@ export function Details({ x, file, editable }: { x: ReturnView; file: string; ed
             disabled={pending || leaving}
             onClick={() =>
               leave(async () => {
-                // It leaves for the list right away: only a problem comes back here.
+                // Back to the list in the same round trip, sliding back: only a problem returns here.
                 toast({ message: `Deleted ${x.title}`, action: { label: "Undo", run: () => void bringBack(x.id) } });
-                const r = await removeReturn(x.id).catch(() => ({ ok: false as const, error: "No connection. Try again." }));
-                if (r && !r.ok) toast({ message: r.error, tone: "error" });
+                const root = document.documentElement;
+                root.dataset.nav = "back";
+                root.dataset.navTo = "/returns";
+                const r = await removeReturn(x.id).catch(offline);
+                if (!r || r.ok) return;
+                delete root.dataset.nav;
+                delete root.dataset.navTo;
+                toast({ message: r.error, tone: "error" });
               })
             }
           >
@@ -247,7 +253,7 @@ function EditSheet({ x, open, onClose }: { x: ReturnView; open: boolean; onClose
           e.preventDefault();
           setError(null);
           start(async () => {
-            const r = await updateReturn(x.id, v, x.items).catch(() => ({ ok: false as const, error: "No connection. Try again." }));
+            const r = await updateReturn(x.id, v, x.items).catch(offline);
             if (r.ok) onClose();
             else setError(r.error);
           });

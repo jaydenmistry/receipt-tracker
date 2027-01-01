@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, ExternalLink, Loader2 } from "lucide-react";
+import { unstable_rethrow } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { GetPdf } from "@/components/GetPdf";
 import { FieldRow, sheetInput } from "@/components/Grouped";
@@ -16,14 +17,18 @@ import { DropOffButton } from "../DropOffButton";
 import type { ToDrop } from "../DropOffSheet";
 
 const big = "btn-primary h-12 w-full text-body";
-const OFFLINE = { ok: false as const, error: "No connection. Try again when you’re online." };
+/** For a call that never got an answer. Going to another page comes back as an error as well, and isn't one. */
+export const offline = (err: unknown) => {
+  unstable_rethrow(err);
+  return { ok: false as const, error: "No connection. Try again when you’re online." };
+};
 
 /** Saves something, says so, and can take it back. */
 export function useSaving() {
   const [pending, start] = useTransition();
   const run = (job: () => Promise<Result>, said?: string, undo?: () => Promise<Result>) =>
     start(async () => {
-      const r = await job().catch(() => OFFLINE);
+      const r = await job().catch(offline);
       if (!r.ok) {
         buzz("wrong");
         return void toast({ message: r.error, tone: "error" });
