@@ -13,7 +13,7 @@ export function Steps({ steps }: { steps: Step[] }) {
     <ol className="card px-4 py-4">
       {steps.map((s, i) => (
         <li key={s.title} aria-current={s.state === "now" ? "step" : undefined} className="relative flex gap-3.5 pb-5 last:pb-0">
-          {i < steps.length - 1 && <span aria-hidden className={`absolute top-7 bottom-0 left-[13px] w-0.5 ${s.state === "done" ? "bg-accent" : "bg-line"}`} />}
+          {i < steps.length - 1 && <span aria-hidden className={`absolute top-7 bottom-0 left-[0.8125rem] w-0.5 ${s.state === "done" ? "bg-accent" : "bg-line"}`} />}
           <span aria-hidden className={`relative flex size-7 shrink-0 items-center justify-center rounded-full ${s.state === "done" ? "bg-accent text-accent-ink" : s.state === "now" ? "border-2 border-accent bg-surface" : "border-2 border-line bg-surface"}`}>
             {s.state === "done" && <Check size={16} strokeWidth={3} />}
             {s.state === "now" && <span className="size-2.5 rounded-full bg-accent" />}
