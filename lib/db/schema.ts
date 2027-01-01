@@ -19,6 +19,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { Outline, Quad } from "@/lib/photo/quad";
+import type { SentItem } from "@/lib/send-backs/logic";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 const created = () => ts("created_at").notNull().defaultNow();
@@ -935,6 +936,90 @@ export const jobs = pgTable(
   ],
 );
 
+/** Something going back to a store (lib/send-backs): from its slip, to the counter, to the money. */
+export const sendBacks = pgTable(
+  "send_backs",
+  {
+    /** The id its first photo was added under, so links from then still lead here. */
+    id: uuid("id").primaryKey().defaultRandom(),
+    store: text("store"),
+    items: jsonb("items").$type<SentItem[]>().notNull().default([]),
+    /** What the store looks it up by, as printed: "RMA ID". */
+    returnNumber: text("return_number"),
+    orderNumber: text("order_number"),
+    trackingNumber: text("tracking_number"),
+    /** Where to take it. */
+    takeTo: text("take_to"),
+    sendBy: date("send_by"),
+    /** What should come back. Empty: nobody has said. */
+    expectedCents: integer("expected_cents"),
+    /** The charge it was bought with, when that's how they said what should come back. */
+    chargeId: uuid("charge_id").references(() => bankCharges.id, { onDelete: "set null" }),
+    notes: text("notes"),
+    addedById: text("added_by_id").references(() => user.id, { onDelete: "set null" }),
+    /** household | private: private ones exist only for `addedById`. */
+    visibility: text("visibility").notNull().default("household"),
+
+    /** The day it was handed over. Empty: it still has to go. */
+    droppedOn: date("dropped_on"),
+    droppedById: text("dropped_by_id").references(() => user.id, { onDelete: "set null" }),
+    /** It began with a drop-off receipt that could be for any of several returns. */
+    asksWhich: boolean("asks_which").notNull().default(false),
+
+    /** refunded | replaced | kept | given_up. Empty: it isn't over. */
+    outcome: text("outcome"),
+    closedOn: date("closed_on"),
+    /** Empty with an outcome: the refund was seen on a card. */
+    closedById: text("closed_by_id").references(() => user.id, { onDelete: "set null" }),
+    refundedCents: integer("refunded_cents"),
+    /** The refund on a card: one, or a few that add up. */
+    refundChargeIds: uuid("refund_charge_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    /** Not yet, they said: nothing is asked before this day. */
+    quietUntil: date("quiet_until"),
+    /** When they last asked the store about it. */
+    contactedOn: date("contacted_on"),
+    /** The store charged the same amount again after giving it back. */
+    againChargeId: uuid("again_charge_id").references(() => bankCharges.id, { onDelete: "set null" }),
+    /** Someone said that was something else. */
+    againSettledAt: ts("again_settled_at"),
+
+    /** Reminders already sent, e.g. "send:7", "refund:14". */
+    remindersSent: text("reminders_sent").array().notNull().default(sql`'{}'::text[]`),
+    deletedAt: ts("deleted_at"),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("send_backs_open_idx").on(t.sendBy).where(sql`${t.outcome} is null and ${t.deletedAt} is null`)],
+);
+
+/** The slip, and what proves it was handed over. One drop-off receipt can be for several: then each has a row for the same picture. */
+export const sendBackFiles = pgTable(
+  "send_back_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sendBackId: uuid("send_back_id")
+      .notNull()
+      .references(() => sendBacks.id, { onDelete: "cascade" }),
+    /** slip | drop_off */
+    kind: text("kind").notNull(),
+    /** 0: the PDF itself, whose pages follow. */
+    pageNo: integer("page_no").notNull().default(1),
+    originalKey: text("original_key").notNull(),
+    displayKey: text("display_key"),
+    thumbKey: text("thumb_key"),
+    mime: text("mime").notNull(),
+    bytes: integer("bytes").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    sha256: text("sha256").notNull(),
+    /** What it was added as, before it was read. */
+    receiptId: uuid("receipt_id"),
+    addedById: text("added_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: created(),
+  },
+  (t) => [index("send_back_files_send_back_idx").on(t.sendBackId), index("send_back_files_receipt_idx").on(t.receiptId), index("send_back_files_sha_idx").on(t.sha256)],
+);
+
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),
   value: jsonb("value").notNull(),
@@ -954,3 +1039,5 @@ export type Contact = typeof contacts.$inferSelect;
 export type Settlement = typeof settlements.$inferSelect;
 export type PhotoSplit = typeof photoSplits.$inferSelect;
 export type Job = typeof jobs.$inferSelect;
+export type SendBack = typeof sendBacks.$inferSelect;
+export type SendBackFile = typeof sendBackFiles.$inferSelect;
