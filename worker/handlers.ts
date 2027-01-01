@@ -7,7 +7,7 @@ import { runNotify } from "@/lib/notify";
 import { runFind } from "@/lib/photo/find";
 import { runBankSync } from "@/lib/plaid/sync";
 import { runExtraction, type ExtractOutcome } from "@/lib/receipts/extract";
-import { runRecurringDetection, runReminders } from "@/lib/scheduled";
+import { runRecurringDetection, runReminders, runReturnReminders } from "@/lib/scheduled";
 
 export type Outcome = ExtractOutcome;
 export type Handler = (job: Job) => Promise<Outcome>;
@@ -20,7 +20,7 @@ function str(v: unknown): string {
 export const handlers: Record<JobType, Handler> = {
   extract: (job) => {
     const p = job.payload as Record<string, unknown>;
-    return runExtraction(str(p.receiptId), { force: p.force === true, attempts: job.attempts, maxAttempts: job.maxAttempts });
+    return runExtraction(str(p.receiptId), { force: p.force === true, asReceipt: p.asReceipt === true, attempts: job.attempts, maxAttempts: job.maxAttempts });
   },
   find: async (job) => {
     await runFind(str((job.payload as Record<string, unknown>).splitId));
@@ -44,6 +44,7 @@ export const handlers: Record<JobType, Handler> = {
   },
   reminders: async () => {
     await runReminders();
+    await runReturnReminders();
     return { kind: "done" };
   },
   notify: async (job) => {

@@ -8,6 +8,7 @@ import { validDate } from "@/lib/receipts/derive";
 import { wentBack } from "@/lib/returns";
 import { blamesPhoto } from "@/lib/review";
 import { type Found, whyFound, wordStarts } from "@/lib/search";
+import { returnsAddedAs } from "@/lib/send-backs";
 
 const r = schema.receipts;
 const c = schema.categories;
@@ -240,30 +241,46 @@ export async function getReceiptDetail(userId: string, id: string) {
 
 export interface ReceiptStatus {
   id: string;
+  /** A receipt's own, or "return": it was about something going back to a store. */
   status: string;
   merchantName: string | null;
   totalCents: number | null;
   /** It didn't come out well, and it's one photo that can be taken again. */
   retake: boolean;
   thumbId: string | null;
+  back?: { id: string; title: string; sendBy: string | null; droppedOn: string | null; asksWhich: boolean };
 }
+
+const asStatus = (x: Awaited<ReturnType<typeof returnsAddedAs>>[number]): ReceiptStatus => ({
+  id: x.id,
+  status: "return",
+  merchantName: x.title,
+  totalCents: null,
+  retake: false,
+  thumbId: x.thumbId,
+  back: { id: x.returnId, title: x.title, sendBy: x.sendBy, droppedOn: x.droppedOn, asksWhich: x.asksWhich },
+});
 
 /** Where receipts just added stand. Ones that are gone, or aren't theirs to see, are left out. */
 export async function receiptStatuses(userId: string, ids: string[]): Promise<ReceiptStatus[]> {
-  return ids.length ? statusesWhere(and(inArray(r.id, ids), visibleTo(userId))!) : [];
+  if (ids.length === 0) return [];
+  const [receipts, returns] = await Promise.all([statusesWhere(and(inArray(r.id, ids), visibleTo(userId))!), returnsAddedAs(userId, { receiptIds: ids })]);
+  return [...receipts.map((x) => x.status), ...returns.map(asStatus)];
 }
 
-async function statusesWhere(where: SQL): Promise<ReceiptStatus[]> {
+async function statusesWhere(where: SQL): Promise<{ at: Date; status: ReceiptStatus }[]> {
   const photos = sql<number>`(select count(*) from receipt_files f where f.receipt_id = "receipts"."id" and f.kind = 'page' and f.display_key is distinct from f.original_key)::int`;
   const thumbId = sql<string | null>`(select f.id from receipt_files f where f.receipt_id = "receipts"."id" and f.kind = 'page' order by f.page_no limit 1)`;
-  const rows = await db.select({ id: r.id, status: r.status, merchantName: r.merchantName, totalCents: r.totalCents, reasons: r.reviewReasons, photos, thumbId }).from(r).where(where).orderBy(desc(r.createdAt), desc(r.id)).limit(50);
-  return rows.map(({ reasons, photos: n, ...x }) => ({ ...x, retake: n === 1 && blamesPhoto(x.status, reasons) }));
+  const rows = await db.select({ id: r.id, status: r.status, merchantName: r.merchantName, totalCents: r.totalCents, reasons: r.reviewReasons, photos, thumbId, at: r.createdAt }).from(r).where(where).orderBy(desc(r.createdAt), desc(r.id)).limit(50);
+  return rows.map(({ reasons, photos: n, at, ...x }) => ({ at, status: { ...x, retake: n === 1 && blamesPhoto(x.status, reasons) } }));
 }
 
 /** What this person added today, the last one first. Just after midnight, the last few hours too. Not ones typed in or made from a bank charge: there's no paper to put away. */
 export async function addedToday(userId: string, tz: string): Promise<{ /** When this was: "today" doesn't stay true. */ at: number; list: ReceiptStatus[] }> {
   const since = sql`least(date_trunc('day', now() at time zone ${tz}) at time zone ${tz}, now() - interval '3 hours')`;
-  return { at: Date.now(), list: await statusesWhere(and(eq(r.uploadedById, userId), visibleTo(userId), ne(r.source, "manual"), gte(r.createdAt, since))!) };
+  const [receipts, returns] = await Promise.all([statusesWhere(and(eq(r.uploadedById, userId), visibleTo(userId), ne(r.source, "manual"), gte(r.createdAt, since))!), returnsAddedAs(userId, { since })]);
+  const all = [...receipts, ...returns.map((x) => ({ at: x.at, status: asStatus(x) }))].sort((x, y) => y.at.getTime() - x.at.getTime());
+  return { at: Date.now(), list: all.map((x) => x.status) };
 }
 
 export async function reviewCount(userId: string): Promise<number> {

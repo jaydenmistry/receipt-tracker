@@ -5,6 +5,8 @@ import { enqueue } from "@/lib/jobs";
 import { addDays } from "@/lib/receipts/derive";
 import { todayIso } from "@/lib/receipts/extract";
 import { wentBack } from "@/lib/returns";
+import { lookForRefunds } from "@/lib/send-backs/money";
+import { reminderDue } from "@/lib/send-backs/logic";
 import { detectSeries } from "@/lib/spending/recurring";
 
 const r = schema.receipts;
@@ -94,6 +96,25 @@ export async function runReminders(): Promise<{ sent: number }> {
         .where(eq(schema.warranties.id, w.id));
       sent += 1;
     }
+  }
+  return { sent };
+}
+
+/** Daily: what's due to go back to a store, and refunds that are taking long. Each is said once. */
+export async function runReturnReminders(): Promise<{ sent: number }> {
+  await lookForRefunds();
+  const today = todayIso();
+  const s = schema.sendBacks;
+  let sent = 0;
+  for (const x of await db.select().from(s).where(and(isNull(s.deletedAt), isNull(s.outcome)))) {
+    const due = reminderDue(x, today);
+    if (!due || x.remindersSent.includes(due.stage)) continue;
+    await enqueue("notify", { kind: "send_back", about: due.about, sendBackId: x.id, days: due.days });
+    await db
+      .update(s)
+      .set({ remindersSent: sql`array_append(${s.remindersSent}, ${due.stage})` })
+      .where(eq(s.id, x.id));
+    sent += 1;
   }
   return { sent };
 }

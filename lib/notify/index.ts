@@ -1,7 +1,8 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { enqueue } from "@/lib/jobs";
+import { titleOf } from "@/lib/send-backs/logic";
 import { buildMessage, DEFAULT_PREFS, isNotifyPayload, PREF_FOR_KIND, type NotifyPayload, type ReceiptContext } from "./messages";
 import { sendDiscord, sendPush, type SendResult } from "./push";
 
@@ -12,7 +13,15 @@ async function recipients(p: NotifyPayload): Promise<string[]> {
     case "receipt_filed":
     case "review_needed":
     case "bank_login":
+    case "send_back_added":
+    case "send_back_which":
       return [p.userId];
+    case "send_back": {
+      const x = await db.query.sendBacks.findFirst({ where: eq(schema.sendBacks.id, p.sendBackId), columns: { visibility: true, addedById: true } });
+      if (x?.visibility === "private") return x.addedById ? [x.addedById] : [];
+      // Everyone who can do something about it.
+      return (await active(and(eq(schema.user.disabled, false), ne(schema.user.role, "viewer")))).map((u) => u.id);
+    }
     case "return_reminder":
     case "warranty_reminder":
       return p.userIds;
@@ -58,10 +67,12 @@ export async function runNotify(payload: unknown): Promise<SendResult & { skippe
     // Deleted since the job was queued, or re-read and already reviewed.
     if (!ctx) return { sent: 0, removed: 0, failed: 0, skipped: "receipt gone" };
   }
-  const message = buildMessage(payload, ctx);
+  const back = "sendBackId" in payload ? await db.query.sendBacks.findFirst({ where: eq(schema.sendBacks.id, payload.sendBackId) }) : null;
+  if ("sendBackId" in payload && (!back || back.deletedAt)) return { sent: 0, removed: 0, failed: 0, skipped: "return gone" };
+  const message = buildMessage(payload, ctx, back && { ...back, title: titleOf(back) });
   if (payload.kind === "system") await sendDiscord(message.title, message.body);
   const to = await wantsIt(await recipients(payload), payload);
-  return sendPush(to, message, { urgency: payload.kind === "return_reminder" || payload.kind === "system" ? "high" : "normal" });
+  return sendPush(to, message, { urgency: payload.kind === "return_reminder" || payload.kind === "send_back" || payload.kind === "system" ? "high" : "normal" });
 }
 
 /**
