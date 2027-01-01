@@ -1,9 +1,10 @@
 "use client";
 
-import { Check, ChevronRight, FileText, Loader2, Minus } from "lucide-react";
+import { Check, ChevronRight, Loader2, Minus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useOptimistic, useReducer, useRef, useState, useTransition } from "react";
+import { GetPdf } from "@/components/GetPdf";
 import { FieldRow, sheetInput } from "@/components/Grouped";
 import { Sheet } from "@/components/Sheet";
 import { toast } from "@/components/Toaster";
@@ -21,6 +22,7 @@ const block = "divide-y divide-line overflow-hidden rounded-2xl bg-surface-2";
 
 /** One statement: what's on it, what its holder leaves out, and what's left for whoever pays it back. */
 export function StatementView({ accountId, statement: s, file, offer, late, today }: { accountId: string; statement: Statement; /** What the PDF is called. */ file: string; /** Money that came in and is exactly this much. */ offer: MoneyIn | null; /** It closed only just now. */ late: boolean; today: string }) {
+  const router = useRouter();
   const [saving, start] = useTransition();
   useBusy(saving);
   const [lines, show] = useOptimistic(s.lines, (now, x: { ids: string[]; kept: Kept }) => now.map((l) => (x.ids.includes(l.id) ? { ...l, kept: keptOf(l.cents, x.kept === "all" ? l.cents : x.kept, l.usual) } : l)));
@@ -106,7 +108,18 @@ export function StatementView({ accountId, statement: s, file, offer, late, toda
             )
           )}
           {/* Not while something is still being saved: the PDF has to say what's on the screen. */}
-          {!s.open && back > 0 && <GetPdf href={`/api/statements/${accountId}/${s.closes}?total=${back}`} file={file} primary={!s.paid} disabled={saving} />}
+          {!s.open && back > 0 && (
+            <GetPdf
+              href={`/api/statements/${accountId}/${s.closes}?total=${back}`}
+              file={file}
+              className={`${s.paid ? "btn-secondary" : "btn-primary"} flex-1`}
+              disabled={saving}
+              onStale={() => {
+                router.refresh();
+                toast({ message: "This statement just changed. Look it over, then try again.", tone: "error" });
+              }}
+            />
+          )}
         </div>
         {s.open ? <p className="text-footnote text-ink-2">Open until {formatDate(s.closes, "day")}. You can leave things out already.</p> : late && <p className="text-footnote text-ink-2">It closed just now. The bank can take a day or two to send the last charges.</p>}
       </section>
@@ -461,41 +474,5 @@ function PaidQuestion({ offer: o, pending, onYes }: { offer: MoneyIn; pending: b
         </button>
       </div>
     </section>
-  );
-}
-
-/** The PDF: into the phone's share sheet, to pass on however they like, or saved on a computer. */
-function GetPdf({ href, file, primary, disabled }: { href: string; file: string; primary: boolean; disabled: boolean }) {
-  const router = useRouter();
-  const [busy, start] = useTransition();
-  const save = () => {
-    const a = document.createElement("a");
-    a.href = href;
-    a.download = file;
-    a.click();
-  };
-  const get = () =>
-    start(async () => {
-      const res = await fetch(href).catch(() => null);
-      if (res?.status === 409) {
-        router.refresh();
-        return void toast({ message: "This statement just changed. Look it over, then try again.", tone: "error" });
-      }
-      if (!res?.ok) return void toast({ message: "Couldn’t make the PDF. Try again.", tone: "error" });
-      const pdf = new File([await res.blob()], file, { type: "application/pdf" });
-      if (!matchMedia("(pointer: coarse)").matches || !navigator.canShare?.({ files: [pdf] })) return save();
-      try {
-        await navigator.share({ files: [pdf] });
-      } catch (e) {
-        // Closing the share sheet isn't a problem.
-        if (e instanceof DOMException && e.name === "AbortError") return;
-        // It took so long that the phone no longer counts it as a tap: one more.
-        toast({ message: "The PDF is ready", action: { label: "Share", run: () => void navigator.share({ files: [pdf] }).catch(() => {}) } });
-      }
-    });
-  return (
-    <button type="button" className={`${primary ? "btn-primary" : "btn-secondary"} flex-1`} disabled={disabled || busy} onClick={get}>
-      {busy ? <Loader2 size={17} className="animate-spin" aria-hidden /> : <FileText size={17} aria-hidden />} Get PDF
-    </button>
   );
 }
