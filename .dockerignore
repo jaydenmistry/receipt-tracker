@@ -11,3 +11,4 @@ data
 docs
 tests
 .claude
+playwright.config.ts
