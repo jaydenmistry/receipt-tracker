@@ -5,17 +5,24 @@ import sharp from "sharp";
 import { e2eEnv } from "./env.mjs";
 import { sql } from "./helpers";
 
-/** What the tests of returns share (send-backs.spec.ts, send-backs-more.spec.ts). */
+/** What the tests of returns share (send-backs.spec.ts, send-backs-more.spec.ts), and the worker's jobs for anyone. */
 
 /** The worker's jobs (worker.ts), in one process for a whole file: starting one takes seconds. */
 export function startWorker() {
   const child = spawn(process.execPath, ["--conditions=react-server", "--import", "tsx", "tests/e2e/worker.ts"], { env: e2eEnv, stdio: ["pipe", "pipe", "inherit"] });
   const said = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   return {
-    async run(...job: [string, string?, object?]) {
+    async run(...job: [string, string?, object?]): Promise<string> {
       child.stdin.write(`${JSON.stringify(job)}\n`);
-      const { value } = (await said.next()) as { value?: string };
-      if (value !== "done") throw new Error(value ?? "the worker stopped");
+      // What the app's own code logs comes out in between.
+      for (;;) {
+        const { value, done } = (await said.next()) as { value?: string; done?: boolean };
+        if (done || value === undefined) throw new Error("the worker stopped");
+        if (!/^\{"ok":/.test(value)) continue;
+        const answer = JSON.parse(value) as { ok: boolean; said: string };
+        if (!answer.ok) throw new Error(answer.said);
+        return answer.said;
+      }
     },
     stop: () => void child.stdin.end(),
   };

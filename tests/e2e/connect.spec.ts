@@ -2,13 +2,15 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { BrowserContext, Page } from "playwright/test";
 import { e2eEnv, ORIGIN } from "./env.mjs";
-import { expect, sheet, sql, swipe, test, toast } from "./helpers";
+import { expect, joinAs, sheet, sql, swipe, test, toast } from "./helpers";
+import { startWorker } from "./kit";
 import { fakePlaid } from "./plaid";
 
 test.describe.configure({ mode: "serial" });
 
+let worker: ReturnType<typeof startWorker>;
 // Not the blocking kind: the stand-in bank has to answer from this process meanwhile.
-const run = async (...args: string[]) => (await promisify(execFile)("npx", ["tsx", "--conditions=react-server", "scripts/cli.ts", ...args], { env: e2eEnv })).stdout;
+const run = async (...args: string[]) => (args[0] === "bank-sync" ? worker.run("bank-sync") : (await promisify(execFile)("npx", ["tsx", "--conditions=react-server", "scripts/cli.ts", ...args], { env: e2eEnv })).stdout);
 const shot = (page: Page, name: string) => page.waitForTimeout(400).then(() => page.screenshot({ path: `data/e2e/shots/${name}.png`, fullPage: true }));
 const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
 const charges = () => sql<{ d: string; c: number; k: string; f: string; r: string | null }>(`select c.description d, c.amount_cents c, c.kind k, c.fingerprint f, (select r.merchant_name from charge_matches m join receipts r on r.id = m.receipt_id where m.charge_id = c.id and m.state in ('auto', 'confirmed')) r
@@ -20,6 +22,7 @@ let page: Page;
 
 /** Wren, who nobody else's test uses: her checking account stays private, so it isn't in theirs. */
 test.beforeAll(async ({ browser }) => {
+  worker = startWorker();
   bank = await fakePlaid();
   bank.state.accounts = [
     { account_id: "chk", name: "Everyday Checking", mask: "7001", type: "depository", subtype: "checking" },
@@ -48,6 +51,7 @@ test.beforeAll(async ({ browser }) => {
 });
 test.afterAll(async () => {
   await sql("delete from receipts where merchant_name = 'Feed Cafe'");
+  worker.stop();
   await context.close();
   await bank.close();
 });
@@ -255,4 +259,118 @@ test("only hers to see, and ending it keeps the charges", async ({ page: alex })
   expect(bank.state.removed).toEqual(["access-public-link-2"]);
   expect(await sql("select 1 from bank_connections")).toEqual([]);
   expect(await charges()).toHaveLength(3);
+});
+
+test("a card that's only there to notice refunds, for everyone's returns", async ({ browser }) => {
+  test.setTimeout(60_000);
+  // Wren's bank is done with. What she sent back was paid for with Ingrid's card.
+  await sql("delete from bank_connections");
+  bank.state.accounts = [{ account_id: "ing", name: "Everyday Card", mask: "7020", type: "credit", subtype: "credit card" }];
+  bank.state.pages = [];
+  const back = async (who: string, store: string, what: string, cents: number | null) =>
+    (await sql<{ id: string }>(
+      `insert into send_backs (store, items, dropped_on, expected_cents, added_by_id, visibility) select $2, jsonb_build_array(jsonb_build_object('name', $3::text, 'quantity', 1)), current_date - 6, $4, id, 'private' from "user" where email = $1 returning id`,
+      [who, store, what, cents],
+    ))[0]!.id;
+  const [lamp, blanket] = [await back("wren@example.com", "Amazon", "Copper lamp", 3402), await back("wren@example.com", "Lark Outfitters", "Wool blanket", null)];
+
+  const { context: hers, page: ingrid } = await joinAs(browser, "Ingrid Vale", "ingrid@example.com", "203.0.113.208");
+  await back("ingrid@example.com", "Fern Market", "Tea towels", null);
+  await ingrid.goto("/returns");
+  await ingrid.getByRole("link", { name: /Notice refunds on your card/ }).tap();
+  await expect(ingrid.getByText("nobody here sees it")).toBeVisible();
+  await shot(ingrid, "refunds-intro");
+  await ingrid.getByRole("button", { name: "Continue to Plaid" }).tap();
+  await ingrid.getByRole("link", { name: "Allow" }).tap();
+  await expect(ingrid.getByRole("heading", { level: 1, name: "Pretend Bank" })).toBeVisible();
+  await expect(ingrid.getByRole("switch", { name: "Only notice refunds" })).toBeChecked();
+  await expect(ingrid.getByText("Bring in charges since")).toHaveCount(0);
+  await shot(ingrid, "refunds-setup");
+  await ingrid.getByRole("button", { name: "Notice refunds" }).tap();
+  await expect(ingrid).toHaveURL(/\/returns$/);
+  await expect(ingrid.getByRole("link", { name: /Notice refunds on your card/ })).toHaveCount(0);
+
+  bank.state.pages.push({
+    added: [
+      { transaction_id: "r1", account_id: "ing", amount: -34.02, date: day(3), original_description: "AMAZON MKTPLACE PMTS" },
+      { transaction_id: "r2", account_id: "ing", amount: -12.5, date: day(3), original_description: "LARK OUTFITTERS 0044" },
+      { transaction_id: "p1", account_id: "ing", amount: 61.2, date: day(4), original_description: "INGRIDS SECRET SHOP" },
+      { transaction_id: "p2", account_id: "ing", amount: -200, date: day(4), original_description: "Payment Thank You" },
+    ],
+  });
+  expect(await run("bank-sync")).toContain("done");
+  const kept = () => sql<{ c: number; o: boolean; v: string }>(`select c.amount_cents c, a.only_refunds o, a.visibility v from bank_charges c join bank_accounts a on a.id = c.account_id where a.name = 'Everyday Card' order by c.amount_cents`);
+  expect(await kept()).toEqual([{ c: -3402, o: true, v: "private" }, { c: -1250, o: true, v: "private" }]);
+
+  // The one with an amount is settled, and says whose card it's on. The other one is asked about.
+  await page.goto(`/returns/${lamp}`);
+  await expect(page.getByText("Refunded $34.02")).toBeVisible();
+  await expect(page.getByText(/on Ingrid’s card/)).toBeVisible();
+  await page.goto("/");
+  await page.getByRole("link", { name: /Lark Outfitters gave back \$12\.50\. For this\?/ }).tap();
+  await expect(page).toHaveURL(new RegExp(blanket));
+  await expect(page.getByRole("heading", { name: "Is this the refund?" })).toBeVisible();
+  await shot(page, "refunds-found");
+  await page.getByRole("button", { name: "No, that’s for something else" }).tap();
+  await expect(page.getByText("Waiting for the refund", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Is this the refund?" })).toHaveCount(0);
+  await sql("update send_backs set not_refund_ids = '{}' where id = $1", [blanket]);
+  expect(await run("bank-sync")).toContain("done");
+  await page.goto(`/returns/${blanket}`);
+  await page.getByRole("button", { name: /^\$12\.50/ }).tap();
+  await expect(page.getByText("Refunded $12.50")).toBeVisible();
+
+  // None of it is among anyone's bank charges, hers included.
+  await ingrid.goto("/bank");
+  await expect(ingrid.getByRole("heading", { name: "Find charges with no receipt" })).toBeVisible();
+  for (const who of [ingrid, page]) expect(await (await who.request.get("/bank?view=missing")).text()).not.toMatch(/LARK OUTFITTERS 0044|INGRIDS SECRET/i);
+
+  // The same amount again is the one purchase that's kept.
+  bank.state.pages.push({ added: [{ transaction_id: "p3", account_id: "ing", amount: 34.02, date: day(1), original_description: "AMAZON MKTPLACE PMTS" }, { transaction_id: "p4", account_id: "ing", amount: 8, date: day(1), original_description: "INGRIDS SECRET SHOP" }] });
+  expect(await run("bank-sync")).toContain("done");
+  expect((await kept()).map((x) => x.c)).toEqual([-3402, -1250, 3402]);
+  await page.goto(`/returns/${lamp}`);
+  await expect(page.getByRole("heading", { name: "Amazon charged $34.02 again" })).toBeVisible();
+  await expect(page.getByText(/on Ingrid’s card/).first()).toBeVisible();
+
+  // The bank gives her card another id: it carries on, and still only for refunds.
+  bank.state.accounts[0]!.account_id = "ing-2";
+  for (const p of bank.state.pages) for (const t of p.added ?? []) t.account_id = "ing-2";
+  // And there's a second card, which is only asked about.
+  bank.state.accounts.push({ account_id: "two", name: "Second Card", mask: "7021", type: "credit", subtype: "credit card" }, { account_id: "sav2", name: "Rainy Day", mask: "7022", type: "depository", subtype: "savings" });
+  expect(await run("bank-sync")).toContain("done");
+  expect(await sql("select name, feed_id, only_refunds from bank_accounts where connection_id is not null")).toEqual([{ name: "Everyday Card", feed_id: "ing-2", only_refunds: true }]);
+  expect((await kept()).map((x) => x.c)).toEqual([-3402, -1250, 3402]);
+  await ingrid.goto("/returns");
+  await ingrid.getByRole("link", { name: /Something new at Pretend Bank/ }).tap();
+  for (const x of await ingrid.getByRole("switch", { name: "Only notice refunds" }).all()) await expect(x).toBeChecked();
+  await ingrid.getByRole("button", { name: "No, leave it out" }).tap();
+  await expect(ingrid).toHaveURL(/\/returns$/);
+  await expect(ingrid.getByRole("link", { name: /Something new/ })).toHaveCount(0);
+
+  // Her sign-in at the bank runs out. She only ever looks at Returns.
+  bank.state.failing["/transactions/sync"] = ["ITEM_LOGIN_REQUIRED"];
+  await run("bank-sync");
+  await ingrid.goto("/returns");
+  await expect(ingrid.getByText("Pretend Bank wants you to sign in again. Until then, refunds there aren’t noticed.")).toBeVisible();
+  await shot(ingrid, "refunds-signed-out");
+  await ingrid.getByRole("button", { name: "Sign in", exact: true }).tap();
+  await ingrid.getByRole("link", { name: "Allow" }).tap();
+  await expect(ingrid.getByRole("heading", { name: "Signed in again" })).toBeVisible();
+
+  // She changes her mind: from now on all of it, for everyone to see.
+  await ingrid.goto("/settings/cards");
+  await ingrid.getByRole("button", { name: /Everyday Card/ }).tap();
+  await expect(sheet(ingrid).getByText("Nobody sees what else is on it.")).toBeVisible();
+  await sheet(ingrid).getByRole("button", { name: "Bring in all its charges" }).tap();
+  await shot(ingrid, "refunds-open");
+  await sheet(ingrid).getByRole("button", { name: "Bring them in" }).tap();
+  await expect(toast(ingrid)).toContainText("within a minute or two");
+  expect(await run("bank-sync")).toContain("done");
+  expect(await kept()).toHaveLength(6);
+  expect((await kept()).every((x) => !x.o && x.v === "household")).toBe(true);
+
+  await sql("delete from send_backs where added_by_id in (select id from \"user\" where email in ('wren@example.com', 'ingrid@example.com'))");
+  await sql("delete from bank_accounts where name = 'Everyday Card'");
+  await hers.close();
 });
