@@ -174,7 +174,8 @@ export interface Waiting {
   droppedOn: string | null;
   addedOn: string;
   addedById: string | null;
-  visibility: string;
+  /** Refunds someone said are for something else. */
+  not: readonly string[];
 }
 
 /** Money on a card: a refund or a purchase, above zero either way. */
@@ -198,7 +199,7 @@ export const fromStore = (c: Pick<OnCard, "description" | "store">, store: strin
 const mayUse = (c: OnCard, x: Pick<Waiting, "addedById">) => c.visibility === "household" || (c.ownerId !== null && c.ownerId === x.addedById);
 
 /** Refunds that could be for this: the same store, and not from before it went. A store can refund as soon as it's scanned, and a bank can date that a day early. */
-export const refundsFor = (x: Waiting, refunds: readonly OnCard[]): OnCard[] => (x.store === null ? [] : refunds.filter((c) => mayUse(c, x) && c.date >= plus(x.droppedOn ?? x.addedOn, -1) && fromStore(c, x.store!)));
+export const refundsFor = (x: Waiting, refunds: readonly OnCard[]): OnCard[] => (x.store === null ? [] : refunds.filter((c) => !x.not.includes(c.id) && mayUse(c, x) && c.date >= plus(x.droppedOn ?? x.addedOn, -1) && fromStore(c, x.store!)));
 
 /** Up to this many refunds are added up: a store may give each thing back on its own. */
 const MOST_PARTS = 3;

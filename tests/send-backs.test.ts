@@ -127,7 +127,7 @@ it("knows a thing by its long name and its short one", () => {
 });
 
 describe("finding the money", () => {
-  const sent = (id: string, over: Partial<Waiting> = {}): Waiting => ({ id, store: "Amazon", expectedCents: 2000, droppedOn: "2027-01-10", addedOn: "2027-01-05", addedById: "me", visibility: "household", ...over });
+  const sent = (id: string, over: Partial<Waiting> = {}): Waiting => ({ id, store: "Amazon", expectedCents: 2000, droppedOn: "2027-01-10", addedOn: "2027-01-05", addedById: "me", not: [], ...over });
   const card = (id: string, cents: number, date: string, over: Partial<OnCard> = {}): OnCard => ({ id, description: "AMZN MKTP US*2B4", store: null, cents, date, visibility: "household", ownerId: "me", ...over });
   const found = (w: Waiting[], c: OnCard[]) => Object.fromEntries([...matchRefunds(w, c)].map(([id, list]) => [id, list.map((x) => x.id)]));
 
@@ -140,6 +140,8 @@ describe("finding the money", () => {
     // Nobody said it went, but the money is there.
     expect(found([sent("a", { droppedOn: null })], [card("r", 2000, "2027-01-06")])).toEqual({ a: ["r"] });
     expect(found([sent("a", { expectedCents: null })], [card("r", 2000, "2027-01-12")])).toEqual({});
+    // Somebody said that one was for something else.
+    expect(found([sent("a", { not: ["r"] })], [card("r", 2000, "2027-01-12")])).toEqual({});
   });
 
   it("knows a store by the name its wording stands for", () => {

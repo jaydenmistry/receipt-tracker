@@ -1,5 +1,5 @@
 {
-  "id": "54699b47-f566-4bdc-9d2b-35a4ed13479a",
+  "id": "3b1adcd6-4fc6-49ba-b3b4-26ea9469a4ee",
   "prevId": "abb018e5-dc4e-404a-8bf0-7d60990baa2f",
   "version": "7",
   "dialect": "postgresql",
@@ -4433,6 +4433,19 @@
           "notNull": true,
           "default": "'{}'::uuid[]"
         },
+        "refund_receipt_id": {
+          "name": "refund_receipt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "not_refund_ids": {
+          "name": "not_refund_ids",
+          "type": "uuid[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::uuid[]"
+        },
         "quiet_until": {
           "name": "quiet_until",
           "type": "date",
@@ -4549,6 +4562,19 @@
           "tableTo": "user",
           "columnsFrom": [
             "closed_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "send_backs_refund_receipt_id_receipts_id_fk": {
+          "name": "send_backs_refund_receipt_id_receipts_id_fk",
+          "tableFrom": "send_backs",
+          "tableTo": "receipts",
+          "columnsFrom": [
+            "refund_receipt_id"
           ],
           "columnsTo": [
             "id"

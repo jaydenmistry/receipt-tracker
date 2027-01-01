@@ -38,6 +38,8 @@ CREATE TABLE "send_backs" (
 	"closed_by_id" text,
 	"refunded_cents" integer,
 	"refund_charge_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+	"refund_receipt_id" uuid,
+	"not_refund_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL,
 	"quiet_until" date,
 	"contacted_on" date,
 	"again_charge_id" uuid,
@@ -54,6 +56,7 @@ ALTER TABLE "send_backs" ADD CONSTRAINT "send_backs_charge_id_bank_charges_id_fk
 ALTER TABLE "send_backs" ADD CONSTRAINT "send_backs_added_by_id_user_id_fk" FOREIGN KEY ("added_by_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "send_backs" ADD CONSTRAINT "send_backs_dropped_by_id_user_id_fk" FOREIGN KEY ("dropped_by_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "send_backs" ADD CONSTRAINT "send_backs_closed_by_id_user_id_fk" FOREIGN KEY ("closed_by_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "send_backs" ADD CONSTRAINT "send_backs_refund_receipt_id_receipts_id_fk" FOREIGN KEY ("refund_receipt_id") REFERENCES "public"."receipts"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "send_backs" ADD CONSTRAINT "send_backs_again_charge_id_bank_charges_id_fk" FOREIGN KEY ("again_charge_id") REFERENCES "public"."bank_charges"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "send_back_files_send_back_idx" ON "send_back_files" USING btree ("send_back_id");--> statement-breakpoint
 CREATE INDEX "send_back_files_receipt_idx" ON "send_back_files" USING btree ("receipt_id");--> statement-breakpoint

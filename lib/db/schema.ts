@@ -974,6 +974,10 @@ export const sendBacks = pgTable(
     refundedCents: integer("refunded_cents"),
     /** The refund on a card: one, or a few that add up. */
     refundChargeIds: uuid("refund_charge_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    /** Or a refund receipt for it. */
+    refundReceiptId: uuid("refund_receipt_id").references(() => receipts.id, { onDelete: "set null" }),
+    /** Charges and receipts someone said aren't its refund: never taken for it again. */
+    notRefundIds: uuid("not_refund_ids").array().notNull().default(sql`'{}'::uuid[]`),
     /** Not yet, they said: nothing is asked before this day. */
     quietUntil: date("quiet_until"),
     /** When they last asked the store about it. */

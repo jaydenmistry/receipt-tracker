@@ -6,6 +6,7 @@ import { type CameIn, fromOthers } from "@/lib/bank/own";
 import { db, schema } from "@/lib/db";
 import type { BankAccount } from "@/lib/db/schema";
 import { canSee, sharedWith, visibleTo } from "@/lib/receipts/access";
+import { lookForRefunds } from "@/lib/send-backs/money";
 
 const a = schema.bankAccounts;
 const c = schema.bankCharges;
@@ -378,13 +379,14 @@ export async function runMatching(): Promise<void> {
   });
 }
 
-/** After a receipt changed: look again, without failing whatever changed it. */
+/** After a receipt or a charge changed: look again, without failing whatever changed it. A refund may be for something that was sent back. */
 export async function rematch(): Promise<void> {
   try {
     await runMatching();
   } catch (err) {
     console.error("bank matching failed", err);
   }
+  await lookForRefunds();
 }
 
 /** Ties a charge to a receipt because a person said so, replacing what was there. */
