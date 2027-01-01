@@ -144,6 +144,33 @@ For someone whose card is paid back by somebody else, statement by statement, li
 - Disconnecting ends Plaid's access and keeps the charges.
 - `bank_connections` (token encrypted with a key that's only on the server), `bank_links`, `lib/plaid/`.
 
+## Returns
+
+The family sends things back to Amazon through a store's counter (Kohl's, UPS). They print Amazon's slip, hand the thing
+over and keep the papers, in case the refund never comes. Returns (under More) keeps track of each one: to drop off,
+waiting for the refund, done. They're no receipts: nothing in `send_backs` counts as spending, or is in an export.
+
+- **Adding one:** a photo of the slip, like a receipt, from anywhere (camera, Shortcut, email, several in one photo).
+  Claude says what kind of paper it is (`return_paper` in `lib/ai/schema.ts`), and `filePaper` in `lib/send-backs` moves
+  it from the receipts to the returns. A screenshot of the code works too, and it can be typed in.
+- **The slip isn't proof.** It's printed before anyone goes to the store. What counts is the paper the counter gives for
+  it, or the store's email. "I dropped it off" asks for a photo of that, and can be for several returns at once. Without
+  a signal the photo waits on the phone. A drop-off receipt that's just photographed finds its return by number or name;
+  when it could be for any of several, it asks.
+- **The refund:** the slip has no price and no order number. They say what should come back, or pick the charge it was
+  paid with. Then the same amount from the same store on a card that's here settles it (`lib/send-backs/money.ts`), or a
+  refund receipt does. Most of their refunds go to cards that aren't here: those are asked about after 14 days, and after
+  30, Amazon's own limit, the page has the proof as a PDF and where to contact them.
+- **Afterwards:** Amazon can refund as soon as the thing is scanned and charge it again if it never arrives. A second
+  charge of the same amount within 60 days is pointed out.
+- **Reminders** go to everyone at home, for a private one only to whoever added it: a week and two days before the last
+  day, the day after it, when a refund is slow, when it's late, and a week after each "not yet". Home says the same, for
+  phones without notifications.
+- The pages are `app/(app)/returns`. The rules (stages, which paper is about what, which refund is whose) are pure and
+  tested in `lib/send-backs/logic.ts`. Return deadlines from receipts moved here from Warranties.
+- Not included: Amazon's emails by themselves (that's the email forwarding plan), and telling how a purchase that's in the
+  app changes what was spent. A refund receipt does that, as before.
+
 ## iPhone Shortcut
 
 Safari can't put a web app on the share sheet, so an iPhone gets an Apple Shortcut instead: "Add to Receipts" sends
