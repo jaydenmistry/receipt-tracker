@@ -53,14 +53,14 @@ export async function attach(tx: Tx, connection: Pick<BankConnection, "id" | "us
   // One that everybody sees the charges of stays as it is, next to the one that's only for refunds.
   const here = x.onlyRefunds && was && !was.onlyRefunds ? null : was;
   const from = x.onlyRefunds ? addDays(today, -REFUND_DAYS) : since;
+  const visibility = !x.onlyRefunds && (x.kind === "card" || x.shared) ? "household" : "private";
   const { id: connectionId, userId } = connection;
   let accountId: string;
   if (here) {
-    // Its name, sharing and past charges stay as they are.
+    // Its name, sharing and past charges stay as they are, unless it only noticed refunds and now they want all of it.
     accountId = here.id;
-    await tx.update(a).set({ connectionId, feedId: x.id }).where(eq(a.id, here.id));
+    await tx.update(a).set({ connectionId, feedId: x.id, ...(here.onlyRefunds && !x.onlyRefunds ? { onlyRefunds: false, visibility } : {}) }).where(eq(a.id, here.id));
   } else {
-    const visibility = !x.onlyRefunds && (x.kind === "card" || x.shared) ? "household" : "private";
     accountId = (await tx.insert(a).values({ kind: x.kind, name: x.name, last4s: x.last4 ? [x.last4] : [], holderId: userId, visibility, addedById: userId, connectionId, feedId: x.id, onlyRefunds: x.onlyRefunds }).returning({ id: a.id }))[0]!.id;
     // A number belongs to one shared card.
     if (x.last4 && visibility === "household") await tx.update(a).set({ last4s: sql`array_remove(${a.last4s}, ${x.last4})` }).where(and(ne(a.id, accountId), eq(a.visibility, "household")));
@@ -100,11 +100,11 @@ export async function pickUp(connection: BankConnection, token: string): Promise
       if (same?.connectionId && same.connectionId !== now.id) continue;
       // Two accounts there can end in the same digits.
       const here = same && !(same.feedId && same.connectionId === now.id && there.has(same.feedId)) ? same : null;
-      if ((!here && x.kind === "card") || quiet) {
+      if (!here && (x.kind === "card" || quiet)) {
         ask.push(x);
         continue;
       }
-      await attach(tx, now, { ...x, name: tidyMerchantName(x.name).slice(0, 60) || x.name, shared: false, onlyRefunds: false }, here, oldest?.from ?? todayIso());
+      await attach(tx, now, { ...x, name: tidyMerchantName(x.name).slice(0, 60) || x.name, shared: false, onlyRefunds: here?.onlyRefunds ?? false }, here, oldest?.from ?? todayIso());
       added = true;
     }
     if (added || JSON.stringify(ask) !== JSON.stringify(now.offered)) await tx.update(k).set({ offered: ask, ...(added ? { cursor: null } : {}) }).where(eq(k.id, now.id));

@@ -29,7 +29,7 @@ export function SetupForm({ id, more, forRefunds, accounts }: { id: string; /** 
   const note = (r: (typeof rows)[number]) => {
     if (r.already) return "This one comes in through another connection already.";
     if (!r.use) return undefined;
-    if (r.onlyRefunds) return "Only money that stores give back is kept. When it’s for a return, the family sees that it came.";
+    if (r.onlyRefunds) return "We keep refunds, and a charge that takes one back. The family only sees those for a return.";
     if (r.existing) return `Carries on from ${r.existing}, with the charges you already uploaded.`;
     return r.kind === "card" ? "Everyone in the household sees a card’s charges." : undefined;
   };
@@ -41,7 +41,7 @@ export function SetupForm({ id, more, forRefunds, accounts }: { id: string; /** 
         e.preventDefault();
         setError(null);
         start(async () => {
-          const r = await saveSetup({ id, days, accounts: used.map((x) => ({ id: x.id, name: x.label, shared: x.shared, onlyRefunds: x.onlyRefunds })) });
+          const r = await saveSetup({ id, days, forRefunds, accounts: used.map((x) => ({ id: x.id, name: x.label, shared: x.shared, onlyRefunds: x.onlyRefunds })) });
           if (r && !r.ok) setError(r.error);
         });
       }}
@@ -89,7 +89,7 @@ export function SetupForm({ id, more, forRefunds, accounts }: { id: string; /** 
           disabled={pending}
           onClick={() =>
             start(async () => {
-              const r = await (more ? saveSetup({ id, days, accounts: [] }) : endConnection(id));
+              const r = await (more ? saveSetup({ id, days, forRefunds, accounts: [] }) : endConnection(id));
               if (r && !r.ok) setError(r.error);
             })
           }

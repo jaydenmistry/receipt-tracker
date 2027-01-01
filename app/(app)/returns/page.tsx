@@ -5,10 +5,12 @@ import { PageBody, PageHeader } from "@/components/PageHeader";
 import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { formatDate, plural } from "@/lib/format";
+import { listConnections, waitingLinks } from "@/lib/plaid/connections";
 import { addDays } from "@/lib/receipts/derive";
 import { todayIso } from "@/lib/receipts/extract";
 import { listReturns, type ReturnRow } from "@/lib/send-backs";
 import { requireUser } from "@/lib/session";
+import { ConnectButton } from "../bank/connect/ConnectButton";
 import { trackedItems } from "../warranties/tracked";
 import { PastItem, TrackedItem } from "../warranties/TrackedItem";
 import { AddReturn } from "./AddReturn";
@@ -30,14 +32,21 @@ export default async function ReturnsPage() {
   const user = await requireUser();
   const today = todayIso();
   const editable = user.role !== "viewer";
-  const [all, tracked, phones, banks] = await Promise.all([
+  const live = editable && env.plaid !== null;
+  const [all, tracked, phones, banks, halfway] = await Promise.all([
     listReturns(user.id),
     trackedItems(user.id, today),
     db.$count(schema.pushSubscriptions, eq(schema.pushSubscriptions.userId, user.id)),
-    db.$count(schema.bankConnections, eq(schema.bankConnections.userId, user.id)),
+    live ? listConnections(user.id) : [],
+    live ? waitingLinks(user.id) : 0,
   ]);
+  const open = all.some((x) => x.stage !== "done");
   /** What would save them from having to look: reminders, and their card being watched. */
-  const offers = all.some((x) => x.stage !== "done") ? { reminders: phones === 0, refunds: editable && env.plaid !== null && banks === 0 } : { reminders: false, refunds: false };
+  const unfinished = halfway > 0 || banks.some((b) => b.status === "setup");
+  const offers = { reminders: open && phones === 0, refunds: open && live && (unfinished || banks.length === 0) };
+  // Nobody who only has refunds noticed ever opens Bank charges, which says these two as well.
+  const signedOut = open ? banks.filter((b) => b.status === "login") : [];
+  const newCards = banks.filter((b) => b.forRefunds && b.newCards > 0);
   const asking = all.filter((x) => x.asks);
   const rest = all.filter((x) => !x.asks);
   const toDrop = rest.filter((x) => x.stage === "to_drop");
@@ -93,10 +102,23 @@ export default async function ReturnsPage() {
           </Group>
         )}
 
+        {signedOut.map((b) => (
+          <div key={b.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-warn-soft px-4 py-3 text-callout text-warn">
+            <p className="min-w-0 flex-[1_1_12rem]">{b.bank} wants you to sign in again. Until then, refunds there aren’t noticed.</p>
+            <ConnectButton again={b.id} label="Sign in" className="btn-secondary shrink-0" />
+          </div>
+        ))}
+        {newCards.length > 0 && (
+          <Group>
+            {newCards.map((b) => (
+              <NavRow key={b.id} href="/bank/connect?for=refunds" icon={CreditCard} tile="blue" label={`Something new at ${b.bank}`} detail="Notice refunds on it too?" />
+            ))}
+          </Group>
+        )}
         {(offers.reminders || offers.refunds) && (
           <Group>
             {offers.reminders && <NavRow href="/settings/notifications" icon={BellRing} tile="orange" label="Get reminders on your phone" detail="Before the last day, and when a refund is late" />}
-            {offers.refunds && <NavRow href="/bank/connect?for=refunds" icon={CreditCard} tile="blue" label="Notice refunds on your card" detail="Nobody sees what else is on it" />}
+            {offers.refunds && (unfinished ? <NavRow href="/bank/connect?back=1" icon={CreditCard} tile="blue" label="Finish connecting your bank" /> : <NavRow href="/bank/connect?for=refunds" icon={CreditCard} tile="blue" label="Notice refunds on your card" detail="Nobody sees what else is on it" />)}
           </Group>
         )}
 

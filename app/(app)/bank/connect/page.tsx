@@ -78,7 +78,7 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
     [Building2, "Plaid can then read your accounts and charges there. It can’t move money for this app."],
     ...(refunds
       ? ([
-          [EyeOff, "We keep refunds and nothing else. What you buy is dropped as it comes in, and nobody here sees it."],
+          [EyeOff, "We keep refunds, and a charge that takes one back. Anything else you buy is dropped as it comes in, and nobody here sees it."],
           [RotateCcw, "When a store pays for something that was sent back, that return is done. If we aren’t sure what a refund is for, the family is asked."],
         ] as const)
       : ([[EyeOff, "Card charges are shown to the household. Checking and savings accounts stay private to you unless you share them."]] as const)),

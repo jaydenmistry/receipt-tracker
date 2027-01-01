@@ -30,6 +30,8 @@ export interface ConnectionView {
   accounts: { id: string; name: string }[];
   /** Cards there that are new, and wait for an answer. */
   newCards: number;
+  /** Connected to have refunds noticed. */
+  forRefunds: boolean;
 }
 
 /** Set up, with something new to answer. */
@@ -38,7 +40,7 @@ const hasNew = and(ne(k.status, "setup"), sql`jsonb_array_length(${k.offered}) >
 export async function listConnections(userId: string): Promise<ConnectionView[]> {
   const rows = await db.select().from(k).where(eq(k.userId, userId)).orderBy(asc(k.createdAt));
   const accounts = rows.length ? await db.select({ id: a.id, name: a.name, connectionId: a.connectionId }).from(a).where(inArray(a.connectionId, rows.map((r) => r.id))).orderBy(asc(a.createdAt)) : [];
-  return rows.map((r) => ({ id: r.id, bank: r.bank, status: r.status as ConnectionView["status"], syncedAt: r.syncedAt, problem: r.problem, accounts: accounts.filter((x) => x.connectionId === r.id).map(({ id, name }) => ({ id, name })), newCards: r.status === "setup" ? 0 : r.offered.length }));
+  return rows.map((r) => ({ id: r.id, bank: r.bank, status: r.status as ConnectionView["status"], syncedAt: r.syncedAt, problem: r.problem, forRefunds: r.forRefunds, accounts: accounts.filter((x) => x.connectionId === r.id).map(({ id, name }) => ({ id, name })), newCards: r.status === "setup" ? 0 : r.offered.length }));
 }
 
 /** Someone went to Plaid's page and hasn't been seen back yet. */
