@@ -4,7 +4,6 @@ import { aliasedTable, and, asc, desc, eq, gt, inArray, isNull, or, type SQL, sq
 import { db, schema } from "@/lib/db";
 import type { SendBack, SendBackFile } from "@/lib/db/schema";
 import { env } from "@/lib/env";
-import { groupBy } from "@/lib/group-by";
 import { enqueue } from "@/lib/jobs";
 import { checkFiles, type IncomingFile, type StoredFile, storeFiles } from "@/lib/receipts/ingest";
 import { receiptDir, removeDir } from "@/lib/storage";
