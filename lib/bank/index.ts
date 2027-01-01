@@ -16,10 +16,12 @@ const r = schema.receipts;
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
-/** Household accounts are everyone's to see; a private one exists only for whoever added it. */
+/** Household accounts are everyone's to see; a private one exists only for whoever added it. One that's only here to notice refunds (lib/send-backs) has no charges to show anybody. */
 export function accountSeenBy(userId: string): SQL {
-  return or(eq(a.visibility, "household"), eq(a.addedById, userId))!;
+  return and(eq(a.onlyRefunds, false), or(eq(a.visibility, "household"), eq(a.addedById, userId)))!;
 }
+/** To change or remove: also the ones of theirs that are only here to notice refunds. */
+const theirs = (userId: string): SQL => or(accountSeenBy(userId), and(eq(a.onlyRefunds, true), eq(a.addedById, userId)))!;
 
 export interface AccountView {
   id: string;
@@ -33,17 +35,20 @@ export interface AccountView {
   charges: number;
   /** Its charges arrive by themselves. */
   connected: boolean;
+  /** It's only here to notice refunds. */
+  onlyRefunds: boolean;
   uploads: { id: string; from: string; to: string; added: number; at: Date }[];
 }
 
-export async function listAccounts(userId: string): Promise<AccountView[]> {
+/** `all`: in Settings, with the ones that only notice refunds. */
+export async function listAccounts(userId: string, all = false): Promise<AccountView[]> {
   const i = schema.bankImports;
   const [rows, uploads] = await Promise.all([
     db
       .select({ account: a, holderName: schema.user.name, charges: sql<number>`(select count(*)::int from bank_charges x where x.account_id = ${a.id})` })
       .from(a)
       .leftJoin(schema.user, eq(schema.user.id, a.holderId))
-      .where(accountSeenBy(userId))
+      .where(all ? theirs(userId) : accountSeenBy(userId))
       .orderBy(asc(a.kind), asc(a.createdAt)),
     db.select().from(i).orderBy(desc(i.createdAt)),
   ]);
@@ -58,6 +63,7 @@ export async function listAccounts(userId: string): Promise<AccountView[]> {
     mine: x.addedById === userId,
     charges,
     connected: x.connectionId !== null,
+    onlyRefunds: x.onlyRefunds,
     uploads: uploads.filter((u) => u.accountId === x.id && u.source === "file").map((u) => ({ id: u.id, from: u.fromDate, to: u.toDate, added: u.added, at: u.createdAt })),
   }));
 }
@@ -72,7 +78,7 @@ export async function feedDays(accountId: string): Promise<{ from: string; to: s
 /** An account this person can see, or null. */
 export async function getAccount(userId: string, id: string): Promise<BankAccount | null> {
   if (!UUID.test(id)) return null;
-  const [x] = await db.select().from(a).where(and(eq(a.id, id), accountSeenBy(userId)));
+  const [x] = await db.select().from(a).where(and(eq(a.id, id), theirs(userId)));
   return x ?? null;
 }
 
@@ -83,7 +89,7 @@ export async function unclaimedNumbers(userId: string): Promise<{ last4: string;
   const rows = await db
     .select({ last4: r.cardLast4, brand, receipts: n })
     .from(r)
-    .where(and(visibleTo(userId), isNotNull(r.cardLast4), sql`not exists (select 1 from bank_accounts x where ${r.cardLast4} = any(x.last4s))`))
+    .where(and(visibleTo(userId), isNotNull(r.cardLast4), sql`not exists (select 1 from bank_accounts x where ${r.cardLast4} = any(x.last4s) and not x.only_refunds)`))
     .groupBy(r.cardLast4)
     .orderBy(desc(n));
   return rows.map((x) => ({ ...x, last4: x.last4! }));
@@ -261,7 +267,7 @@ export function unchargedWhere(userId: string): SQL {
     isNotNull(r.totalCents),
     sql`${r.totalCents} <> 0`,
     sql`exists (select 1 from bank_accounts x join bank_imports i on i.account_id = x.id
-      where ${r.cardLast4} = any(x.last4s) and (x.visibility = 'household' or x.added_by_id = ${userId}) and ${r.purchaseDate} between i.from_date and i.to_date - ${LATEST}::int)`,
+      where ${r.cardLast4} = any(x.last4s) and not x.only_refunds and (x.visibility = 'household' or x.added_by_id = ${userId}) and ${r.purchaseDate} between i.from_date and i.to_date - ${LATEST}::int)`,
     sql`not exists (select 1 from charge_matches cm where cm.receipt_id = ${r.id} and cm.state in ('auto', 'confirmed'))`,
   )!;
 }
@@ -327,6 +333,7 @@ export async function runMatching(): Promise<void> {
         and(
           inArray(c.kind, ["purchase", "refund"]),
           eq(c.ignored, false),
+          eq(a.onlyRefunds, false),
           sql`${c.date} > current_date - ${HISTORY}::interval`,
           sql`not exists (select 1 from charge_matches cm join receipts rc on rc.id = cm.receipt_id where cm.charge_id = ${c.id} and cm.state in ('auto', 'confirmed') and rc.deleted_at is null)`,
         ),

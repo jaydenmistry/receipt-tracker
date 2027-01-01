@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { aboutWhich, asks, chargedAgain, type Known, matchRefunds, type OnCard, type Paper, type Progress, quietFrom, refundsFor, reminderDue, sameThing, stageOf, titleOf, type Waiting } from "@/lib/send-backs/logic";
+import { aboutWhich, asks, chargedAgain, keptForReturns, type Known, likelyRefunds, matchRefunds, type OnCard, type Paper, type Progress, quietFrom, refundsFor, reminderDue, sameThing, stageOf, titleOf, type Waiting } from "@/lib/send-backs/logic";
 
 const TODAY = "2027-02-10";
 const item = (name: string, printed: string | null = null) => ({ name, printed, quantity: 1 });
 
-const progress = (over: Partial<Progress> = {}): Progress => ({ sendBy: null, droppedOn: null, asksWhich: false, outcome: null, quietUntil: null, contactedOn: null, againChargeId: null, againSettledAt: null, ...over });
+const progress = (over: Partial<Progress> = {}): Progress => ({ sendBy: null, droppedOn: null, asksWhich: false, outcome: null, quietUntil: null, contactedOn: null, againChargeId: null, againSettledAt: null, maybeChargeId: null, ...over });
 
 describe("where a return stands", () => {
   it("goes from the slip, to the counter, to the money", () => {
@@ -132,7 +132,7 @@ it("knows a thing by its long name and its short one", () => {
 
 describe("finding the money", () => {
   const sent = (id: string, over: Partial<Waiting> = {}): Waiting => ({ id, store: "Amazon", expectedCents: 2000, droppedOn: "2027-01-10", addedOn: "2027-01-05", addedById: "me", not: [], ...over });
-  const card = (id: string, cents: number, date: string, over: Partial<OnCard> = {}): OnCard => ({ id, description: "AMZN MKTP US*2B4", store: null, cents, date, visibility: "household", ownerId: "me", ...over });
+  const card = (id: string, cents: number, date: string, over: Partial<OnCard> = {}): OnCard => ({ id, description: "AMZN MKTP US*2B4", store: null, cents, date, shared: true, ownerId: "me", ...over });
   const found = (w: Waiting[], c: OnCard[]) => Object.fromEntries([...matchRefunds(w, c)].map(([id, list]) => [id, list.map((x) => x.id)]));
 
   it("the same store and amount, once it went", () => {
@@ -164,10 +164,25 @@ describe("finding the money", () => {
   });
 
   it("leaves a private account alone, except for its owner's returns", () => {
-    const theirs = card("r", 2000, "2027-01-12", { visibility: "private", ownerId: "them" });
+    const theirs = card("r", 2000, "2027-01-12", { shared: false, ownerId: "them" });
     expect(found([sent("a")], [theirs])).toEqual({});
     expect(refundsFor(sent("a"), [theirs])).toEqual([]);
     expect(found([sent("a", { addedById: "them" })], [theirs])).toEqual({ a: ["r"] });
+  });
+
+  it("asks about one that may be it, when nobody said how much", () => {
+    const maybe = (w: Waiting[], c: OnCard[]) => Object.fromEntries([...likelyRefunds(w, c)].map(([id, x]) => [id, x.id]));
+    const unknown = { expectedCents: null };
+    expect(maybe([sent("a", unknown)], [card("r", 1234, "2027-01-12")])).toEqual({ a: "r" });
+    // Less than it should be is worth asking about, much less or more isn't.
+    expect(maybe([sent("a")], [card("r", 1700, "2027-01-12")])).toEqual({ a: "r" });
+    expect(maybe([sent("a")], [card("r", 900, "2027-01-12"), card("s", 2100, "2027-01-12")])).toEqual({});
+    // It has to have gone first, and each refund is offered once, to what went first.
+    expect(maybe([sent("a", { ...unknown, droppedOn: null })], [card("r", 1234, "2027-01-12")])).toEqual({});
+    expect(maybe([sent("later", { ...unknown, droppedOn: "2027-01-11" }), sent("first", unknown)], [card("r", 1234, "2027-01-12")])).toEqual({ first: "r" });
+    expect(maybe([sent("later", { ...unknown, droppedOn: "2027-01-11" }), sent("first", { ...unknown, not: ["r"] })], [card("r", 1234, "2027-01-12")])).toEqual({ later: "r" });
+    // There's a receipt for it, or it's on an account nobody else may hear about.
+    expect(maybe([sent("a", unknown)], [card("r", 1234, "2027-01-12", { explained: true }), card("s", 1234, "2027-01-12", { shared: false })])).toEqual({});
   });
 
   it("notices when they charge it again", () => {
@@ -182,4 +197,27 @@ describe("finding the money", () => {
     expect(chargedAgain({ ...back, chargeId: "p" }, [bought, card("x", 2000, "2027-02-01")])?.id).toBe("x");
     expect(chargedAgain({ ...back, chargeId: "p" }, [bought, card("q", 2000, "2027-01-02"), card("x", 2000, "2027-02-01")])).toBeNull();
   });
+});
+
+it("keeps only refunds from a card that's there to notice them", () => {
+  const owed = [{ store: "Amazon", refundedCents: null, refundedOn: null }, { store: "Amazon", refundedCents: 2000, refundedOn: "2027-01-12" }];
+  const row = (cents: number, over: { kind?: string; description?: string; date?: string } = {}) => ({ cents, kind: cents < 0 ? "refund" : "purchase", description: "AMZN MKTP US*2B4", date: "2027-01-20", ...over });
+  expect(keptForReturns(row(-1500), owed)).toBe(true);
+  expect(keptForReturns(row(-1500, { description: "TARGET.COM" }), owed)).toBe(true); // that one may be added tomorrow
+  // What they buy is nobody's business, unless it takes a refund back.
+  expect(keptForReturns(row(5000), owed)).toBe(false);
+  expect(keptForReturns(row(2000, { description: "TARGET.COM" }), owed)).toBe(false);
+  expect(keptForReturns(row(2000), owed)).toBe(true);
+  expect(keptForReturns(row(2000, { date: "2027-01-10" }), owed)).toBe(false);
+  // Paying the card's bill, and a friend's money.
+  expect(keptForReturns(row(-40000, { kind: "transfer", description: "Payment Thank You" }), owed)).toBe(false);
+  expect(keptForReturns(row(-2500, { kind: "income", description: "ZELLE FROM PAT" }), owed)).toBe(false);
+  // A checking account calls a refund income. Wages from the same company aren't one.
+  expect(keptForReturns(row(-1500, { kind: "income", description: "AMAZON.COM CREDIT" }), owed)).toBe(true);
+  expect(keptForReturns(row(-250000, { kind: "income", description: "AMAZON.COM PAYROLL" }), owed)).toBe(false);
+});
+
+it("asks about money that came in before asking whether it's late", () => {
+  expect(asks(progress({ droppedOn: "2026-12-01", maybeChargeId: "c" }), TODAY)).toBe("found");
+  expect(asks(progress({ droppedOn: "2026-12-01", maybeChargeId: "c", outcome: "refunded" }), TODAY)).toBeNull();
 });

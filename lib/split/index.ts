@@ -381,6 +381,7 @@ async function moneyIn(userId: string) {
         // Only ever shown to whoever's account it is, shared or not.
         eq(a.addedById, userId),
         eq(a.kind, "checking"),
+        eq(a.onlyRefunds, false),
         inArray(c.kind, ["income", "transfer"]),
         lt(c.amountCents, 0),
         eq(c.ignored, false),

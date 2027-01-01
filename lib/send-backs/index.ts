@@ -8,7 +8,7 @@ import { enqueue } from "@/lib/jobs";
 import { checkFiles, type IncomingFile, type StoredFile, storeFiles } from "@/lib/receipts/ingest";
 import { receiptDir, removeDir } from "@/lib/storage";
 import { aboutWhich, asks, type Asks, fromStore, type Known, type OnCard, type Outcome, type Paper, quietFrom, refundsFor, type SentItem, type Stage, stageOf, titleOf } from "./logic";
-import { addedOn, boughtSince, cameBack, lockReturns, lookForRefunds, onCards, refundReceipts, settle, since, type Tx } from "./money";
+import { addedOn, boughtSince, cameBack, lockReturns, lookForRefunds, onCards, refundReceipts, type Seen, settle, since, theirsToSee, type Tx } from "./money";
 
 /**
  * Things going back to a store: the slip that came with it, the day it was
@@ -55,6 +55,8 @@ export interface ReturnRow {
   thumbId: string | null;
   /** There's a photo of what they got at the counter. */
   hasProof: boolean;
+  /** Money that came in and may be for this, while that's asked. */
+  foundCents: number | null;
 }
 
 const firstPhoto = (kind: string) => sql<string | null>`(select x.id from send_back_files x where x.send_back_id = "send_backs"."id" and x.kind = ${kind} and x.thumb_key is not null order by x.created_at, x.page_no limit 1)`;
@@ -62,13 +64,13 @@ const firstPhoto = (kind: string) => sql<string | null>`(select x.id from send_b
 /** Every return this person can see: what still has to go, by its last day, then what's waited for the longest, then what's over. */
 export async function listReturns(userId: string, only?: SQL): Promise<ReturnRow[]> {
   const rows = await db
-    .select({ x: s, slip: firstPhoto("slip"), proof: firstPhoto("drop_off") })
+    .select({ x: s, slip: firstPhoto("slip"), proof: firstPhoto("drop_off"), foundCents: sql<number | null>`(select -b.amount_cents from bank_charges b where b.id = "send_backs"."maybe_charge_id")` })
     .from(s)
     .where(and(seenBy(userId), only))
     .orderBy(sql`"send_backs"."outcome" is not null`, sql`"send_backs"."dropped_on" is not null`, sql`case when "send_backs"."outcome" is null then coalesce("send_backs"."dropped_on", "send_backs"."send_by") end asc nulls last`, desc(s.closedOn), desc(s.createdAt))
     .limit(300);
   const day = today();
-  return rows.map(({ x, slip, proof }) => ({
+  return rows.map(({ x, slip, proof, foundCents }) => ({
     id: x.id,
     title: titleOf(x),
     store: x.store,
@@ -84,6 +86,7 @@ export async function listReturns(userId: string, only?: SQL): Promise<ReturnRow
     isPrivate: x.visibility === "private",
     thumbId: slip ?? proof,
     hasProof: proof !== null,
+    foundCents,
   }));
 }
 
@@ -147,14 +150,18 @@ export async function getReturn(userId: string, id: string): Promise<ReturnView 
   if (!row || !head) return null;
   const { x } = head;
   const a = schema.bankAccounts;
-  const mine = or(eq(a.visibility, "household"), eq(a.addedById, userId))!;
-  const seen = (y: OnCard & { account?: string }): MoneySeen => ({ id: y.id, cents: y.cents, date: y.date, on: y.account ?? "A receipt" });
+  const mine = theirsToSee(userId);
+  // What a card that's only here for refunds has is shown with the return it's for, and then it's just somebody's card.
+  const onIt = or(mine, eq(a.onlyRefunds, true))!;
+  const named = (y: Seen): string | null => (y.ownerId === userId || (y.shared && !y.onlyRefunds) ? y.account : y.onlyRefunds && y.whose ? `${y.whose.split(" ")[0]}’s card` : null);
+  const seen = (y: OnCard | Seen): MoneySeen => ({ id: y.id, cents: y.cents, date: y.date, on: "account" in y ? (named(y) ?? "someone’s card") : "a receipt" });
   const c = schema.bankCharges;
 
   const [refund, again, maybe, bought, which] = await Promise.all([
-    x.refundChargeIds.length ? onCards(db, and(inArray(c.id, x.refundChargeIds), mine)) : [],
-    x.againChargeId && !x.againSettledAt ? onCards(db, and(eq(c.id, x.againChargeId), mine)) : [],
-    row.stage === "waiting" && !x.asksWhich ? moneyFor(userId, x, head.addedOn, mine) : [],
+    x.refundChargeIds.length ? onCards(db, and(inArray(c.id, x.refundChargeIds), onIt)) : [],
+    // Everyone who sees the return is asked about this, whoever's card it is.
+    x.againChargeId && !x.againSettledAt ? onCards(db, eq(c.id, x.againChargeId)) : [],
+    row.stage === "waiting" && !x.asksWhich ? moneyFor(userId, x, head.addedOn, onIt) : [],
     !x.outcome && x.store ? onCards(db, and(boughtSince(before(head.addedOn, LATELY)), mine)) : [],
     x.asksWhich ? listReturns(userId, and(isNull(s.outcome), isNull(s.droppedOn))) : [],
   ]);
@@ -177,7 +184,7 @@ export async function getReturn(userId: string, id: string): Promise<ReturnView 
     slip: pages("slip"),
     proof: pages("drop_off"),
     pdfId: files.find((y) => y.mime === "application/pdf")?.id ?? null,
-    seenOn: refund[0]?.account ?? null,
+    seenOn: refund[0] ? named(refund[0]) : null,
     again: again[0] ? seen(again[0]) : null,
     maybe: maybe.slice(0, 3).map(seen),
     bought: bought
@@ -190,11 +197,12 @@ export async function getReturn(userId: string, id: string): Promise<ReturnView 
 }
 
 /** Refunds from the same store that nothing else has claimed, the latest first. Only on cards this person can see. */
-async function moneyFor(userId: string, x: SendBack, added: string, mine: SQL) {
+async function moneyFor(userId: string, x: SendBack, added: string, mine: SQL): Promise<(OnCard | Seen)[]> {
   const waiting = { id: x.id, store: x.store, expectedCents: x.expectedCents, droppedOn: x.droppedOn, addedOn: added, addedById: userId, not: x.notRefundIds };
   const from = since([waiting]);
   const [cards, papers] = await Promise.all([onCards(db, and(cameBack(from), mine)), refundReceipts(db, from)]);
-  return refundsFor(waiting, [...cards, ...papers]).reverse() as (OnCard & { account?: string })[];
+  // The one that's asked about comes first.
+  return refundsFor(waiting, [...cards, ...papers]).sort((y, z) => Number(z.id === x.maybeChargeId) - Number(y.id === x.maybeChargeId) || z.date.localeCompare(y.date));
 }
 
 /** The return that began as this receipt, or has its photo: links to it lead there. */
@@ -445,14 +453,13 @@ export const sayWhich = (userId: string, id: string, ids: string[]) =>
 export const closeReturn = (userId: string, id: string, outcome: Outcome, x: { cents: number | null; on: string }) =>
   change(userId, id, async (tx) => {
     if (outcome === "refunded") await settle(tx, id, { ...x, chargeIds: [], receiptId: null, byId: userId });
-    else await update(tx, id, { outcome, closedOn: x.on, closedById: userId, refundedCents: null, quietUntil: null });
+    else await update(tx, id, { outcome, closedOn: x.on, closedById: userId, refundedCents: null, maybeChargeId: null, quietUntil: null });
     return true;
   });
 
 /** This money is for it: a refund on a card, or a refund receipt. */
 export const takeRefund = async (userId: string, id: string, moneyId: string): Promise<boolean> => {
-  const a = schema.bankAccounts;
-  const mine = or(eq(a.visibility, "household"), eq(a.addedById, userId))!;
+  const mine = or(theirsToSee(userId), eq(schema.bankAccounts.onlyRefunds, true))!;
   const ok = await change(userId, id, async (tx, x) => {
     const [on] = await tx.select({ day: addedOn }).from(s).where(eq(s.id, id));
     const from = since([{ droppedOn: x.droppedOn, addedOn: on!.day }]);
@@ -461,6 +468,16 @@ export const takeRefund = async (userId: string, id: string, moneyId: string): P
     const money = card ?? paper;
     if (!money) return false;
     await settle(tx, id, { cents: money.cents, on: money.date, chargeIds: card ? [card.id] : [], receiptId: paper ? paper.id : null, byId: userId });
+    return true;
+  });
+  if (ok) await lookForRefunds();
+  return ok === true;
+};
+
+/** None of this money is for it. Another return may be what it's for. */
+export const notThis = async (userId: string, id: string, moneyIds: string[]): Promise<boolean> => {
+  const ok = await change(userId, id, async (tx, x) => {
+    await update(tx, id, { maybeChargeId: null, notRefundIds: [...new Set([...x.notRefundIds, ...moneyIds])] });
     return true;
   });
   if (ok) await lookForRefunds();

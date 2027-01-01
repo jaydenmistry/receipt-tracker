@@ -74,7 +74,7 @@ export interface CardStatements {
 }
 
 /** Nobody else's, whatever their role. */
-export const theirCard = (userId: string): SQL => and(eq(a.kind, "card"), eq(a.holderId, userId))!;
+export const theirCard = (userId: string): SQL => and(eq(a.kind, "card"), eq(a.holderId, userId), eq(a.onlyRefunds, false))!;
 
 /** For a charge: it's on a card of theirs that someone pays back. */
 export const onTheirCard = (userId: string): SQL => sql`exists (select 1 from bank_accounts b where b.id = "bank_charges"."account_id" and b.kind = 'card' and b.holder_id = ${userId} and b.closing_day is not null)`;

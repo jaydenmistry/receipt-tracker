@@ -669,6 +669,8 @@ export const bankConnections = pgTable(
     syncedAt: ts("synced_at"),
     /** The last sync's problem, when it isn't about signing in. */
     problem: text("problem"),
+    /** They connected it to have refunds noticed: what's picked, and what turns up there later, starts out as only that. */
+    forRefunds: boolean("for_refunds").notNull().default(false),
     createdAt: created(),
   },
   (t) => [index("bank_connections_user_idx").on(t.userId)],
@@ -689,6 +691,7 @@ export const bankLinks = pgTable("bank_links", {
     .references(() => user.id, { onDelete: "cascade" }),
   /** Signing in again to one that's already here. */
   connectionId: uuid("connection_id").references(() => bankConnections.id, { onDelete: "cascade" }),
+  forRefunds: boolean("for_refunds").notNull().default(false),
   createdAt: created(),
 });
 
@@ -712,6 +715,8 @@ export const bankAccounts = pgTable(
     feedId: text("feed_id"),
     /** The day of the month a card's statement closes. Set by its holder, when someone pays them back statement by statement. */
     closingDay: smallint("closing_day"),
+    /** Only here to notice refunds for what was sent back (lib/send-backs). Nothing else from it is kept, and it isn't among the bank charges. */
+    onlyRefunds: boolean("only_refunds").notNull().default(false),
     createdAt: created(),
   },
   (t) => [uniqueIndex("bank_accounts_feed_idx").on(t.connectionId, t.feedId), check("bank_accounts_closing_day", sql`${t.closingDay} between 1 and 31`)],
@@ -976,6 +981,8 @@ export const sendBacks = pgTable(
     refundChargeIds: uuid("refund_charge_ids").array().notNull().default(sql`'{}'::uuid[]`),
     /** Or a refund receipt for it. */
     refundReceiptId: uuid("refund_receipt_id").references(() => receipts.id, { onDelete: "set null" }),
+    /** Money from the same store that may well be it. Somebody has to say. */
+    maybeChargeId: uuid("maybe_charge_id").references(() => bankCharges.id, { onDelete: "set null" }),
     /** Charges and receipts someone said aren't its refund: never taken for it again. */
     notRefundIds: uuid("not_refund_ids").array().notNull().default(sql`'{}'::uuid[]`),
     /** Not yet, they said: nothing is asked before this day. */

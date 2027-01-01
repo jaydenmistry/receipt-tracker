@@ -7,6 +7,7 @@ import type { BankConnection } from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { enqueue } from "@/lib/jobs";
 import { type ExtractOutcome, todayIso } from "@/lib/receipts/extract";
+import { keptForReturns } from "@/lib/send-backs/logic";
 import { pickUp } from "./accounts";
 import { PlaidError, type PlaidTransaction, syncPage } from "./client";
 import { type FeedRow, markOf, plan, toCharge } from "./convert";
@@ -57,10 +58,14 @@ async function apply(connection: BankConnection, got: Awaited<ReturnType<typeof 
     if (!now || now.cursor !== connection.cursor) return 0;
     const today = todayIso();
     let added = 0;
-    for (const account of await tx.select().from(a).where(and(eq(a.connectionId, connection.id), isNotNull(a.feedId)))) {
+    const accounts = await tx.select().from(a).where(and(eq(a.connectionId, connection.id), isNotNull(a.feedId)));
+    const s = schema.sendBacks;
+    const returns = accounts.some((x) => x.onlyRefunds) ? await tx.select({ store: s.store, refundedCents: s.refundedCents, refundedOn: s.closedOn }).from(s).where(and(isNull(s.deletedAt), isNotNull(s.store))) : [];
+    for (const account of accounts) {
       const [range] = await tx.select().from(i).where(and(eq(i.accountId, account.id), eq(i.source, "feed")));
       if (!range) continue;
-      const feed = got.feed.flatMap((t) => (t.account_id === account.feedId ? (toCharge(t, account.kind as AccountKind) ?? []) : []));
+      const all = got.feed.flatMap((t) => (t.account_id === account.feedId ? (toCharge(t, account.kind as AccountKind) ?? []) : []));
+      const feed = account.onlyRefunds ? all.filter((row) => keptForReturns(row, returns)) : all;
       const known = await tx.select({ id: c.id, fingerprint: c.fingerprint, date: c.date, cents: c.amountCents, key: c.key }).from(c).where(eq(c.accountId, account.id));
       const p = plan(known, feed, got.removed.map(markOf), range.fromDate);
       if (p.drop.length) await tx.delete(c).where(inArray(c.id, p.drop));

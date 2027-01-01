@@ -32,6 +32,7 @@ export interface Progress {
   contactedOn: string | null;
   againChargeId: string | null;
   againSettledAt: Date | null;
+  maybeChargeId: string | null;
 }
 
 export type Stage = "to_drop" | "waiting" | "done";
@@ -40,14 +41,16 @@ export const stageOf = (x: Pick<Progress, "droppedOn" | "outcome">): Stage => (x
 /**
  * What someone has to say or do about it, if anything.
  * which: a drop-off receipt, and it isn't clear for what. overdue: the day to
- * send it by has passed. ask: has the refund come? late: time to contact the
- * store. again: they charged the same amount once more after giving it back.
+ * send it by has passed. found: money from that store came in, and may be for
+ * this. ask: has the refund come? late: time to contact the store. again: they
+ * charged the same amount once more after giving it back.
  */
-export type Asks = "which" | "overdue" | "ask" | "late" | "again";
+export type Asks = "which" | "overdue" | "found" | "ask" | "late" | "again";
 
 export function asks(x: Progress, today: string): Asks | null {
   if (x.outcome) return x.outcome === "refunded" && x.againChargeId && !x.againSettledAt ? "again" : null;
   if (x.asksWhich) return "which";
+  if (x.maybeChargeId) return "found";
   if (!x.droppedOn) return x.sendBy && x.sendBy < today ? "overdue" : null;
   if (x.quietUntil && x.quietUntil > today) return null;
   const waited = relativeDays(x.droppedOn, today);
@@ -193,16 +196,18 @@ export interface OnCard {
   store: string | null;
   cents: number;
   date: string;
-  /** household | private */
-  visibility: string;
-  /** Whose account it is. */
+  /** Fine to use for anyone's return: everyone sees that card, or it's only here to notice refunds. */
+  shared: boolean;
+  /** Whose account it is: good for their own returns either way. */
   ownerId: string | null;
+  /** There's a receipt for it, so it isn't a mystery. */
+  explained?: boolean;
 }
 
 export const fromStore = (c: Pick<OnCard, "description" | "store">, store: string): boolean => Math.max(nameScore(c.description, store), c.store ? nameScore(c.store, store) : 0) >= SURE_NAME;
 
 /** A private account is only looked at for what its owner sent back. */
-const mayUse = (c: OnCard, x: Pick<Waiting, "addedById">) => c.visibility === "household" || (c.ownerId !== null && c.ownerId === x.addedById);
+const mayUse = (c: OnCard, x: Pick<Waiting, "addedById">) => c.shared || (c.ownerId !== null && c.ownerId === x.addedById);
 
 /** Refunds that could be for this: the same store, and not from before it went. A store can refund as soon as it's scanned, and a bank can date that a day early. */
 export const refundsFor = (x: Waiting, refunds: readonly OnCard[]): OnCard[] => (x.store === null ? [] : refunds.filter((c) => !x.not.includes(c.id) && mayUse(c, x) && c.date >= plus(x.droppedOn ?? x.addedOn, -1) && fromStore(c, x.store!)));
@@ -239,6 +244,27 @@ export function matchRefunds(waiting: readonly Waiting[], refunds: readonly OnCa
   return out;
 }
 
+/**
+ * A refund that may well be for something, for when that can't be certain:
+ * nobody said how much it should be, or it's less. Asking right away beats
+ * waiting two weeks. Each is offered to one return, what went first. Not from
+ * private accounts: everybody at home gets to hear about it.
+ */
+export function likelyRefunds(waiting: readonly Waiting[], refunds: readonly OnCard[]): Map<string, OnCard> {
+  const out = new Map<string, OnCard>();
+  const used = new Set<string>();
+  for (const x of waiting.filter((y) => y.droppedOn).sort((a, b) => a.droppedOn!.localeCompare(b.droppedOn!) || a.addedOn.localeCompare(b.addedOn))) {
+    const near = (c: OnCard) => !x.expectedCents || (c.cents < x.expectedCents && c.cents * 2 >= x.expectedCents);
+    const [found] = refundsFor(x, refunds)
+      .filter((c) => c.shared && !c.explained && !used.has(c.id) && near(c))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    if (!found) continue;
+    out.set(x.id, found);
+    used.add(found.id);
+  }
+  return out;
+}
+
 /** Amazon can take an early refund back if the thing never reaches them. */
 export const WATCHED_DAYS = 60;
 
@@ -250,4 +276,19 @@ export function chargedAgain(x: { store: string | null; refundedCents: number | 
   // One of those is what was given back, unless they said which charge that was.
   if (before.length > (x.chargeId ? 0 : 1)) return null;
   return same.filter((c) => c.date > x.refundedOn && c.date <= plus(x.refundedOn, WATCHED_DAYS)).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
+}
+
+/** Someone's wages can come from the store that owes them a refund. */
+export const WAGES = "payroll|salary|wages|paycheck|dir(ect)? ?dep";
+
+/**
+ * From an account that's only here to notice refunds: money a store gave back,
+ * and a charge that takes it away again. Nothing else is kept.
+ */
+export function keptForReturns(row: { kind: string; description: string; cents: number; date: string }, returns: readonly { store: string | null; refundedCents: number | null; refundedOn: string | null }[]): boolean {
+  const from = (store: string | null) => store !== null && fromStore({ description: row.description, store: null }, store);
+  if (new RegExp(WAGES, "i").test(row.description)) return false;
+  // A checking account doesn't always call it a refund. Then it has to be from a store that owes one.
+  if (row.cents < 0) return row.kind === "refund" || (row.kind === "income" && returns.some((x) => from(x.store)));
+  return row.kind === "purchase" && returns.some((x) => x.refundedOn !== null && x.refundedCents === row.cents && row.date > x.refundedOn && row.date <= plus(x.refundedOn, WATCHED_DAYS) && from(x.store));
 }

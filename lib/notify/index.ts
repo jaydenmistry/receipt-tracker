@@ -69,7 +69,10 @@ export async function runNotify(payload: unknown): Promise<SendResult & { skippe
   }
   const back = "sendBackId" in payload ? await db.query.sendBacks.findFirst({ where: eq(schema.sendBacks.id, payload.sendBackId) }) : null;
   if ("sendBackId" in payload && (!back || back.deletedAt)) return { sent: 0, removed: 0, failed: 0, skipped: "return gone" };
-  const message = buildMessage(payload, ctx, back && { ...back, title: titleOf(back) });
+  const found = back?.maybeChargeId ? await db.query.bankCharges.findFirst({ where: eq(schema.bankCharges.id, back.maybeChargeId), columns: { amountCents: true } }) : null;
+  // Answered before this went out.
+  if (payload.kind === "send_back" && payload.about === "found" && !found) return { sent: 0, removed: 0, failed: 0, skipped: "answered already" };
+  const message = buildMessage(payload, ctx, back && { ...back, title: titleOf(back), foundCents: found ? -found.amountCents : null });
   if (payload.kind === "system") await sendDiscord(message.title, message.body);
   const to = await wantsIt(await recipients(payload), payload);
   return sendPush(to, message, { urgency: payload.kind === "return_reminder" || payload.kind === "send_back" || payload.kind === "system" ? "high" : "normal" });

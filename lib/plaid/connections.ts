@@ -47,7 +47,7 @@ export async function waitingLinks(userId: string): Promise<number> {
 }
 
 /** Where to send them to sign in at their bank. `connectionId`: again, for one that's here already. */
-export async function startLink(userId: string, connectionId?: string): Promise<string> {
+export async function startLink(userId: string, connectionId?: string, forRefunds = false): Promise<string> {
   const cfg = config();
   let token: string | undefined;
   if (connectionId) {
@@ -60,7 +60,7 @@ export async function startLink(userId: string, connectionId?: string): Promise<
   if (!(to.protocol === "https:" && /(^|\.)plaid\.com$/.test(to.hostname)) && to.origin !== new URL(cfg.url).origin) throw new PlaidError("BAD_ANSWER", "unexpected sign-in address");
   // An earlier visit that was closed isn't waited for any more.
   await db.delete(l).where(and(eq(l.userId, userId), connectionId ? eq(l.connectionId, connectionId) : isNull(l.connectionId)));
-  await db.insert(l).values({ token: made.link_token, userId, connectionId });
+  await db.insert(l).values({ token: made.link_token, userId, connectionId, forRefunds });
   return to.href;
 }
 
@@ -92,7 +92,7 @@ export async function finishLinks(userId: string): Promise<{ waiting: boolean; a
       for (const r of results) {
         const item = await exchange(r.public_token);
         // Saved before anything else can go wrong: from here on, Plaid counts it. Its accounts are asked for in toSetUp.
-        await db.insert(k).values({ userId, itemId: item.item_id, token: seal(item.access_token, cfg.tokenKey, item.item_id), bank: (r.institution?.name ?? "Your bank").slice(0, 60) }).onConflictDoNothing();
+        await db.insert(k).values({ userId, itemId: item.item_id, token: seal(item.access_token, cfg.tokenKey, item.item_id), bank: (r.institution?.name ?? "Your bank").slice(0, 60), forRefunds: mine.forRefunds }).onConflictDoNothing();
       }
     } catch (err) {
       await db.insert(l).values(mine).onConflictDoNothing();
@@ -110,7 +110,7 @@ export interface SetupAccount extends OfferedAccount {
 }
 
 /** The next connection whose accounts haven't been picked, or with a card there that's new. `more`: it was set up before. */
-export async function toSetUp(userId: string): Promise<{ id: string; bank: string; more: boolean; accounts: SetupAccount[] } | null> {
+export async function toSetUp(userId: string): Promise<{ id: string; bank: string; more: boolean; forRefunds: boolean; accounts: SetupAccount[] } | null> {
   const [row] = await db
     .select()
     .from(k)
@@ -127,7 +127,7 @@ export async function toSetUp(userId: string): Promise<{ id: string; bank: strin
     const here = await sameAccount(userId, x);
     accounts.push({ ...x, existing: here?.name ?? null, already: Boolean(here?.connectionId) });
   }
-  return { id: row.id, bank: row.bank, more: row.status !== "setup", accounts };
+  return { id: row.id, bank: row.bank, more: row.status !== "setup", forRefunds: row.forRefunds, accounts };
 }
 
 export interface Picked {
@@ -135,6 +135,8 @@ export interface Picked {
   name: string;
   /** Checking accounts only; cards are always shared. */
   shared: boolean;
+  /** Nothing else from it is kept, and it isn't among the bank charges. */
+  onlyRefunds: boolean;
 }
 
 export async function setUp(userId: string, connectionId: string, picked: Picked[], days: number): Promise<boolean> {
@@ -143,7 +145,7 @@ export async function setUp(userId: string, connectionId: string, picked: Picked
   if (!row) return false;
   const more = row.status !== "setup";
   const from = addDays(todayIso(), -days);
-  const chosen = picked.flatMap((p) => row.offered.filter((o) => o.id === p.id).map((o) => ({ ...o, name: p.name, shared: p.shared })));
+  const chosen = picked.flatMap((p) => row.offered.filter((o) => o.id === p.id).map((o) => ({ ...o, name: p.name, shared: p.shared, onlyRefunds: p.onlyRefunds })));
   const matches = new Map(await Promise.all(chosen.map(async (x) => [x.id, await sameAccount(userId, x)] as const)));
   // What they didn't pick isn't brought up again.
   const leftOut = [...row.leftOut, ...row.offered.filter((o) => !chosen.some((x) => x.id === o.id)).map((o) => o.id)];

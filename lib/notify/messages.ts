@@ -9,7 +9,7 @@ import { reasonLabel } from "@/lib/review";
 export type NotifyKind = "receipt_filed" | "review_needed" | "budget_alert" | "return_reminder" | "warranty_reminder" | "monthly_report" | "bank_login" | "send_back" | "send_back_added" | "send_back_which" | "system";
 
 /** What there is to say about something going back to a store (lib/send-backs). */
-export type ReturnNews = "send" | "overdue" | "ask" | "late" | "refunded" | "again";
+export type ReturnNews = "send" | "overdue" | "found" | "ask" | "late" | "refunded" | "again";
 
 export type NotifyPayload =
   | { kind: "receipt_filed" | "review_needed"; receiptId: string; userId: string }
@@ -53,6 +53,8 @@ export interface ReturnContext {
   droppedOn: string | null;
   expectedCents: number | null;
   refundedCents: number | null;
+  /** Money that came in and may be for it. */
+  foundCents: number | null;
 }
 
 /** Notification preference columns, by kind. */
@@ -117,6 +119,8 @@ function returnMessage(about: ReturnNews, days: number, x: ReturnContext): Pick<
       return { title: "Has the refund come?", body: `${x.title}, dropped off ${formatDate(x.droppedOn, "day")}.${x.expectedCents ? ` ${store} owes ${money(x.expectedCents)}.` : ""}` };
     case "late":
       return { title: `${store} still owes ${x.expectedCents ? money(x.expectedCents) : "a refund"}`, body: `${x.title} went back ${days} days ago. Your proof is ready to send.` };
+    case "found":
+      return { title: `${store} gave back ${x.foundCents ? money(x.foundCents) : "money"}`, body: `Is that for ${x.title}?` };
     case "refunded":
       return { title: `${store} refunded ${x.refundedCents ? money(x.refundedCents) : "it"}`, body: `For ${x.title}.` };
     case "again":
