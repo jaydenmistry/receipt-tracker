@@ -1,4 +1,5 @@
 import type { Page } from "playwright/test";
+import { ORIGIN } from "./env.mjs";
 import { added, expect, joinAs, sheet, sql, test, toast } from "./helpers";
 
 const shot = (name: string) => ({ path: `data/e2e/shots/${name}.png`, fullPage: true });
@@ -216,7 +217,7 @@ test("private accounts and private receipts stay private", async ({ browser, pag
   }
 
   // The other way round: Sam sees the card, but not Alex's checking account.
-  const context = await browser.newContext({ baseURL: "http://localhost:3200", storageState: { cookies: [], origins: [] } });
+  const context = await browser.newContext({ baseURL: ORIGIN, storageState: { cookies: [], origins: [] } });
   const sam = await context.newPage();
   await sam.goto("/login");
   await sam.getByLabel("Email").fill("sam@example.com");

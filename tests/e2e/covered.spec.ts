@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "playwright/test";
 import sharp from "sharp";
+import { ORIGIN } from "./env.mjs";
 import { added, expect, joinAs, sheet, sql, swipe, test, toast } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -116,7 +117,7 @@ test("someone picks who covers their things, and their receipts start out that w
 
 test("what arrives without anyone being asked is covered too, and nobody else's receipts are", async ({ page }) => {
   const post = async (who: Someone, fields: Record<string, string>) => {
-    const res = await who.context.request.post("/api/receipts", { headers: { origin: "http://localhost:3200" }, multipart: { files: { name: "p.jpg", mimeType: "image/jpeg", buffer: await photo() }, ...fields } });
+    const res = await who.context.request.post("/api/receipts", { headers: { origin: ORIGIN }, multipart: { files: { name: "p.jpg", mimeType: "image/jpeg", buffer: await photo() }, ...fields } });
     return res.ok() ? state(((await res.json()) as { receipts: { id: string }[] }).receipts[0]!.id) : res.status();
   };
   const [me, mom, dad] = [await id("liv@example.com"), await id("runa@example.com"), await id("odin@example.com")];
@@ -299,7 +300,7 @@ test("a receipt made from her card's charge starts out covered as well", async (
 
 test("once a card is named as one of theirs, nobody owes for what it paid", async () => {
   const p = liv.page;
-  const res = await liv.context.request.post("/api/receipts", { headers: { origin: "http://localhost:3200" }, multipart: { files: { name: "p.jpg", mimeType: "image/jpeg", buffer: await photo() } } });
+  const res = await liv.context.request.post("/api/receipts", { headers: { origin: ORIGIN }, multipart: { files: { name: "p.jpg", mimeType: "image/jpeg", buffer: await photo() } } });
   const receipt = ((await res.json()) as { receipts: { id: string }[] }).receipts[0]!.id;
   await read(receipt, "Tram Tickets", 700);
   await sql("update receipts set card_last4 = '7733' where id = $1", [receipt]);

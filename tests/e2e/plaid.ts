@@ -1,3 +1,4 @@
+import { PLAID_PORT } from "./env.mjs";
 import { createServer } from "node:http";
 
 /** Stands in for Plaid: the calls this app makes, and a sign-in page with two buttons. */
@@ -13,7 +14,7 @@ export interface FakeTransaction {
 
 type Page = { added?: FakeTransaction[]; modified?: FakeTransaction[]; removed?: string[] };
 
-export async function fakePlaid(port = 3299) {
+export async function fakePlaid(port = PLAID_PORT) {
   const links = new Map<string, { back: string; outcome: "open" | "connected" | "left"; again: boolean }>();
   const state = {
     accounts: [] as Record<string, unknown>[],

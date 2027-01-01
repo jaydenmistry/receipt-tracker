@@ -3,6 +3,7 @@ import type { Page } from "playwright/test";
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import { APPLES_PAGE, INSTALL_LINK } from "../../lib/shortcut/link";
+import { ORIGIN } from "./env.mjs";
 import { expect, joinAs, sql, test } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -24,7 +25,7 @@ async function pdf() {
 async function send(file: Buffer | null, name = "IMG_0412.HEIC", as = link) {
   const form = new FormData();
   if (file) form.set("file", new File([new Uint8Array(file)], name));
-  const res = await fetch("http://localhost:3200/api/shortcut", { method: file ? "POST" : "GET", headers: { authorization: `Bearer ${as}`, "user-agent": "BackgroundShortcutRunner/4000 CFNetwork/3860 Darwin/27.0.0" }, body: file ? form : undefined });
+  const res = await fetch(`${ORIGIN}/api/shortcut`, { method: file ? "POST" : "GET", headers: { authorization: `Bearer ${as}`, "user-agent": "BackgroundShortcutRunner/4000 CFNetwork/3860 Darwin/27.0.0" }, body: file ? form : undefined });
   return { status: res.status, ...((await res.json()) as { added?: string; problem?: string; ok?: boolean }) };
 }
 const shown = async () => (link = await page.getByLabel("Your private link").inputValue());
@@ -34,7 +35,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test("she makes a private link on her iPhone", async ({ browser }) => {
-  const context = await browser.newContext({ baseURL: "http://localhost:3200", storageState: await page.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: IPHONE, permissions: ["clipboard-read", "clipboard-write"] });
+  const context = await browser.newContext({ baseURL: ORIGIN, storageState: await page.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: IPHONE, permissions: ["clipboard-read", "clipboard-write"] });
   page = await context.newPage();
   await page.goto("/settings");
   await page.getByRole("link", { name: "iPhone Shortcut" }).tap();
@@ -42,7 +43,7 @@ test("she makes a private link on her iPhone", async ({ browser }) => {
   await expect(page.getByRole("button", { name: "Turn it off" })).toHaveCount(0);
   await page.screenshot({ path: "data/e2e/shots/shortcut.png", fullPage: true });
   await page.getByRole("button", { name: "Make my link" }).tap();
-  expect(await shown()).toMatch(/^http:\/\/localhost:3200\/api\/shortcut#[\w-]{43}$/);
+  expect(await shown()).toMatch(new RegExp(`^${ORIGIN}/api/shortcut#[\\w-]{43}$`));
   await page.getByRole("button", { name: "Copy" }).tap();
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
@@ -86,14 +87,14 @@ test("what isn't a receipt is turned away, in words she can use", async () => {
 test("the link opens nothing but that", async ({ browser }) => {
   for (const as of ["", "nonsense", link.replace(/.$/, (c) => (c === "A" ? "B" : "A"))]) expect((await send(await photo(), "a.jpg", as)).status, as).toBe(401);
   const headers = { authorization: `Bearer ${link}`, "content-type": "application/json" };
-  for (const [path, method] of [["/api/receipts", "POST"], ["/api/exports/csv", "GET"], ["/api/push", "POST"]] as const) expect([401, 403], path).toContain((await fetch(`http://localhost:3200${path}`, { method, headers })).status);
-  const res = await fetch("http://localhost:3200/receipts", { headers, redirect: "manual" });
+  for (const [path, method] of [["/api/receipts", "POST"], ["/api/exports/csv", "GET"], ["/api/push", "POST"]] as const) expect([401, 403], path).toContain((await fetch(`${ORIGIN}${path}`, { method, headers })).status);
+  const res = await fetch(`${ORIGIN}/receipts`, { headers, redirect: "manual" });
   expect([res.status, res.headers.get("location")]).toEqual([307, expect.stringContaining("/login")]);
   // Signed in isn't enough here: another website could ride along on that.
   const signedIn = await page.request.post("/api/shortcut", { multipart: { file: { name: "a.jpg", mimeType: "image/jpeg", buffer: await photo() } } });
   expect(signedIn.status()).toBe(401);
   // The file to sign is for anyone: there's nothing of theirs in it.
-  const stranger = await browser.newContext({ baseURL: "http://localhost:3200", storageState: { cookies: [], origins: [] } });
+  const stranger = await browser.newContext({ baseURL: ORIGIN, storageState: { cookies: [], origins: [] } });
   const file = await stranger.request.get("/shortcut/unsigned.shortcut");
   expect(file.status()).toBe(200);
   expect(await file.body()).toEqual(readFileSync("public/shortcut/unsigned.shortcut"));

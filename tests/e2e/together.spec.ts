@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "playwright/test";
 import sharp from "sharp";
+import { ORIGIN } from "./env.mjs";
 import { added, expect, joinAs, sheet, sql, test, toast } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -166,7 +167,7 @@ test("just for one of them, and what arrives without anyone being asked", async 
 
   // An email, or a page from before there was a choice, says nothing about it.
   const post = async (fields: Record<string, string>) => {
-    const res = await berit.context.request.post("/api/receipts", { headers: { origin: "http://localhost:3200" }, multipart: { files: { name: "p.jpg", mimeType: "image/jpeg", buffer: await photo() }, ...fields } });
+    const res = await berit.context.request.post("/api/receipts", { headers: { origin: ORIGIN }, multipart: { files: { name: "p.jpg", mimeType: "image/jpeg", buffer: await photo() }, ...fields } });
     expect(res.status()).toBe(201);
     return state(((await res.json()) as { receipts: { id: string }[] }).receipts[0]!.id);
   };

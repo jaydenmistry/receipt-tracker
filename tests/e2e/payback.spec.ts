@@ -1,5 +1,6 @@
 import type { Browser, Page } from "playwright/test";
 import sharp from "sharp";
+import { ORIGIN } from "./env.mjs";
 import { added, expect, joinAs, sheet, sql, swipe, test, toast } from "./helpers";
 
 const shot = async (page: Page, name: string, fullPage = true) => {
@@ -24,7 +25,7 @@ async function receipt(email: string, store: string, cents: number, items: [stri
 }
 
 async function asSam(browser: Browser) {
-  const context = await browser.newContext({ baseURL: "http://localhost:3200", storageState: { cookies: [], origins: [] } });
+  const context = await browser.newContext({ baseURL: ORIGIN, storageState: { cookies: [], origins: [] } });
   const page = await context.newPage();
   await page.goto("/login");
   await page.getByLabel("Email").fill("sam@example.com");

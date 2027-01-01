@@ -1,9 +1,10 @@
 import type { Browser } from "playwright/test";
+import { ORIGIN } from "./env.mjs";
 import { expect, test } from "./helpers";
 
 /** Alex, on a computer. */
 async function atDesk(browser: Browser, width = 1440) {
-  const context = await browser.newContext({ baseURL: "http://localhost:3200", storageState: "data/e2e/admin.json", viewport: { width, height: 900 }, hasTouch: false, isMobile: false });
+  const context = await browser.newContext({ baseURL: ORIGIN, storageState: "data/e2e/admin.json", viewport: { width, height: 900 }, hasTouch: false, isMobile: false });
   return { context, page: await context.newPage() };
 }
 

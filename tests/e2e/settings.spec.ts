@@ -1,3 +1,4 @@
+import { ORIGIN } from "./env.mjs";
 import { expect, sheet, sql, test, toast } from "./helpers";
 
 test("change someone's role, disable them and undo", async ({ page }) => {
@@ -79,7 +80,7 @@ test("text size changes the whole app, on this device only", async ({ page, brow
   expect(html).toContain("--text-scale:1.3");
   await page.goto("/more");
   expect(await size()).toBeCloseTo(20.8, 1);
-  const other = await browser.newContext({ baseURL: "http://localhost:3200", storageState: "data/e2e/admin.json" });
+  const other = await browser.newContext({ baseURL: ORIGIN, storageState: "data/e2e/admin.json" });
   const elsewhere = await other.newPage();
   await elsewhere.goto("/more");
   expect(await size(elsewhere)).toBe(16);

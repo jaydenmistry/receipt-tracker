@@ -1,4 +1,5 @@
 import type { Browser, Page } from "playwright/test";
+import { ORIGIN } from "./env.mjs";
 import { expect, sheet, sql, test } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -9,10 +10,10 @@ const shot = async (page: Page, name: string, fullPage = false) => {
 };
 /** Someone's own phone: signed in nowhere, at its own address. */
 async function phone(browser: Browser, address: string, userAgent?: string) {
-  const context = await browser.newContext({ baseURL: "http://localhost:3200", storageState: { cookies: [], origins: [] }, extraHTTPHeaders: { "cf-connecting-ip": address }, userAgent });
+  const context = await browser.newContext({ baseURL: ORIGIN, storageState: { cookies: [], origins: [] }, extraHTTPHeaders: { "cf-connecting-ip": address }, userAgent });
   return context.newPage();
 }
-const tryCode = async (page: Page, code: string) => (await page.request.post("/api/auth/sign-in/phone-code", { data: { code }, headers: { origin: "http://localhost:3200" } })).status();
+const tryCode = async (page: Page, code: string) => (await page.request.post("/api/auth/sign-in/phone-code", { data: { code }, headers: { origin: ORIGIN } })).status();
 const shownCode = async (page: Page) => (await sheet(page).getByText(/^\d{4} \d{4}$/).textContent())!;
 
 async function codeFor(page: Page, person: RegExp) {
@@ -72,7 +73,7 @@ test("a new person's phone: code, fingerprint, tour", async ({ page, browser }) 
   await shot(theirs, "tour-4");
   await tour.getByRole("button", { name: "Done" }).tap();
   await expect(tour).toHaveCount(0);
-  await expect(theirs).toHaveURL(/3200\/$/);
+  await expect(theirs).toHaveURL(`${ORIGIN}/`);
   await expect.poll(async () => (await sql("select 1 from \"user\" where email = 'robin@example.com' and tour_seen_at is not null")).length).toBe(1);
   await theirs.reload();
   await expect(theirs.getByRole("heading", { name: "Home" }).first()).toBeVisible();

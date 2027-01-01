@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { BrowserContext, Page } from "playwright/test";
-import { e2eEnv } from "./env.mjs";
+import { e2eEnv, ORIGIN } from "./env.mjs";
 import { expect, sheet, sql, swipe, test, toast } from "./helpers";
 import { fakePlaid } from "./plaid";
 
@@ -27,7 +27,7 @@ test.beforeAll(async ({ browser }) => {
     { account_id: "ira", name: "IRA", mask: "7003", type: "investment", subtype: "ira" },
   ];
   const link = (await run("create-invite", "wren@example.com")).match(/http\S+\/invite\/\S+/)![0];
-  context = await browser.newContext({ baseURL: "http://localhost:3200", storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "cf-connecting-ip": "203.0.113.120" } });
+  context = await browser.newContext({ baseURL: ORIGIN, storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "cf-connecting-ip": "203.0.113.120" } });
   page = await context.newPage();
   await page.goto(link);
   await page.getByLabel("Your name").fill("Wren Wells");
