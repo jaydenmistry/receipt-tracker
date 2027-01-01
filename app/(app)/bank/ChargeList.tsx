@@ -63,7 +63,11 @@ export function ChargeList({ view, charges, editable, showAccount, year, categor
 
 function ChargeRow({ c, view, day, showAccount, onOpen }: { c: ChargeView; view: View; day: (iso: string) => string; showAccount: boolean; onOpen?: () => void }) {
   const detail =
-    view === "matched"
+    view === "matched" && c.back
+      ? c.back === "private"
+        ? "Refund for a private return"
+        : `Refund for ${c.back.title}`
+      : view === "matched"
       ? c.receipt
         ? c.part
           ? `Part of ${money(c.receipt.cents)}`
@@ -155,7 +159,7 @@ function ChargeSheet({ charge: c, open, onClose, day, categories, people, me }: 
   const [step, setStep] = useState<Step>("menu");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const matched = c.state === "auto" || c.state === "confirmed";
+  const matched = c.state === "auto" || c.state === "confirmed" || c.back !== null;
   const aside = c.ignored || (c.kind !== "purchase" && c.kind !== "refund");
   const fine = `${day(c.date)} · ${c.account} · ${amount(c.cents)}`;
 
@@ -224,7 +228,8 @@ function ChargeSheet({ charge: c, open, onClose, day, categories, people, me }: 
           </p>
           {matched ? (
             <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
-              {c.receipt ? (
+              {c.back && (c.back === "private" ? <p className="px-4 py-3 text-callout text-ink-2">It’s the refund for a return someone keeps private.</p> : <Action icon={ChevronRight} label={`Open ${c.back.title}`} detail="It’s the refund for this return" href={`/returns/${c.back.id}`} />)}
+              {c.back && !c.receipt ? null : c.receipt ? (
                 <>
                   <Action icon={ChevronRight} label={`Open ${c.receipt.store ?? "receipt"}`} href={`/receipts/${c.receipt.id}`} />
                   <Action icon={X} label="Not the same purchase" disabled={pending} onClick={() => run(() => refuseMatch(c.id, c.receipt!.id), () => toast({ message: "Kept apart", action: { label: "Undo", run: async () => void (await pickReceipt(c.id, c.receipt!.id)) } }))} />

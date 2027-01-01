@@ -6,6 +6,7 @@ import { type CameIn, fromOthers } from "@/lib/bank/own";
 import { db, schema } from "@/lib/db";
 import type { BankAccount } from "@/lib/db/schema";
 import { canSee, sharedWith, visibleTo } from "@/lib/receipts/access";
+import { type SentItem, titleOf } from "@/lib/send-backs/logic";
 import { lookForRefunds } from "@/lib/send-backs/money";
 
 const a = schema.bankAccounts;
@@ -149,6 +150,8 @@ export interface ChargeView {
   state: "auto" | "suggested" | "confirmed" | null;
   part: boolean;
   receipt: { id: string; store: string | null; date: string | null; cents: number | null } | null;
+  /** It's the refund for something that went back (lib/send-backs). "private": someone keeps that to themselves. */
+  back: { id: string; title: string } | "private" | null;
 }
 
 /** The receipt a charge is matched to, or might be. Deleted receipts don't count. */
@@ -156,11 +159,14 @@ const matchOf = (userId: string) => sql`left join lateral (
   select cm.state, cm.part, ${r.id} as receipt_id, ${r.merchantName} as receipt_store, ${r.purchaseDate}::text as receipt_date, ${r.totalCents} as receipt_cents, ${visibleTo(userId)} as seen
   from charge_matches cm join ${r} on ${r.id} = cm.receipt_id
   where cm.charge_id = ${c.id} and cm.state <> 'refused' and ${r.deletedAt} is null
-  order by (cm.state = 'suggested'), cm.created_at limit 1) mt on true`;
+  order by (cm.state = 'suggested'), cm.created_at limit 1) mt on true
+  left join lateral (
+  select sb.id as back_id, sb.store as back_store, sb.items as back_items, (sb.visibility = 'household' or sb.added_by_id = ${userId}) as back_seen
+  from send_backs sb where sb.deleted_at is null and ${c.id} = any(sb.refund_charge_ids) limit 1) bt on true`;
 
 const viewSql = sql`case
   when ${c.ignored} or ${c.kind} not in ('purchase', 'refund') then 'aside'
-  when mt.state in ('auto', 'confirmed') then 'matched'
+  when mt.state in ('auto', 'confirmed') or bt.back_id is not null then 'matched'
   when mt.state = 'suggested' and mt.seen then 'check'
   else 'missing' end`;
 
@@ -181,12 +187,16 @@ interface Raw extends Record<string, unknown> {
   receipt_date: string | null;
   receipt_cents: number | null;
   seen: boolean | null;
+  back_id: string | null;
+  back_store: string | null;
+  back_items: SentItem[] | null;
+  back_seen: boolean | null;
 }
 
 async function charges(userId: string, where: SQL, limit: number): Promise<ChargeView[]> {
   const res = await db.execute<Raw>(sql`
     select ${c.id} as id, ${a.id} as account_id, ${a.name} as account, ${c.date}::text as date, ${c.description} as description, ${c.key} as key,
-      ${c.amountCents} as cents, ${c.kind} as kind, ${c.ignored} as ignored, mt.*
+      ${c.amountCents} as cents, ${c.kind} as kind, ${c.ignored} as ignored, mt.*, bt.*
     from ${c} join ${a} on ${a.id} = ${c.accountId} ${matchOf(userId)}
     where ${accountSeenBy(userId)} and ${where}
     order by ${c.date} desc, ${c.createdAt} desc, ${c.id} limit ${limit}`);
@@ -211,6 +221,7 @@ async function charges(userId: string, where: SQL, limit: number): Promise<Charg
       state: x.state === "suggested" && !seen ? null : x.state,
       part: x.part ?? false,
       receipt: seen ? { id: x.receipt_id!, store: x.receipt_store, date: x.receipt_date, cents: x.receipt_cents } : null,
+      back: x.back_id === null ? null : x.back_seen ? { id: x.back_id, title: titleOf({ store: x.back_store, items: x.back_items ?? [] }) } : "private",
     };
   });
 }
